@@ -1,0 +1,541 @@
+{
+  "version": "trajectory-v3",
+  "geometry_reference_sha256": "950b0ce0cfee4f757c0d6dd1e39fb8101fda2881f8eb73adbec01161d1fd219f",
+  "v2_snapshot_sha256": "554ae35a1a7f1187488867fcb0b825dec1352cd872b05f7d5e65b10274f6300b",
+  "covered_candidate_heights": [
+    40000,
+    54316
+  ],
+  "baseline_floor": 0.5,
+  "numeric_scores": 22488,
+  "positive_reference_updates": {
+    "40000-47999/confirmation/promoted labels": 15,
+    "40000-47999/development/promoted labels": 37,
+    "48000+/confirmation/promoted labels": 3,
+    "48000+/development/promoted labels": 11
+  },
+  "late_comparison_blocks": 12614,
+  "nonlabel_local_matches": [
+    {
+      "height": 42439,
+      "prior_score": 0.33507832675016047,
+      "prior_band": "weak",
+      "passed": false
+    }
+  ],
+  "bands": {
+    "ambiguous": 3691,
+    "strong": 16842,
+    "weak": 1955,
+    "insufficient": 2
+  },
+  "changed": [
+    {
+      "height": 41614,
+      "prior": 0.618084,
+      "score": 0.704054,
+      "slope_windows": 2,
+      "reference_anchors": 9
+    },
+    {
+      "height": 41652,
+      "prior": 0.659761,
+      "score": 0.674502,
+      "slope_windows": 2,
+      "reference_anchors": 6
+    },
+    {
+      "height": 41657,
+      "prior": 0.605987,
+      "score": 0.714502,
+      "slope_windows": 3,
+      "reference_anchors": 6
+    },
+    {
+      "height": 41664,
+      "prior": 0.601062,
+      "score": 0.714502,
+      "slope_windows": 3,
+      "reference_anchors": 6
+    },
+    {
+      "height": 41708,
+      "prior": 0.75972,
+      "score": 0.75972,
+      "slope_windows": 2,
+      "reference_anchors": 7
+    },
+    {
+      "height": 41715,
+      "prior": 0.765119,
+      "score": 0.765119,
+      "slope_windows": 2,
+      "reference_anchors": 5
+    },
+    {
+      "height": 42248,
+      "prior": 0.543093,
+      "score": 0.704054,
+      "slope_windows": 2,
+      "reference_anchors": 9
+    },
+    {
+      "height": 42421,
+      "prior": 0.69132,
+      "score": 0.714502,
+      "slope_windows": 3,
+      "reference_anchors": 6
+    },
+    {
+      "height": 42692,
+      "prior": 0.581954,
+      "score": 0.696095,
+      "slope_windows": 2,
+      "reference_anchors": 8
+    },
+    {
+      "height": 42699,
+      "prior": 0.56072,
+      "score": 0.75057,
+      "slope_windows": 3,
+      "reference_anchors": 10
+    },
+    {
+      "height": 42721,
+      "prior": 0.588727,
+      "score": 0.71057,
+      "slope_windows": 2,
+      "reference_anchors": 10
+    },
+    {
+      "height": 42737,
+      "prior": 0.580356,
+      "score": 0.674502,
+      "slope_windows": 2,
+      "reference_anchors": 6
+    },
+    {
+      "height": 43683,
+      "prior": 0.727973,
+      "score": 0.736095,
+      "slope_windows": 3,
+      "reference_anchors": 8
+    },
+    {
+      "height": 43982,
+      "prior": 0.743243,
+      "score": 0.743243,
+      "slope_windows": 2,
+      "reference_anchors": 7
+    },
+    {
+      "height": 44357,
+      "prior": 0.646929,
+      "score": 0.66,
+      "slope_windows": 2,
+      "reference_anchors": 5
+    },
+    {
+      "height": 44374,
+      "prior": 0.684685,
+      "score": 0.7,
+      "slope_windows": 3,
+      "reference_anchors": 5
+    },
+    {
+      "height": 44430,
+      "prior": 0.687874,
+      "score": 0.71057,
+      "slope_windows": 2,
+      "reference_anchors": 10
+    },
+    {
+      "height": 44567,
+      "prior": 0.641169,
+      "score": 0.71057,
+      "slope_windows": 2,
+      "reference_anchors": 10
+    },
+    {
+      "height": 44580,
+      "prior": 0.632847,
+      "score": 0.744054,
+      "slope_windows": 3,
+      "reference_anchors": 9
+    },
+    {
+      "height": 44586,
+      "prior": 0.608278,
+      "score": 0.696095,
+      "slope_windows": 2,
+      "reference_anchors": 8
+    },
+    {
+      "height": 44595,
+      "prior": 0.631308,
+      "score": 0.726374,
+      "slope_windows": 3,
+      "reference_anchors": 7
+    },
+    {
+      "height": 44599,
+      "prior": 0.635412,
+      "score": 0.744054,
+      "slope_windows": 3,
+      "reference_anchors": 9
+    },
+    {
+      "height": 44969,
+      "prior": 0.564804,
+      "score": 0.696095,
+      "slope_windows": 2,
+      "reference_anchors": 8
+    },
+    {
+      "height": 44981,
+      "prior": 0.554867,
+      "score": 0.704054,
+      "slope_windows": 2,
+      "reference_anchors": 9
+    },
+    {
+      "height": 45209,
+      "prior": 0.621633,
+      "score": 0.686374,
+      "slope_windows": 2,
+      "reference_anchors": 7
+    },
+    {
+      "height": 45215,
+      "prior": 0.653387,
+      "score": 0.686374,
+      "slope_windows": 2,
+      "reference_anchors": 7
+    },
+    {
+      "height": 45219,
+      "prior": 0.585804,
+      "score": 0.7,
+      "slope_windows": 3,
+      "reference_anchors": 5
+    },
+    {
+      "height": 45229,
+      "prior": 0.670923,
+      "score": 0.7,
+      "slope_windows": 3,
+      "reference_anchors": 5
+    },
+    {
+      "height": 45235,
+      "prior": 0.664932,
+      "score": 0.7,
+      "slope_windows": 3,
+      "reference_anchors": 5
+    },
+    {
+      "height": 46060,
+      "prior": 0.589603,
+      "score": 0.714502,
+      "slope_windows": 3,
+      "reference_anchors": 6
+    },
+    {
+      "height": 46077,
+      "prior": 0.606194,
+      "score": 0.714502,
+      "slope_windows": 3,
+      "reference_anchors": 6
+    },
+    {
+      "height": 46186,
+      "prior": 0.658351,
+      "score": 0.696095,
+      "slope_windows": 2,
+      "reference_anchors": 8
+    },
+    {
+      "height": 46328,
+      "prior": 0.62958,
+      "score": 0.763848,
+      "slope_windows": 3,
+      "reference_anchors": 13
+    },
+    {
+      "height": 46347,
+      "prior": 0.662656,
+      "score": 0.71057,
+      "slope_windows": 2,
+      "reference_anchors": 10
+    },
+    {
+      "height": 46352,
+      "prior": 0.650884,
+      "score": 0.715904,
+      "slope_windows": 2,
+      "reference_anchors": 11
+    },
+    {
+      "height": 46523,
+      "prior": 0.650434,
+      "score": 0.760272,
+      "slope_windows": 3,
+      "reference_anchors": 12
+    },
+    {
+      "height": 46569,
+      "prior": 0.682128,
+      "score": 0.696095,
+      "slope_windows": 2,
+      "reference_anchors": 8
+    },
+    {
+      "height": 46574,
+      "prior": 0.707588,
+      "score": 0.744054,
+      "slope_windows": 3,
+      "reference_anchors": 9
+    },
+    {
+      "height": 46578,
+      "prior": 0.681597,
+      "score": 0.75057,
+      "slope_windows": 3,
+      "reference_anchors": 10
+    },
+    {
+      "height": 46602,
+      "prior": 0.602416,
+      "score": 0.75057,
+      "slope_windows": 3,
+      "reference_anchors": 10
+    },
+    {
+      "height": 46608,
+      "prior": 0.629387,
+      "score": 0.696095,
+      "slope_windows": 2,
+      "reference_anchors": 8
+    },
+    {
+      "height": 46619,
+      "prior": 0.639375,
+      "score": 0.726374,
+      "slope_windows": 3,
+      "reference_anchors": 7
+    },
+    {
+      "height": 46627,
+      "prior": 0.605624,
+      "score": 0.714502,
+      "slope_windows": 3,
+      "reference_anchors": 6
+    },
+    {
+      "height": 46999,
+      "prior": 0.608662,
+      "score": 0.714502,
+      "slope_windows": 3,
+      "reference_anchors": 6
+    },
+    {
+      "height": 47006,
+      "prior": 0.62791,
+      "score": 0.714502,
+      "slope_windows": 3,
+      "reference_anchors": 6
+    },
+    {
+      "height": 47009,
+      "prior": 0.632476,
+      "score": 0.714502,
+      "slope_windows": 3,
+      "reference_anchors": 6
+    },
+    {
+      "height": 47218,
+      "prior": 0.720507,
+      "score": 0.755904,
+      "slope_windows": 3,
+      "reference_anchors": 11
+    },
+    {
+      "height": 47466,
+      "prior": 0.719192,
+      "score": 0.719192,
+      "slope_windows": 2,
+      "reference_anchors": 10
+    },
+    {
+      "height": 47537,
+      "prior": 0.678779,
+      "score": 0.755904,
+      "slope_windows": 3,
+      "reference_anchors": 11
+    },
+    {
+      "height": 47565,
+      "prior": 0.644008,
+      "score": 0.755904,
+      "slope_windows": 3,
+      "reference_anchors": 11
+    },
+    {
+      "height": 47602,
+      "prior": 0.707834,
+      "score": 0.736095,
+      "slope_windows": 3,
+      "reference_anchors": 8
+    },
+    {
+      "height": 47614,
+      "prior": 0.66797,
+      "score": 0.696095,
+      "slope_windows": 2,
+      "reference_anchors": 8
+    },
+    {
+      "height": 48597,
+      "prior": 0.640311,
+      "score": 0.744054,
+      "slope_windows": 3,
+      "reference_anchors": 9
+    },
+    {
+      "height": 48602,
+      "prior": 0.662201,
+      "score": 0.686374,
+      "slope_windows": 2,
+      "reference_anchors": 7
+    },
+    {
+      "height": 49070,
+      "prior": 0.524378,
+      "score": 0.71057,
+      "slope_windows": 2,
+      "reference_anchors": 10
+    },
+    {
+      "height": 49073,
+      "prior": 0.50742,
+      "score": 0.736095,
+      "slope_windows": 3,
+      "reference_anchors": 8
+    },
+    {
+      "height": 49076,
+      "prior": 0.553902,
+      "score": 0.736095,
+      "slope_windows": 3,
+      "reference_anchors": 8
+    },
+    {
+      "height": 49152,
+      "prior": 0.607976,
+      "score": 0.696095,
+      "slope_windows": 2,
+      "reference_anchors": 8
+    },
+    {
+      "height": 49191,
+      "prior": 0.627949,
+      "score": 0.736095,
+      "slope_windows": 3,
+      "reference_anchors": 8
+    },
+    {
+      "height": 49260,
+      "prior": 0.628179,
+      "score": 0.71057,
+      "slope_windows": 2,
+      "reference_anchors": 10
+    },
+    {
+      "height": 49274,
+      "prior": 0.655046,
+      "score": 0.755904,
+      "slope_windows": 3,
+      "reference_anchors": 11
+    },
+    {
+      "height": 49281,
+      "prior": 0.639914,
+      "score": 0.704054,
+      "slope_windows": 2,
+      "reference_anchors": 9
+    },
+    {
+      "height": 49292,
+      "prior": 0.607835,
+      "score": 0.71057,
+      "slope_windows": 2,
+      "reference_anchors": 10
+    },
+    {
+      "height": 51226,
+      "prior": 0.610969,
+      "score": 0.66,
+      "slope_windows": 2,
+      "reference_anchors": 5
+    },
+    {
+      "height": 51231,
+      "prior": 0.664687,
+      "score": 0.664687,
+      "slope_windows": 2,
+      "reference_anchors": 5
+    },
+    {
+      "height": 51237,
+      "prior": 0.625671,
+      "score": 0.686374,
+      "slope_windows": 2,
+      "reference_anchors": 7
+    }
+  ],
+  "synthetic_confirmation": {
+    "cases_per_seed": 480,
+    "seeds": {
+      "851076": {
+        "known steep branch / total": 120,
+        "known steep branch / 5": 62,
+        "wrong branch / total": 120,
+        "wrong branch / 5": 0,
+        "crossing / matched nonce / total": 120,
+        "crossing / matched nonce / 5": 0,
+        "crossing / different nonce / total": 120,
+        "crossing / different nonce / 5": 0
+      },
+      "622937": {
+        "known steep branch / total": 120,
+        "known steep branch / 5": 54,
+        "wrong branch / total": 120,
+        "wrong branch / 5": 0,
+        "crossing / matched nonce / total": 120,
+        "crossing / matched nonce / 5": 0,
+        "crossing / different nonce / total": 120,
+        "crossing / different nonce / 5": 0
+      },
+      "941143": {
+        "known steep branch / total": 120,
+        "known steep branch / 5": 53,
+        "wrong branch / total": 120,
+        "wrong branch / 5": 0,
+        "crossing / matched nonce / total": 120,
+        "crossing / matched nonce / 5": 0,
+        "crossing / different nonce / total": 120,
+        "crossing / different nonce / 5": 0
+      }
+    },
+    "total": {
+      "known steep branch / total": 360,
+      "known steep branch / 5": 169,
+      "wrong branch / total": 360,
+      "wrong branch / 5": 0,
+      "crossing / matched nonce / total": 360,
+      "crossing / matched nonce / 5": 0,
+      "crossing / different nonce / total": 360,
+      "crossing / different nonce / 5": 0
+    }
+  }
+}

@@ -1,4 +1,46 @@
-# Patoshi pattern support (trajectory-v2)
+# Patoshi pattern support (trajectory-v3)
+
+The live dashboard preserves the broad-fit v2 baseline and adds a conservative
+second opinion for Ambiguous cases from heights 40,000 to 54,316. This is a
+descriptive mining-pattern score, not a probability of miner identity.
+
+The additional search separately proposes short slopes in four bands. It fits
+pairs and nearby residuals without the candidate or its two immediate neighbors
+on either side. To promote an Ambiguous candidate, its broad index must already
+be at least 50/100, two of three local search radii must recover the same steep
+branch, and both sides must have supporting reference blocks outside the
+candidate's entire 48-block group plus a 10-block buffer. The header nonce
+contributes corroboration but cannot substitute for geometry and reference
+support. An independent two-sided scan vetoes a nearby anchored competing
+branch. Spending is not an input, and no pattern membership is changed.
+
+The v3 asset retains 22,488 numeric scores. It promotes 66 existing Ambiguous
+labels, including 14 from height 48,000 onward (29 to 43 Strong in that slice);
+no control out of 12,614 unlabelled comparison blocks in that late slice passed
+the full gate. The local corroboration gate also passed 169 of 360 known steep
+branch simulations and no cases in 1,080 simulated wrong-branch or crossing
+cases across three fixed seeds. These tests measure behavior against the
+reference labels and synthetic geometry, not independently known miner identity.
+The scorer abstains when evidence is inadequate; it does not try to repaint
+every weak or ambiguous region.
+
+Run with NumPy from the repository root:
+
+```sh
+d=webapps/patoshi_pattern/webapp_data
+python3 "$d/test_score_patoshi_pattern_v3.py"
+python3 "$d/score_patoshi_pattern_v3.py" . /tmp/patoshi_pattern_support_v3.csv /tmp/patoshi_pattern_support_v3_report.json
+```
+
+The generator reads the original v2 score asset (which stays checked in),
+not the dashboard's score column. Reference labels and canonical nonce
+data are hashed without the evolving spending fields. The hourly publisher
+checks each score against the canonical block hash and current membership;
+it does not train on new spends.
+
+## Archived trajectory-v2 baseline
+
+### Patoshi pattern support (trajectory-v2)
 
 The dashboard's support index compares the best nearby ExtraNonce trajectory
 from the updated Patoshi reference set with the best nearby competing non-pattern

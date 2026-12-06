@@ -1,8 +1,8 @@
 {
-  "generated_at": "2026-12-06T14:03:29.397648Z",
+  "generated_at": "2026-12-06T14:24:45.729256Z",
   "source": "Patoshi Pattern notebook CSVs plus assets/block_data_0_99999.csv",
   "block_count": 100000,
-  "pattern_support_version": "trajectory-v2",
+  "pattern_support_version": "trajectory-v3",
   "pattern_support_scored_count": 22488,
   "patoshi_count": 22490,
   "patoshi_original_count": 21955,
@@ -17,5 +17,5 @@
   "first_datetime": "2009-01-03T18:15:05Z",
   "last_datetime": "2010-12-29T11:55:31Z",
   "max_extranonce": 308519,
-  "data_sha256": "f0c20ff51f4b3928923b08819bd195b154bf23dd2605f855ab3a4f8b61b4911d"
+  "data_sha256": "49496b013a3971589351dbb846be0face30eb86540af37b2115a33e72ed66f0f"
 }

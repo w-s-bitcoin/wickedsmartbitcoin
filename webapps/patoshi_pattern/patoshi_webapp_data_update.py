@@ -27,8 +27,8 @@ OUTPUT_CSV = OUTPUT_DIR / "patoshi_blocks.csv"
 OUTPUT_META = OUTPUT_DIR / "patoshi_metadata.json"
 ENV_PATH = Path("/Users/wicked/Projects/animations/.env")
 SPENDING_HEIGHT_BATCH_SIZE = 5000
-PATTERN_SUPPORT_PATH = Path(__file__).resolve().parent / "webapp_data" / "patoshi_pattern_support.csv"
-PATTERN_SUPPORT_VERSION = "trajectory-v2"
+PATTERN_SUPPORT_PATH = Path(__file__).resolve().parent / "webapp_data" / "patoshi_pattern_support_v3.csv"
+PATTERN_SUPPORT_VERSION = "trajectory-v3"
 PATTERN_BANDS = {"strong", "ambiguous", "weak", "insufficient"}
 
 # Confirmed false positives in the published classification. Keep the raw

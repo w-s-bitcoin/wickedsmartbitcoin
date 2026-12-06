@@ -57,10 +57,11 @@ def validate_patoshi() -> None:
 
     scored = [r for r in rows if r["patoshi_pattern_support"]]
     assert 0 < len(scored) == metadata["pattern_support_scored_count"]
-    assert metadata["pattern_support_version"] == "trajectory-v2"
+    assert metadata["pattern_support_version"] == "trajectory-v3"
     assert {r["patoshi_pattern_band"] for r in scored} == {"strong", "ambiguous", "weak"}
     assert all(r["patoshi_updated"] == "1" and 0 <= float(r["patoshi_pattern_support"]) <= 1 for r in scored)
     by_height = {int(r["height"]): r for r in rows}
+    assert by_height[49073]["patoshi_pattern_band"] == "strong"
     for height in (30172, 30178):
         assert by_height[height]["patoshi_updated"] == "0"
         assert by_height[height]["patoshi_pattern_support"] == ""
