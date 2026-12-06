@@ -1,9 +1,9 @@
 {
-  "generated_at": "2026-12-06T12:04:19.052594Z",
+  "generated_at": "2026-12-06T12:53:47.374498Z",
   "source": "Patoshi Pattern notebook CSVs plus assets/block_data_0_99999.csv",
   "block_count": 100000,
   "patoshi_count": 22491,
-  "patoshi_original_count": 21956,
+  "patoshi_original_count": 21955,
   "patoshi_updated_count": 22491,
   "spent_count": 67337,
   "spending_height_count": 67337,
@@ -15,5 +15,5 @@
   "first_datetime": "2009-01-03T18:15:05Z",
   "last_datetime": "2010-12-29T11:55:31Z",
   "max_extranonce": 308519,
-  "data_sha256": "d05b066f0384f3958655f05f1bfdebc2b41d25d3b6ba1fe72560d3ef0f5975f6"
+  "data_sha256": "df9954f6d359f83226900aeefef7bc8b57262a336b436c6a0172e4a743d3d8d8"
 }

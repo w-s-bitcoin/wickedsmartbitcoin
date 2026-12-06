@@ -28,6 +28,10 @@ OUTPUT_META = OUTPUT_DIR / "patoshi_metadata.json"
 ENV_PATH = Path("/Users/wicked/Projects/animations/.env")
 SPENDING_HEIGHT_BATCH_SIZE = 5000
 
+# Confirmed false positives in the published classification. Keep the raw
+# notebook lists intact so the historical labels are still reproducible.
+PUBLISHED_PATOSHI_EXCLUSIONS = {30178}
+
 
 def atomic_write_bytes(path: Path, payload: bytes) -> None:
     """Replace *path* only after the complete payload is durable on disk."""
@@ -403,8 +407,8 @@ def enrich_coinbase_spend_state(merged: list[dict[str, object]], fallback_tip_he
 def main() -> None:
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     block_data = read_block_data()
-    patoshi_original_heights = read_patoshi_heights(PATOSHI_ORIGINAL_BLOCKS_PATH)
-    patoshi_updated_heights = read_patoshi_heights(PATOSHI_UPDATED_BLOCKS_PATH)
+    patoshi_original_heights = read_patoshi_heights(PATOSHI_ORIGINAL_BLOCKS_PATH) - PUBLISHED_PATOSHI_EXCLUSIONS
+    patoshi_updated_heights = read_patoshi_heights(PATOSHI_UPDATED_BLOCKS_PATH) - PUBLISHED_PATOSHI_EXCLUSIONS
 
     rows: list[dict[str, object]] = [
         {
