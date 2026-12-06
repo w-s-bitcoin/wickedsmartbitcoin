@@ -27,6 +27,9 @@ OUTPUT_CSV = OUTPUT_DIR / "patoshi_blocks.csv"
 OUTPUT_META = OUTPUT_DIR / "patoshi_metadata.json"
 ENV_PATH = Path("/Users/wicked/Projects/animations/.env")
 SPENDING_HEIGHT_BATCH_SIZE = 5000
+PATTERN_SUPPORT_PATH = Path(__file__).resolve().parent / "webapp_data" / "patoshi_pattern_support.csv"
+PATTERN_SUPPORT_VERSION = "trajectory-v2"
+PATTERN_BANDS = {"strong", "ambiguous", "weak", "insufficient"}
 
 # Confirmed false positives in the published classification. Keep the raw
 # notebook lists intact so the historical labels are still reproducible.
@@ -114,6 +117,28 @@ def read_patoshi_heights(path: Path) -> set[int]:
             if raw:
                 heights.add(int(raw))
     return heights
+
+
+def read_pattern_support(block_data: dict[int, dict[str, str]]) -> dict[int, tuple[str, str]]:
+    # Match the versioned mining-geometry snapshot to canonical block hashes.
+    scores: dict[int, tuple[str, str]] = {}
+    seen: set[int] = set()
+    with PATTERN_SUPPORT_PATH.open(newline="", encoding="utf-8") as handle:
+        for row in csv.DictReader(handle):
+            height, score, band = int(row["height"]), row["score"], row["band"]
+            if height in seen:
+                raise ValueError(f"Duplicate pattern support for block {height}")
+            seen.add(height)
+            if row["block_hash"] != block_data.get(height, {}).get("block_hash"):
+                continue
+            if band not in PATTERN_BANDS or (band == "insufficient" and score) or (
+                band != "insufficient" and (not score or not 0 <= float(score) <= 1)
+            ):
+                raise ValueError(f"Invalid pattern support for block {height}")
+            scores[height] = (score, band)
+    if not scores:
+        raise ValueError("No pattern support matches canonical block hashes")
+    return scores
 
 
 def target_hashrate(target_hex: str) -> float:
@@ -407,6 +432,7 @@ def enrich_coinbase_spend_state(merged: list[dict[str, object]], fallback_tip_he
 def main() -> None:
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     block_data = read_block_data()
+    pattern_support = read_pattern_support(block_data)
     patoshi_original_heights = read_patoshi_heights(PATOSHI_ORIGINAL_BLOCKS_PATH) - PUBLISHED_PATOSHI_EXCLUSIONS
     patoshi_updated_heights = read_patoshi_heights(PATOSHI_UPDATED_BLOCKS_PATH) - PUBLISHED_PATOSHI_EXCLUSIONS
 
@@ -441,6 +467,7 @@ def main() -> None:
         block = block_data[height]
         timestamp = int(block["timestamp"])
         dt = datetime.fromtimestamp(timestamp, timezone.utc)
+        score, band = pattern_support.get(height, ("", "")) if height in patoshi_updated_heights else ("", "")
         merged.append(
             {
                 "height": height,
@@ -451,6 +478,8 @@ def main() -> None:
                 "patoshi": 1 if height in patoshi_updated_heights else 0,
                 "patoshi_original": 1 if height in patoshi_original_heights else 0,
                 "patoshi_updated": 1 if height in patoshi_updated_heights else 0,
+                "patoshi_pattern_support": score,
+                "patoshi_pattern_band": band,
                 "difficulty": float(block["difficulty"]),
                 "target_hashrate": round(target_hashrate(block["target"]), 8),
             }
@@ -490,6 +519,8 @@ def main() -> None:
         "patoshi_updated",
         "difficulty",
         "target_hashrate",
+        "patoshi_pattern_support",
+        "patoshi_pattern_band",
     ]
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     csv_temporary_path: Path | None = None
@@ -522,6 +553,8 @@ def main() -> None:
         "generated_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         "source": "Patoshi Pattern notebook CSVs plus assets/block_data_0_99999.csv",
         "block_count": len(merged),
+        "pattern_support_version": PATTERN_SUPPORT_VERSION,
+        "pattern_support_scored_count": sum(1 for row in merged if row["patoshi_pattern_support"]),
         "patoshi_count": sum(1 for row in merged if row["patoshi"]),
         "patoshi_original_count": sum(1 for row in merged if row["patoshi_original"]),
         "patoshi_updated_count": sum(1 for row in merged if row["patoshi_updated"]),

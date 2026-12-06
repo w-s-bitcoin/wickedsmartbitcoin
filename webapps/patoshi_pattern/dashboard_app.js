@@ -261,7 +261,8 @@
         patoshi: item.patoshi === "1",
         patoshiOriginal: item.patoshi_original ? item.patoshi_original === "1" : item.patoshi === "1",
         patoshiUpdated: item.patoshi_updated ? item.patoshi_updated === "1" : item.patoshi === "1",
-        patoshiConfidence: Number.isFinite(Number(item.patoshi_confidence)) ? Number(item.patoshi_confidence) : null,
+        patternSupport: parsePatternSupport(item.patoshi_pattern_support),
+        patternBand: item.patoshi_pattern_band || "",
         difficulty: Number(item.difficulty),
         targetHashrate: Number(item.target_hashrate),
       };
@@ -410,9 +411,12 @@
     return `${sign}${Math.abs(value).toFixed(2)}%`;
   }
 
-  function fmtConfidenceScore(value) {
-    if (!Number.isFinite(value)) return "Not scored";
-    return `${(clamp(value, 0, 1) * 100).toFixed(1)}%`;
+  function fmtPatternSupport(row) {
+    if (row.patternBand === "ambiguous") return "Ambiguous";
+    if (row.patternBand === "insufficient") return "Not enough evidence";
+    if (!Number.isFinite(row.patternSupport)) return "Not scored";
+    const band = row.patternBand === "strong" ? "Strong" : "Weak";
+    return `${band} (${Math.round(row.patternSupport * 100)}/100)`;
   }
 
   function fmtDateTime(ms, withTime = true) {
@@ -1033,27 +1037,20 @@
     return !!row.patoshiUpdated;
   }
 
-  function getConfidenceScore(row) {
-    const score = Number(row?.patoshiConfidence);
-    return Number.isFinite(score) ? clamp(score, 0, 1) : null;
-  }
-
-  function colorByConfidenceScore(score) {
-    const normalized = clamp(score, 0, 1);
-    const red = { r: 255, g: 23, b: 68 };
-    const green = { r: 0, g: 230, b: 118 };
-    const r = Math.round(red.r + (green.r - red.r) * normalized);
-    const g = Math.round(red.g + (green.g - red.g) * normalized);
-    const b = Math.round(red.b + (green.b - red.b) * normalized);
-    return `rgb(${r}, ${g}, ${b})`;
+  function parsePatternSupport(value) {
+    if (typeof value !== "string" || !value.trim()) return null;
+    const score = Number(value);
+    return Number.isFinite(score) && score >= 0 && score <= 1 ? score : null;
   }
 
   function getBlockPointColor(row) {
     const isPatoshi = isPatoshiRow(row);
     if (!state.colorByConfidence) return isPatoshi ? COLORS.patoshi : COLORS.other;
     if (!isPatoshi) return theme === "light" ? "#767676" : "#b8b8b8";
-    const score = getConfidenceScore(row);
-    return score == null ? COLORS.patoshi : colorByConfidenceScore(score);
+    if (row.patternBand === "strong") return theme === "light" ? "#087a45" : "#00e676";
+    if (row.patternBand === "weak") return theme === "light" ? "#c21b3d" : "#ff5873";
+    if (row.patternBand === "ambiguous") return theme === "light" ? "#985b00" : "#ffc15a";
+    return COLORS.patoshi;
   }
 
   function getTimelineMinMs(windowMs = getWindowMs()) {
@@ -4202,9 +4199,8 @@
     if (!els.chartTooltip) return;
     const row = marker.row;
     const ownerColor = getBlockPointColor(row);
-    const confidenceScore = getConfidenceScore(row);
     const confidenceLine = state.colorByConfidence
-      ? `<br><strong>Confidence</strong> ${fmtConfidenceScore(confidenceScore)}`
+      ? `<br><strong>Pattern support</strong> ${fmtPatternSupport(row)}`
       : "";
     const statusText = row.isSpent
       ? `Spent${Number.isFinite(row.spendingHeight) ? ` ${fmtInt(row.spendingHeight)}` : ""}`
@@ -4213,7 +4209,7 @@
       `<strong>Block</strong> ${fmtInt(row.height)}<br>` +
       `<strong>Date</strong> ${fmtDateTime(row.ms)}<br>` +
       `<strong>ExtraNonce</strong> ${fmtInt(row.extranonce)}<br>` +
-      `<strong>Miner</strong> <span style="color:${ownerColor}">${isPatoshiRow(row) ? "Satoshi" : "Other"}</span><br>` +
+      `<strong>Pattern</strong> <span style="color:${ownerColor}">${isPatoshiRow(row) ? "Patoshi" : "Other"}</span><br>` +
       `<strong>Status</strong> ${statusText}` +
       confidenceLine;
     positionChartTooltip(event);

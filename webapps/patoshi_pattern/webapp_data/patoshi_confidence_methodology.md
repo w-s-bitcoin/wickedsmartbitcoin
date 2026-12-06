@@ -1,3 +1,55 @@
+# Patoshi pattern support (trajectory-v2)
+
+The dashboard's support index compares the best nearby ExtraNonce trajectory
+from the updated Patoshi reference set with the best nearby competing non-pattern
+trajectory. It is not a probability that Satoshi or anyone else mined a block.
+
+- Local Hough votes suggest slopes; a fixed-width tube and robust locality
+  weighting measure each fit. Support on both sides is rewarded. The fits are
+  made on block height first (rescaled by 144 only for units), with timestamp
+  as a separate, lower-weight cross-check.
+- A bounded adjustment for the low byte of the header nonce follows [Lerner's
+  documented range](https://bitslog.com/2019/04/16/the-return-of-the-deniers-and-the-revenge-of-patoshi/).
+  Being inside the range cannot override geometric ambiguity or a better
+  competing fit. Being outside it prevents a Strong rating, not membership.
+- Each query is scored against references outside its entire 144-block group
+  and 24-block buffer. Each of ten folds holds out many nonadjacent groups.
+  No tested block or its fold's labeled neighbors vote for its fit. The two
+  axes share references and are not treated as independent probabilities.
+- The display uses Strong, Weak, Ambiguous and Not enough evidence. A close
+  height margin, disagreeing axes, or an otherwise strong fit that fails the
+  header check stays ambiguous. The 0–100 index is a bounded, heuristic fit
+  comparison, not a calibrated percentage. Spending is never an input.
+- The versioned asset is matched by canonical hash in the hourly exporter and
+  shown only for blocks still in the updated set. Regeneration is explicit,
+  not an hourly re-fit. The July score file and legacy scorer remain archived.
+
+Run with NumPy from the repository root:
+
+```sh
+d=webapps/patoshi_pattern/webapp_data
+python "$d/score_patoshi_pattern.py" --self-test
+python "$d/score_patoshi_pattern.py" "$d/patoshi_blocks.csv" assets/block_data_0_99999.csv "$d/patoshi_pattern_support.csv" "$d/patoshi_pattern_support_report.json"
+```
+
+The report contains tests by era against the current labels and uniformly
+sampled same-era controls, plus three excluded diagnostic cases. Synthetic
+crossings cover equal competing tracks, clear wins, disagreeing axes, nonce
+mismatch and sparse data. Both manually excluded blocks, 30,172 and 30,178,
+have a better competing fit on both axes. They are not included in the
+published score list. The empirical comparisons are label agreement, not an
+independent historical benchmark: related trajectories can span multiple
+folds, and the timing calibration and reference labels may share evidence.
+A stronger future benchmark would hold out complete independently identified
+trajectories, use blinded hard-negative crossings, and report precision and
+coverage by era.
+
+## Archived July research
+
+The notes below describe the earlier dual-axis experiment and historical
+results, not the live support index. The archived checked-in standalone
+confidence script is the older timestamp-only variant.
+
 # Dual-axis Patoshi block confidence methodology
 
 ## Purpose

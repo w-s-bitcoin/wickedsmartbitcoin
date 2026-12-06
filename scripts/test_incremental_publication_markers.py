@@ -50,16 +50,21 @@ def validate_patoshi() -> None:
     metadata = json.loads((data_dir / "patoshi_metadata.json").read_text(encoding="utf-8"))
     assert metadata["data_sha256"] == sha256(csv_path)
 
-    with csv_path.open(newline="", encoding="utf-8") as handle:
-        reader = csv.DictReader(handle)
-        first = next(reader)
-        count = 1
-        last = first
-        for last in reader:
-            count += 1
-    assert metadata["block_count"] == count
-    assert metadata["first_height"] == int(first["height"])
-    assert metadata["last_height"] == int(last["height"])
+    rows = read_csv_rows(csv_path)
+    assert metadata["block_count"] == len(rows)
+    assert metadata["first_height"] == int(rows[0]["height"])
+    assert metadata["last_height"] == int(rows[-1]["height"])
+
+    scored = [r for r in rows if r["patoshi_pattern_support"]]
+    assert 0 < len(scored) == metadata["pattern_support_scored_count"]
+    assert metadata["pattern_support_version"] == "trajectory-v2"
+    assert {r["patoshi_pattern_band"] for r in scored} == {"strong", "ambiguous", "weak"}
+    assert all(r["patoshi_updated"] == "1" and 0 <= float(r["patoshi_pattern_support"]) <= 1 for r in scored)
+    by_height = {int(r["height"]): r for r in rows}
+    for height in (30172, 30178):
+        assert by_height[height]["patoshi_updated"] == "0"
+        assert by_height[height]["patoshi_pattern_support"] == ""
+        assert by_height[height]["patoshi_pattern_band"] == ""
 
 
 def validate_node_count() -> None:

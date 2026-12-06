@@ -1,0 +1,79 @@
+{
+  "version": "trajectory-v2",
+  "reference_sha256": "151a5f5faa6edc25d4daa1626f173caaa2db8dc3d8911bf22e2660ecb790e49a",
+  "geometry_label_checks": {
+    "early:updated": {
+      "ambiguous": 1544,
+      "strong": 13210,
+      "weak": 80
+    },
+    "early:control": {
+      "ambiguous": 698,
+      "strong": 56,
+      "weak": 254
+    },
+    "middle:updated": {
+      "ambiguous": 1591,
+      "strong": 3026,
+      "weak": 1336
+    },
+    "middle:control": {
+      "weak": 2617,
+      "ambiguous": 166,
+      "strong": 6
+    },
+    "late:updated": {
+      "ambiguous": 622,
+      "strong": 540,
+      "weak": 539,
+      "insufficient": 2
+    },
+    "late:control": {
+      "weak": 2463,
+      "ambiguous": 56,
+      "insufficient": 2,
+      "strong": 1
+    }
+  },
+  "excluded_probes": {
+    "30150": {
+      "score": 0.15126224554289402,
+      "band": "weak",
+      "height": [
+        10.052843606841755,
+        91.66270764361843
+      ],
+      "timestamp": [
+        21.419191949482443,
+        98.20629643083886
+      ],
+      "header_nonce_low_byte": 34
+    },
+    "30172": {
+      "score": 0.13224845537431046,
+      "band": "weak",
+      "height": [
+        14.820562685337352,
+        88.84722592683005
+      ],
+      "timestamp": [
+        24.231675002700747,
+        85.07266276322372
+      ],
+      "header_nonce_low_byte": 209
+    },
+    "30178": {
+      "score": 0.18925050479626176,
+      "band": "weak",
+      "height": [
+        11.254305774782459,
+        73.26389392130417
+      ],
+      "timestamp": [
+        25.87082244762245,
+        101.47849120794154
+      ],
+      "header_nonce_low_byte": 53
+    }
+  }
+}

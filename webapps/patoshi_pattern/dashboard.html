@@ -2757,7 +2757,7 @@
                   <label class="check-row"><input type="checkbox" id="showPatoshiLine" /> Pattern line</label>
                   <label class="check-row"><input type="checkbox" id="showOrder" /> Order line</label>
                 </div>
-                <label class="check-row color-confidence-row"><input type="checkbox" id="colorByConfidence" /> Color By Confidence Score</label>
+                <label class="check-row color-confidence-row" title="Green: strong; amber: ambiguous; red: weak. This measures pattern fit, not miner identity."><input type="checkbox" id="colorByConfidence" /> Color by Pattern Support</label>
                 <div class="filter-control-row filter-setting-row hashrate-window-setting">
                   <label class="filter-setting-label" for="hashrateWindowInput">Hashrate Window</label>
                   <div class="date-range-button-row date-range-range-buttons hashrate-window-buttons" aria-label="Hashrate window presets">
@@ -2951,6 +2951,6 @@
     window.WSBWebappDataAutoRefresh = { urls: ["webapp_data/patoshi_metadata.json"] };
   </script>
   <script src="../shared/webapp_data_auto_refresh.js?v=20260825-stage3"></script>
-  <script src="dashboard_app.js?v=20261025-png"></script>
+  <script src="dashboard_app.js?v=20261206-pattern-support"></script>
 </body>
 </html>
