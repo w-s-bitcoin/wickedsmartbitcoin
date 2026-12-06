@@ -1,19 +1,19 @@
 {
-  "generated_at": "2026-12-06T13:00:00.989617Z",
+  "generated_at": "2026-12-06T13:04:11.143578Z",
   "source": "Patoshi Pattern notebook CSVs plus assets/block_data_0_99999.csv",
   "block_count": 100000,
   "patoshi_count": 22490,
   "patoshi_original_count": 21955,
   "patoshi_updated_count": 22490,
-  "spent_count": 67337,
-  "spending_height_count": 67337,
+  "spent_count": 67341,
+  "spending_height_count": 67341,
   "spent_without_spending_height_count": 0,
-  "spending_height_last_queried_height": 979007,
+  "spending_height_last_queried_height": 979012,
   "spending_height_query_status": "queried: coinbases.isspent/spendingblock",
   "first_height": 0,
   "last_height": 99999,
   "first_datetime": "2009-01-03T18:15:05Z",
   "last_datetime": "2010-12-29T11:55:31Z",
   "max_extranonce": 308519,
-  "data_sha256": "79e311ad875b6688eedb6348f414744f8e6c48a85c6489c34a20316d57af5b2c"
+  "data_sha256": "cb16d8ab055aa27b8e5fc3475abc05d48fdc274a66dc799f2d2274b53b95adae"
 }
