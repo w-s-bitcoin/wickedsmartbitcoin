@@ -30,7 +30,7 @@ SPENDING_HEIGHT_BATCH_SIZE = 5000
 
 # Confirmed false positives in the published classification. Keep the raw
 # notebook lists intact so the historical labels are still reproducible.
-PUBLISHED_PATOSHI_EXCLUSIONS = {30178}
+PUBLISHED_PATOSHI_EXCLUSIONS = {30172, 30178}
 
 
 def atomic_write_bytes(path: Path, payload: bytes) -> None:
