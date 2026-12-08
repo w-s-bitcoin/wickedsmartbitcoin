@@ -97,6 +97,7 @@ WEBAPP_SCRIPT_JOBS = [
     {
         "script": REPO_DIR / "webapps" / "patoshi_pattern" / "patoshi_webapp_data_update.py",
         "env_var": "PATOSHI_WEBAPP_DATA_DIR",
+        "staged_assets_env_var": "PATOSHI_STAGED_ASSETS_DIR",
         "repo_dest_dir": REPO_DIR / "webapps" / "patoshi_pattern" / "webapp_data",
     },
 ]
@@ -606,6 +607,8 @@ def phase_webapp_data(run_dir: Path) -> None:
         staged_output_dir = run_dir / "tmp_webapps" / script.stem
         script_env = os.environ.copy()
         script_env[env_var] = str(staged_output_dir)
+        if job.get("staged_assets_env_var"):
+            script_env[job["staged_assets_env_var"]] = str(run_dir / "files" / "assets")
         if job.get("source_csv_env_var"):
             script_env[job["source_csv_env_var"]] = str(daily_price_source)
         for env_var, relative_path in job.get("input_csv_env_vars", {}).items():

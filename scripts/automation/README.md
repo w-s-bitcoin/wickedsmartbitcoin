@@ -72,6 +72,11 @@ UoA runs before DCA Comparison, whose home-card preview reads the run's staged
 Bitcoin and FX CSVs. If either producer has no staged replacement, Comparison
 uses that input's last published file instead.
 
+Patoshi reads spending-block timestamps from the same hourly stage first, then
+from unchanged published block buckets. If a confirmed spend arrived after the
+asset snapshot, the exporter looks up its missing timestamp in the local block
+headers. The dashboard picks up those dates with the next published hourly data.
+
 Onchain work has priority. Current-chain top KPIs are built from the complete
 ingested `blockheader` snapshot and can publish before slower issuance work.
 Finalized BIP-110 payloads are kept frozen according to the configured

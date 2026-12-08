@@ -21,6 +21,7 @@ MODULES = (
     "scripts.test_onchain_kpis",
     "scripts.test_node_history_archive",
     "scripts.test_node_count_producer",
+    "scripts.test_patoshi_spending_dates",
 )
 
 

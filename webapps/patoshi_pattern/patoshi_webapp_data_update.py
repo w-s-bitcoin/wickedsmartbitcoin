@@ -31,9 +31,9 @@ PATTERN_SUPPORT_PATH = Path(__file__).resolve().parent / "webapp_data" / "patosh
 PATTERN_SUPPORT_VERSION = "trajectory-v3"
 PATTERN_BANDS = {"strong", "ambiguous", "weak", "insufficient"}
 
-# Confirmed false positives in the published classification. Keep the raw
-# notebook lists intact so the historical labels are still reproducible.
-PUBLISHED_PATOSHI_EXCLUSIONS = {30172, 30178}
+# Corrections apply only to the Updated classification. The Original
+# classification is always read verbatim from its historical source.
+UPDATED_PATOSHI_EXCLUSIONS = {30172, 30178, 30250}
 
 
 def atomic_write_bytes(path: Path, payload: bytes) -> None:
@@ -82,7 +82,7 @@ def block_data_path_for_height(height: int) -> Path:
     return REPO_ROOT / "assets" / f"block_data_{bucket_start}_{bucket_end}.csv"
 
 
-def read_block_times_for_heights(heights: set[int]) -> dict[int, tuple[int, str]]:
+def read_block_times_for_heights(heights: set[int], staged_assets: Path | None = None) -> dict[int, tuple[int, str]]:
     by_height: dict[int, tuple[int, str]] = {}
     paths: dict[Path, set[int]] = {}
     for height in heights:
@@ -91,16 +91,42 @@ def read_block_times_for_heights(heights: set[int]) -> dict[int, tuple[int, str]
         paths.setdefault(block_data_path_for_height(height), set()).add(height)
 
     for path, wanted in paths.items():
-        if not path.exists():
-            continue
-        with path.open(newline="") as handle:
-            for row in csv.DictReader(handle):
-                height = int(row["block_height"])
-                if height not in wanted:
-                    continue
-                timestamp = int(row["timestamp"])
-                dt = datetime.fromtimestamp(timestamp, timezone.utc).isoformat().replace("+00:00", "Z")
-                by_height[height] = (timestamp, dt)
+        sources = (staged_assets / path.name, path) if staged_assets else (path,)
+        for source in sources:
+            wanted = wanted - by_height.keys()
+            if not wanted or not source.is_file():
+                continue
+            with source.open(newline="") as handle:
+                for row in csv.DictReader(handle):
+                    height = int(row["block_height"])
+                    if height in wanted:
+                        by_height[height] = block_time(int(row["timestamp"]))
+    return by_height
+
+
+def block_time(timestamp: int) -> tuple[int, str]:
+    return timestamp, datetime.fromtimestamp(timestamp, timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def resolve_spending_block_times(
+    heights: set[int], staged_assets: Path | None = None,
+) -> dict[int, tuple[int, str]]:
+    by_height = read_block_times_for_heights(heights, staged_assets)
+    # The live spend index can see a block that arrived after Phase 1's snapshot.
+    # Look up only those missing headers rather than waiting for the next hour.
+    remaining = sorted(heights - by_height.keys())
+    for index in range(0, len(remaining), SPENDING_HEIGHT_BATCH_SIZE):
+        batch = remaining[index:index + SPENDING_HEIGHT_BATCH_SIZE]
+        height_values = ",".join(str(height) for height in batch)
+        rows, status = run_psql_query(
+            "SELECT blockheight, EXTRACT(EPOCH FROM timeutc)::bigint FROM blockheader "
+            f"WHERE blockheight IN ({height_values}) AND timeutc IS NOT NULL"
+        )
+        if status and status.startswith("skipped"):
+            print(f"Patoshi spending block dates: {status}")
+            break
+        for height, timestamp in rows:
+            by_height[int(height)] = block_time(int(timestamp))
     return by_height
 
 
@@ -433,8 +459,8 @@ def main() -> None:
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     block_data = read_block_data()
     pattern_support = read_pattern_support(block_data)
-    patoshi_original_heights = read_patoshi_heights(PATOSHI_ORIGINAL_BLOCKS_PATH) - PUBLISHED_PATOSHI_EXCLUSIONS
-    patoshi_updated_heights = read_patoshi_heights(PATOSHI_UPDATED_BLOCKS_PATH) - PUBLISHED_PATOSHI_EXCLUSIONS
+    patoshi_original_heights = read_patoshi_heights(PATOSHI_ORIGINAL_BLOCKS_PATH)
+    patoshi_updated_heights = read_patoshi_heights(PATOSHI_UPDATED_BLOCKS_PATH) - UPDATED_PATOSHI_EXCLUSIONS
 
     rows: list[dict[str, object]] = [
         {
@@ -494,11 +520,12 @@ def main() -> None:
         row["is_spent"] = is_spent
         row["spending_height"] = spending_height if is_spent and spending_height is not None else ""
 
-    spending_block_times = read_block_times_for_heights({
+    staged_assets = os.getenv("PATOSHI_STAGED_ASSETS_DIR")
+    spending_block_times = resolve_spending_block_times({
         int(row["spending_height"])
         for row in merged
         if row["spending_height"] != ""
-    })
+    }, Path(staged_assets) if staged_assets else None)
     for row in merged:
         spending_height = row["spending_height"]
         timestamp, datetime_iso = spending_block_times.get(int(spending_height), ("", "")) if spending_height != "" else ("", "")
@@ -561,6 +588,7 @@ def main() -> None:
         "spent_count": sum(1 for row in merged if row["is_spent"]),
         "spending_height_count": sum(1 for row in merged if row["spending_height"] != ""),
         "spent_without_spending_height_count": sum(1 for row in merged if row["is_spent"] and row["spending_height"] == ""),
+        "spent_without_spending_date_count": sum(1 for row in merged if row["is_spent"] and row["spending_timestamp"] == ""),
         "spending_height_last_queried_height": spending_tip_height,
         "spending_height_query_status": spending_query_status,
         "first_height": start["height"],
