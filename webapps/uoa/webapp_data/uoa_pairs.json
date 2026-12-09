@@ -1,12 +1,12 @@
 {
-  "generated_at_utc": "2026-12-08T18:10:09.582590Z",
+  "generated_at_utc": "2026-12-09T01:04:19.088040Z",
   "source": {
     "name": "Frankfurter",
     "url": "https://api.frankfurter.app",
     "upstream": "European Central Bank (ECB) reference rates",
     "pair_endpoint": "https://api.frankfurter.app/1999-01-01..2999-12-31?from=EUR&to=USD",
     "start_date": "1999-01-04",
-    "end_date": "2026-12-08",
+    "end_date": "2026-12-09",
     "notes": "Rates are business-day reference rates for 163 Frankfurter-supported currency pairs vs USD; CUP/USD is overwritten with elTOQUE TRMI via CUP=X where available; weekends and market holidays are forward-filled.",
     "dataset_notes": "CSV schema simplified to date, eurusd where eurusd is the EUR/USD rate value. Source attribution is stored in this metadata file.",
     "cupusd_source": "elTOQUE TRMI via CUP=X"
@@ -4590,8 +4590,8 @@
     "ETH": {
       "full_history": true,
       "first_observation": "2015-08-07",
-      "last_observation": "2026-12-07",
-      "observations": 4141,
+      "last_observation": "2026-12-08",
+      "observations": 4142,
       "early_source_end": "2015-08-07",
       "missing_calendar_days": 0,
       "sources": [
@@ -4602,8 +4602,8 @@
     "BCH": {
       "full_history": true,
       "first_observation": "2017-08-01",
-      "last_observation": "2026-12-07",
-      "observations": 3416,
+      "last_observation": "2026-12-08",
+      "observations": 3417,
       "early_source_end": "2017-07-31",
       "missing_calendar_days": 0,
       "sources": [
@@ -4614,8 +4614,8 @@
     "LTC": {
       "full_history": true,
       "first_observation": "2013-04-01",
-      "last_observation": "2026-12-07",
-      "observations": 4999,
+      "last_observation": "2026-12-08",
+      "observations": 5000,
       "early_source_end": "2013-03-31",
       "missing_calendar_days": 0,
       "sources": [
@@ -4626,8 +4626,8 @@
     "BNB": {
       "full_history": true,
       "first_observation": "2017-07-15",
-      "last_observation": "2026-12-07",
-      "observations": 3433,
+      "last_observation": "2026-12-08",
+      "observations": 3434,
       "early_source_end": "2017-07-14",
       "missing_calendar_days": 0,
       "sources": [
@@ -4638,8 +4638,8 @@
     "XRP": {
       "full_history": true,
       "first_observation": "2013-08-04",
-      "last_observation": "2026-12-07",
-      "observations": 4869,
+      "last_observation": "2026-12-08",
+      "observations": 4870,
       "early_source_end": "2014-08-14",
       "missing_calendar_days": 5,
       "sources": [
@@ -4650,8 +4650,8 @@
     "SOL": {
       "full_history": true,
       "first_observation": "2020-04-10",
-      "last_observation": "2026-12-07",
-      "observations": 2433,
+      "last_observation": "2026-12-08",
+      "observations": 2434,
       "early_source_end": "2020-04-09",
       "missing_calendar_days": 0,
       "sources": [
@@ -4662,8 +4662,8 @@
     "TRX": {
       "full_history": true,
       "first_observation": "2017-11-09",
-      "last_observation": "2026-12-07",
-      "observations": 3316,
+      "last_observation": "2026-12-08",
+      "observations": 3317,
       "early_source_end": "2018-06-24",
       "missing_calendar_days": 0,
       "sources": [
@@ -4674,8 +4674,8 @@
     "ZEC": {
       "full_history": true,
       "first_observation": "2016-10-29",
-      "last_observation": "2026-12-07",
-      "observations": 3692,
+      "last_observation": "2026-12-08",
+      "observations": 3693,
       "early_source_end": "2016-10-28",
       "missing_calendar_days": 0,
       "sources": [
@@ -4686,8 +4686,8 @@
     "HYPE": {
       "full_history": true,
       "first_observation": "2024-11-29",
-      "last_observation": "2026-12-07",
-      "observations": 739,
+      "last_observation": "2026-12-08",
+      "observations": 740,
       "early_source_end": "2024-12-12",
       "missing_calendar_days": 0,
       "sources": [
@@ -4698,8 +4698,8 @@
     "DOGE": {
       "full_history": true,
       "first_observation": "2013-12-15",
-      "last_observation": "2026-12-07",
-      "observations": 4739,
+      "last_observation": "2026-12-08",
+      "observations": 4740,
       "early_source_end": "2014-01-22",
       "missing_calendar_days": 2,
       "sources": [
@@ -4710,8 +4710,8 @@
     "XMR": {
       "full_history": true,
       "first_observation": "2014-05-20",
-      "last_observation": "2026-12-07",
-      "observations": 4585,
+      "last_observation": "2026-12-08",
+      "observations": 4586,
       "early_source_end": "2014-05-19",
       "missing_calendar_days": 0,
       "sources": [
@@ -4722,8 +4722,8 @@
     "ADA": {
       "full_history": true,
       "first_observation": "2017-10-18",
-      "last_observation": "2026-12-07",
-      "observations": 3338,
+      "last_observation": "2026-12-08",
+      "observations": 3339,
       "early_source_end": "2017-11-30",
       "missing_calendar_days": 0,
       "sources": [
@@ -4734,8 +4734,8 @@
     "LINK": {
       "full_history": true,
       "first_observation": "2017-09-29",
-      "last_observation": "2026-12-07",
-      "observations": 3357,
+      "last_observation": "2026-12-08",
+      "observations": 3358,
       "early_source_end": "2017-09-28",
       "missing_calendar_days": 0,
       "sources": [
@@ -4746,8 +4746,8 @@
     "AVAX": {
       "full_history": true,
       "first_observation": "2020-09-22",
-      "last_observation": "2026-12-07",
-      "observations": 2268,
+      "last_observation": "2026-12-08",
+      "observations": 2269,
       "early_source_end": "2020-09-22",
       "missing_calendar_days": 0,
       "sources": [
@@ -4758,8 +4758,8 @@
     "DOT": {
       "full_history": true,
       "first_observation": "2020-08-19",
-      "last_observation": "2026-12-07",
-      "observations": 2302,
+      "last_observation": "2026-12-08",
+      "observations": 2303,
       "early_source_end": "2020-08-19",
       "missing_calendar_days": 0,
       "sources": [
@@ -4781,8 +4781,8 @@
     "SHIB": {
       "full_history": true,
       "first_observation": "2020-08-01",
-      "last_observation": "2026-12-07",
-      "observations": 2288,
+      "last_observation": "2026-12-08",
+      "observations": 2289,
       "early_source_end": "2021-05-10",
       "missing_calendar_days": 32,
       "sources": [
@@ -4793,8 +4793,8 @@
     "SUI": {
       "full_history": true,
       "first_observation": "2023-05-03",
-      "last_observation": "2026-12-07",
-      "observations": 1315,
+      "last_observation": "2026-12-08",
+      "observations": 1316,
       "early_source_end": "2023-08-16",
       "missing_calendar_days": 0,
       "sources": [
@@ -4805,8 +4805,8 @@
     "XLM": {
       "full_history": true,
       "first_observation": "2014-08-06",
-      "last_observation": "2026-12-07",
-      "observations": 4506,
+      "last_observation": "2026-12-08",
+      "observations": 4507,
       "early_source_end": "2015-09-29",
       "missing_calendar_days": 1,
       "sources": [
