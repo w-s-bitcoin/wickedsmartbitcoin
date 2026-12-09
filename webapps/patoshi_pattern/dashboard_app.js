@@ -1,6 +1,11 @@
 (() => {
   const DATA_URL = "webapp_data/patoshi_blocks.csv";
   const META_URL = "webapp_data/patoshi_metadata.json";
+  const RECENT_SPENDS_URL = "webapp_data/patoshi_recent_spends.json";
+  const RECENT_SPENDS_POLL_MS = 30000;
+  let recentSpendSnapshot = null;
+  let pendingRecentSpendSnapshot = null;
+  let recentSpendsInFlight = false;
   const STORAGE_KEY = "wsb_patoshi_pattern_state_v6";
   const ICONS = {
     copyLink: '<svg viewBox="0 0 24 24" focusable="false" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>',
@@ -437,9 +442,96 @@
     return `${hh}:${mm} UTC`;
   }
 
+  function parseRecentSpends(payload) {
+    const { version, checked_at_ms: checkedAt, tip, first, spends } = payload || {};
+    if (version !== 1 || !Number.isSafeInteger(checkedAt) || checkedAt <= 0
+        || !Number.isSafeInteger(tip) || tip < 0 || first !== Math.max(0, tip - 143)
+        || !Array.isArray(spends) || spends.length > 100000) return null;
+    const byOrigin = new Map();
+    for (const item of spends) {
+      if (!Array.isArray(item) || item.length !== 3 || !item.every(Number.isSafeInteger)) return null;
+      const [origin, height, seconds] = item;
+      if (origin < 0 || origin >= 100000 || height < first || height > tip || seconds <= 0
+          || byOrigin.has(origin)) return null;
+      byOrigin.set(origin, { spendingHeight: height, spendingTimestamp: seconds });
+    }
+    return { checkedAt, first, tip, byOrigin, signature: JSON.stringify([first, tip, spends]) };
+  }
+
+  async function refreshRecentSpends() {
+    if (document.visibilityState !== "visible" || recentSpendsInFlight) return;
+    presentPendingRecentSpends();
+    recentSpendsInFlight = true;
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 5000);
+    try {
+      const response = await fetch(RECENT_SPENDS_URL, { cache: "no-store", signal: controller.signal });
+      if (!response.ok) return;
+      const next = parseRecentSpends(await response.json());
+      if (!next || next.checkedAt <= (pendingRecentSpendSnapshot || recentSpendSnapshot)?.checkedAt) return;
+      pendingRecentSpendSnapshot = next;
+      presentPendingRecentSpends();
+    } catch {
+      // The last valid feed and the hourly export remain available offline.
+    } finally {
+      window.clearTimeout(timeout);
+      recentSpendsInFlight = false;
+    }
+  }
+
+  function presentPendingRecentSpends() {
+    if (!pendingRecentSpendSnapshot || !patoshiInitializationComplete
+        || state.isExporting || patoshiPresentationBlocked()) return;
+    const before = activeRecentSpendSnapshot();
+    recentSpendSnapshot = pendingRecentSpendSnapshot;
+    pendingRecentSpendSnapshot = null;
+    const after = activeRecentSpendSnapshot();
+    if (before?.signature === after?.signature) return;
+    // Advancing a block without a change in spend status does not redraw the chart.
+    const changed = rows.some((row) => {
+      const old = getCurrentSpentReward(row, before);
+      const next = getCurrentSpentReward(row, after);
+      return old.isSpent !== next.isSpent || old.spendingHeight !== next.spendingHeight
+        || old.spendingTimestamp !== next.spendingTimestamp;
+    });
+    if (!changed) return;
+    if (highlightedSpentBlockSource === "panel" && !getHighlightedSpentRow()?.isSpent) clearHighlightedSpentReward();
+    hideChartTooltip();
+    renderSpentRewardsPanel();
+    render();
+  }
+
+  function isCurrentlySpent(row, snapshot) {
+    return snapshot?.byOrigin.has(row.height)
+      || (row.isSpent && !(snapshot && Number.isFinite(row.spendingHeight) && row.spendingHeight >= snapshot.first));
+  }
+
+  function getCurrentSpentReward(row, snapshot) {
+    if (!row || !snapshot) return row;
+    const spend = snapshot.byOrigin.get(row.height);
+    if (spend) return { ...row, ...spend, isSpent: true, spendingDatetime: "" };
+    if (row.isSpent && Number.isFinite(row.spendingHeight) && row.spendingHeight >= snapshot.first) {
+      // Absence within the authoritative window includes spends lost in a reorg.
+      return { ...row, isSpent: false, spendingHeight: null, spendingTimestamp: null, spendingDatetime: "" };
+    }
+    return row;
+  }
+
+  function activeRecentSpendSnapshot() {
+    const recent = recentSpendSnapshot;
+    if (!recent) return null;
+    // A newer hourly source supersedes an older overlay, even after a reorg.
+    const checkedAt = Date.parse(metadata?.generated_at || "");
+    const hourlyTip = Number(metadata?.spending_height_last_queried_height ?? -1);
+    if (checkedAt >= recent.checkedAt && hourlyTip >= recent.tip) return null;
+    return recent;
+  }
+
   function getSpentRewardRows() {
     const spendHeight = (row, fallback) => Number.isFinite(row.spendingHeight) ? row.spendingHeight : fallback;
+    const recent = activeRecentSpendSnapshot();
     return rows
+      .map((row) => getCurrentSpentReward(row, recent))
       .filter((row) => row.isSpent && Number.isFinite(row.height) && row.height < 100000)
       .filter((row) => !state.spentRewardsPatoshiOnly || isPatoshiRow(row))
       .sort((a, b) => {
@@ -469,7 +561,8 @@
   }
 
   function getHighlightedSpentRow() {
-    return Number.isFinite(highlightedSpentBlockHeight) ? rowsByHeight.get(highlightedSpentBlockHeight) : null;
+    return Number.isFinite(highlightedSpentBlockHeight)
+      ? getCurrentSpentReward(rowsByHeight.get(highlightedSpentBlockHeight), activeRecentSpendSnapshot()) : null;
   }
 
   function formatBlockSearchHeight(value) {
@@ -2178,6 +2271,7 @@
   }
 
   function presentPendingPatoshiRefresh() {
+    presentPendingRecentSpends();
     if (!patoshiRefreshPresentationPending || !patoshiInitializationComplete || patoshiPresentationBlocked()) return;
     const rowsChanged = patoshiRefreshRowsChanged;
     patoshiRefreshPresentationPending = false;
@@ -3395,8 +3489,9 @@
     const cumulativeRows = throughEnd.length ? throughEnd : [];
     const cumulativePatoshiRows = cumulativeRows.filter(isPatoshiRow);
     const cumulativeOtherRows = cumulativeRows.filter((row) => !isPatoshiRow(row));
-    const spentPatoshi = cumulativePatoshiRows.filter((row) => row.isSpent).length;
-    const spentOther = cumulativeOtherRows.filter((row) => row.isSpent).length;
+    const recent = activeRecentSpendSnapshot();
+    const spentPatoshi = cumulativePatoshiRows.filter((row) => isCurrentlySpent(row, recent)).length;
+    const spentOther = cumulativeOtherRows.filter((row) => isCurrentlySpent(row, recent)).length;
     const totalCumulativeBlocks = Math.max(1, cumulativeRows.length);
     const lastPatoshi = throughEnd.slice().reverse().find(isPatoshiRow);
     const lastOther = throughEnd.slice().reverse().find((row) => !isPatoshiRow(row));
@@ -3555,8 +3650,9 @@
     diffMarkerHitboxes = [];
     blockMarkerHitboxes = [];
     slopeMeasurementHitboxes = null;
+    const recent = activeRecentSpendSnapshot();
     const isDrawableRow = (row) => {
-      if (!state.showSpent && row.isSpent) return false;
+      if (!state.showSpent && isCurrentlySpent(row, recent)) return false;
       if (!state.showTimeBack && row.timeGoesBack && !isPatoshiRow(row)) return false;
       return true;
     };
@@ -3616,7 +3712,8 @@
 
   function drawPoints(points, c, mobile, includeRow = () => true) {
     const radius = (mobile ? 2.2 : 2.8) * getMarkerScale();
-    const markedRow = (row) => (state.markSpent && row.isSpent) || (state.markTimeBack && row.timeGoesBack);
+    const recent = activeRecentSpendSnapshot();
+    const markedRow = (row) => (state.markSpent && isCurrentlySpent(row, recent)) || (state.markTimeBack && row.timeGoesBack);
     const drawablePoints = points
       .filter(([, , row]) => includeRow(row))
       .sort((a, b) => Number(markedRow(a[2])) - Number(markedRow(b[2])));
@@ -3624,7 +3721,7 @@
     ctx.save();
     drawablePoints.forEach(([xx, yy, row]) => {
       ctx.globalAlpha = 1;
-      if (state.markSpent && row.isSpent) {
+      if (state.markSpent && isCurrentlySpent(row, recent)) {
         ctx.strokeStyle = markerColor;
         ctx.lineWidth = 1.5;
         const s = radius * 1.75;
@@ -4197,7 +4294,7 @@
 
   function showBlockTooltip(event, marker) {
     if (!els.chartTooltip) return;
-    const row = marker.row;
+    const row = getCurrentSpentReward(marker.row, activeRecentSpendSnapshot());
     const ownerColor = getBlockPointColor(row);
     const confidenceLine = state.colorByConfidence
       ? `<br><strong>Pattern support</strong> ${fmtPatternSupport(row)}`
@@ -4855,6 +4952,7 @@
     clearPanelHighlightIfHiddenFromSpentRewards();
     saveState();
     renderSpentRewardsPanel();
+    if (spentRewardsPanelOpen) void refreshRecentSpends();
     window.requestAnimationFrame(render);
   }
 
@@ -4874,7 +4972,7 @@
     const item = event.target.closest(".spent-reward-item");
     if (!item) return;
     const height = Number(item.dataset.height);
-    const row = rowsByHeight.get(height);
+    const row = getCurrentSpentReward(rowsByHeight.get(height), activeRecentSpendSnapshot());
     if (!row) return;
     if (highlightedSpentBlockSource === "panel" && highlightedSpentBlockHeight === row.height) {
       clearHighlightedSpentReward();
@@ -5802,6 +5900,9 @@
       // transient request failure. A later complete generation installs in
       // place without navigating the iframe or rebuilding its controls.
       registerPatoshiRefreshAdapter();
+      void refreshRecentSpends();
+      window.setInterval(refreshRecentSpends, RECENT_SPENDS_POLL_MS);
+      document.addEventListener("visibilitychange", refreshRecentSpends);
     }
   }
 

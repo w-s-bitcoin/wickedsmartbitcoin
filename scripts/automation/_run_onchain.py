@@ -37,6 +37,8 @@ BIP110_SCRIPT = REPO_DIR / "webapps" / "bip110_signaling" / "bip110_webapp_data_
 ISSUANCE_RATE_SCRIPT = REPO_DIR / "webapps" / "issuance_rate" / "issuance_rate_webapp_data_update.py"
 ASSETS_DIR = REPO_DIR / "assets"
 TOP_KPIS_JSON = ASSETS_DIR / "top_kpis.json"
+PATOSHI_RECENT_SPENDS_JSON = REPO_DIR / "webapps" / "patoshi_pattern" / "webapp_data" / "patoshi_recent_spends.json"
+PATOSHI_SPEND_WINDOW = 144
 BIP110_WEBAPP_DATA_DIR = REPO_DIR / "webapps" / "bip110_signaling" / "webapp_data"
 ISSUANCE_RATE_WEBAPP_DATA_DIR = REPO_DIR / "webapps" / "issuance_rate" / "webapp_data"
 TARGET_SUPPLY_CAP_SATS = 2_099_999_997_690_000
@@ -452,6 +454,71 @@ def stage_top_kpis_json(run_dir: Path, payload: dict) -> bool:
         return False
 
 
+def load_patoshi_recent_spends() -> dict:
+    """One read-only snapshot of the tip and recent early reward spends."""
+    import psycopg2
+
+    checked_at = int(time.time() * 1000)
+    connection = psycopg2.connect(
+        host=os.getenv("POSTGRES_HOST"),
+        database=os.getenv("POSTGRES_DB", "bitcoin_data"),
+        user=os.getenv("POSTGRES_USER"),
+        password=os.getenv("POSTGRES_PASSWORD"),
+        connect_timeout=3,
+        options="-c default_transaction_read_only=on -c statement_timeout=2000",
+    )
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute("""
+                WITH tip AS (
+                    SELECT MAX(blockheight) AS height FROM blockheader
+                ), candidates AS (
+                    SELECT DISTINCT c.blockheight
+                    FROM coinbases c, tip
+                    WHERE c.isspent = TRUE AND c.fromcoinbase = TRUE
+                      AND c.blockheight BETWEEN 0 AND 99999
+                      AND c.spendingblock BETWEEN tip.height - %s + 1 AND tip.height
+                ), spends AS (
+                    SELECT a.blockheight, MIN(c.spendingblock) AS spending_height
+                    FROM candidates a JOIN coinbases c USING (blockheight), tip
+                    WHERE c.isspent = TRUE AND c.fromcoinbase = TRUE
+                      AND c.spendingblock <= tip.height
+                    GROUP BY a.blockheight
+                )
+                SELECT tip.height, s.blockheight, s.spending_height, h.time
+                FROM tip LEFT JOIN spends s ON s.spending_height >= tip.height - %s + 1
+                LEFT JOIN blockheader h ON h.blockheight = s.spending_height
+                ORDER BY s.blockheight
+            """, (PATOSHI_SPEND_WINDOW, PATOSHI_SPEND_WINDOW))
+            records = cursor.fetchall()
+    finally:
+        connection.close()
+    if not records or records[0][0] is None:
+        raise ValueError("missing ingested tip")
+    tip = int(records[0][0])
+    first = max(0, tip - PATOSHI_SPEND_WINDOW + 1)
+    spends = []
+    for _, origin, height, timestamp in records:
+        if origin is None:
+            continue
+        if timestamp is None or not 0 <= origin < 100000 or not first <= height <= tip or timestamp <= 0:
+            raise ValueError("incomplete recent spend")
+        spends.append([int(origin), int(height), int(timestamp)])
+    return {"version": 1, "checked_at_ms": checked_at, "tip": tip, "first": first, "spends": spends}
+
+
+def stage_patoshi_recent_spends(run_dir: Path) -> bool:
+    try:
+        payload = load_patoshi_recent_spends()
+        output = run_dir / "generated" / PATOSHI_RECENT_SPENDS_JSON.name
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(json.dumps(payload, separators=(",", ":")) + "\n", encoding="utf-8")
+        return stage_file(run_dir, output, PATOSHI_RECENT_SPENDS_JSON)
+    except Exception as exc:
+        print(f"[Onchain] Patoshi recent spends unchanged: {type(exc).__name__}")
+        return False
+
+
 def bip110_dashboard_finalized(data_dir: Path = BIP110_WEBAPP_DATA_DIR) -> bool:
     metadata_path = data_dir / "bip110_metadata.json"
     if not metadata_path.exists():
@@ -517,8 +584,10 @@ def main() -> int:
         kpis_ok = bool(payload) and stage_top_kpis_json(run_dir, payload)
         print(f"[Onchain] Top KPIs {'staged' if kpis_ok else 'skipped'}")
 
+        if kpis_ok:
+            stage_patoshi_recent_spends(run_dir)
         if ran or kpis_ok:
-            print("[Onchain] Deploying BIP110 data before slower secondary onchain outputs.")
+            print("[Onchain] Deploying current-block data before slower issuance outputs.")
             trigger_git_deploy_if_safe(allow_active_onchain_lock=True)
 
         staged_issuance_rate_data_dir = run_dir / "tmp_issuance_rate_webapp_data"

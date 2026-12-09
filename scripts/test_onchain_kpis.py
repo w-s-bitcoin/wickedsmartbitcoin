@@ -87,6 +87,10 @@ class OnchainKpiTests(unittest.TestCase):
                 patch.object(runner, "bip110_dashboard_finalized", return_value=True),
                 patch.object(runner, "build_top_kpis_payload", return_value={"block_height": 968853}) as build,
                 patch.object(runner, "run_script", return_value=True) as run_script,
+                patch.object(runner, "load_patoshi_recent_spends", return_value={
+                    "version": 1, "checked_at_ms": 1790522376000, "tip": 968853,
+                    "first": 968710, "spends": [[30250, 968853, 1790522376]],
+                }),
                 patch.object(runner, "ISSUANCE_RATE_WEBAPP_DATA_DIR", cache_dir),
                 patch.object(runner, "stage_tree", return_value=1),
                 patch.object(runner, "trigger_git_deploy_if_safe") as deploy,
@@ -99,6 +103,8 @@ class OnchainKpiTests(unittest.TestCase):
             self.assertEqual(deploy.call_count, 2)
             staged = run_dir / "files" / "assets" / "top_kpis.json"
             self.assertEqual(json.loads(staged.read_text()), {"block_height": 968853})
+            recent = run_dir / "files" / "webapps" / "patoshi_pattern" / "webapp_data" / "patoshi_recent_spends.json"
+            self.assertEqual(json.loads(recent.read_text())["spends"], [[30250, 968853, 1790522376]])
             self.assertFalse((run_dir / "files" / "webapps" / "bip110_signaling").exists())
             self.assertFalse((run_dir / "tmp_issuance_rate_webapp_data").exists())
 

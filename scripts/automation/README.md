@@ -75,7 +75,12 @@ uses that input's last published file instead.
 Patoshi reads spending-block timestamps from the same hourly stage first, then
 from unchanged published block buckets. If a confirmed spend arrived after the
 asset snapshot, the exporter looks up its missing timestamp in the local block
-headers. The dashboard picks up those dates with the next published hourly data.
+headers. The full Patoshi data and labels stay on the hourly path. The existing
+post-ingestion runner publishes a separate recent-spend snapshot with the top
+KPIs (last 144 blocks, one read-only database query). The visible dashboard
+checks it every 30 seconds and on returning to the tab. The panel and chart's
+spend indicators follow the next Pages deployment, not the instant a block is
+mined. The feed does not reload the full dataset or change either label set.
 
 Onchain work has priority. Current-chain top KPIs are built from the complete
 ingested `blockheader` snapshot and can publish before slower issuance work.
