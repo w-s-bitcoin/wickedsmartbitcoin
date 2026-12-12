@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-11T23:03:15.574572Z",
+  "generated_at": "2026-12-12T15:03:10.856019Z",
   "source": "Patoshi Pattern notebook CSVs plus assets/block_data_0_99999.csv",
   "block_count": 100000,
   "pattern_support_version": "trajectory-v3",
@@ -11,7 +11,7 @@
   "spending_height_count": 67479,
   "spent_without_spending_height_count": 0,
   "spent_without_spending_date_count": 0,
-  "spending_height_last_queried_height": 979727,
+  "spending_height_last_queried_height": 979832,
   "spending_height_query_status": "queried: coinbases.isspent/spendingblock",
   "first_height": 0,
   "last_height": 99999,
