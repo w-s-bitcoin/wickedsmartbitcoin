@@ -1,1 +1,1 @@
-{"schema_version":1,"generated_utc":"2026-12-13T22:06:44.587514+00:00","artifact":{"path":"webapp_data/dca_comparison_preview.csv","sha256":"4ce84ee8e50f59765dc7cc216673a0087c6e05cc51ec918806e74754075e594a","rows":1462,"first_date":"2022-12-13","latest_date":"2026-12-13"}}
+{"schema_version":1,"generated_utc":"2026-12-15T06:05:21.406668+00:00","artifact":{"path":"webapp_data/dca_comparison_preview.csv","sha256":"0365aee372b0b38ee424dc1634ba51dd3de66227cc0720d6d59b61b38e255a22","rows":1462,"first_date":"2022-12-15","latest_date":"2026-12-15"}}
