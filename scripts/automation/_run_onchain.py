@@ -22,7 +22,8 @@ GIT_SSH_CONNECT_TIMEOUT_SECONDS = 10
 AUTOMATION_DIR = Path(__file__).resolve().parent
 if str(AUTOMATION_DIR) not in sys.path:
     sys.path.insert(0, str(AUTOMATION_DIR))
-from _git_sync_guard import can_stage_across_rewritten_data_tip, merge_rewritten_data_tip
+from _git_sync_guard import can_stage_across_rewritten_data_tip, merge_rewritten_data_tip, resume_interrupted_commit
+import _git_deploy as deployment
 
 DEFAULT_MAIN_DIR = Path("/Users/wicked/Projects/animations")
 DEFAULT_ENV_PATH = DEFAULT_MAIN_DIR / ".env"
@@ -104,7 +105,7 @@ def create_stage_run_dir() -> Path:
     STAGING_ROOT.mkdir(parents=True, exist_ok=True)
     run_id = f"{STAGING_SOURCE}-{datetime.now().strftime('%Y%m%d%H%M%S')}-{os.getpid()}"
     run_dir = STAGING_ROOT / run_id
-    (run_dir / "files").mkdir(parents=True, exist_ok=True)
+    run_dir.mkdir(parents=True, exist_ok=False)
     return run_dir
 
 
@@ -112,9 +113,11 @@ def stage_file(run_dir: Path, source_file: Path, repo_dest_file: Path) -> bool:
     if not source_file.exists():
         return False
     rel_path = repo_dest_file.relative_to(REPO_DIR)
-    staged_dest = run_dir / "files" / rel_path
+    staged_dest = run_dir / "preparing" / rel_path
     staged_dest.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(source_file, staged_dest)
+    temp = run_dir / "copying"
+    shutil.copy2(source_file, temp)
+    temp.replace(staged_dest)
     return True
 
 
@@ -132,36 +135,12 @@ def stage_tree(run_dir: Path, source_dir: Path, repo_dest_dir: Path) -> int:
 
 
 def acquire_lock() -> None:
-    if LOCK_PATH.exists():
-        try:
-            pid = int(LOCK_PATH.read_text().strip())
-            os.kill(pid, 0)  # raises if process is dead
-            # Process is alive — check age before giving up
-            age = time.time() - LOCK_PATH.stat().st_mtime
-            if age > 6 * 3600:
-                LOCK_PATH.unlink(missing_ok=True)
-                print(f"[Onchain] Stale lock removed (long-running pid {pid}).")
-            else:
-                print(f"[Onchain] Lock exists (pid {pid} still running), aborting.")
-                sys.exit(1)
-        except (ValueError, ProcessLookupError):
-            # PID is invalid or process is dead — lock is definitely stale
-            LOCK_PATH.unlink(missing_ok=True)
-            print("[Onchain] Stale lock removed (dead process).")
-        except PermissionError:
-            # Process exists but owned by another user — fall back to age check
-            age = time.time() - LOCK_PATH.stat().st_mtime
-            if age > 6 * 3600:
-                LOCK_PATH.unlink(missing_ok=True)
-                print("[Onchain] Stale lock removed (age).")
-            else:
-                print("[Onchain] Lock exists, aborting.")
-                sys.exit(1)
-    LOCK_PATH.write_text(str(os.getpid()))
+    if not deployment.acquire_lock(LOCK_PATH):
+        raise SystemExit(1)
 
 
 def release_lock() -> None:
-    LOCK_PATH.unlink(missing_ok=True)
+    deployment.release_lock(LOCK_PATH)
 
 
 def mark_onchain_pending() -> None:
@@ -186,6 +165,8 @@ def git_pull_rebase(repo_dir: Path) -> bool:
     try:
         res = run(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=str(repo_dir))
         branch = res.stdout.strip() or "main"
+        if branch != "main":
+            return False
         run(["git", "fetch", "origin"], cwd=str(repo_dir), timeout=GIT_FETCH_TIMEOUT_SECONDS)
 
         counts = run(["git", "rev-list", "--left-right", "--count", f"origin/{branch}...HEAD"], cwd=str(repo_dir))
@@ -200,6 +181,10 @@ def git_pull_rebase(repo_dir: Path) -> bool:
         if ahead == 0:
             run(["git", "merge", "--ff-only", f"origin/{branch}"], cwd=str(repo_dir))
             print(f"[Onchain] Fast-forwarded to origin/{branch}")
+            return True
+
+        if resume_interrupted_commit(repo_dir, branch):
+            print("Resuming journaled data publication.")
             return True
 
         if can_stage_across_rewritten_data_tip(repo_dir, branch, ahead, behind):
@@ -233,10 +218,6 @@ def git_pull_rebase(repo_dir: Path) -> bool:
         )
         return False
     except subprocess.CalledProcessError as e:
-        try:
-            subprocess.run(["git", "rebase", "--abort"], cwd=str(repo_dir))
-        except Exception:
-            pass
         print(f"[Onchain] Failed to sync from origin before running; skipping this update. | {e.stderr.strip()}")
         return False
 
@@ -532,27 +513,26 @@ def bip110_dashboard_finalized(data_dir: Path = BIP110_WEBAPP_DATA_DIR) -> bool:
     return source_height >= BIP110_FINAL_UPDATE_HEIGHT
 
 
-def trigger_git_deploy_if_safe(*, allow_active_onchain_lock: bool = False) -> None:
+def trigger_git_deploy_if_safe(*, allow_active_onchain_lock: bool = False) -> bool:
     if not GIT_DEPLOY_SCRIPT.exists():
         print("[Onchain] Missing deploy script.")
-        return
+        return False
 
     onchain_lock_blocks_deploy = is_lock_active(LOCK_PATH) and not allow_active_onchain_lock
     if is_lock_active(LOCK_1D) or onchain_lock_blocks_deploy:
         print("[Onchain] Skipping deploy: lock active.")
-        return
+        return False
 
     print("[Onchain] Triggering deploy.")
     deploy_env = os.environ.copy()
     deploy_env["ANIMATIONS_DEPLOY_SOURCE"] = STAGING_SOURCE
-    subprocess.run([sys.executable, str(GIT_DEPLOY_SCRIPT)], check=False, cwd=str(GIT_DEPLOY_SCRIPT.parent), env=deploy_env)
+    return subprocess.run([sys.executable, str(GIT_DEPLOY_SCRIPT)], check=False, cwd=str(GIT_DEPLOY_SCRIPT.parent), env=deploy_env).returncode == 0
 
 
 def main() -> int:
-    mark_onchain_pending()
-
     acquire_lock()
     try:
+        mark_onchain_pending()
         print(f"[Onchain] Start {now_str()}")
         if not git_pull_rebase(REPO_DIR):
             print("[Onchain] Skipping data update: repo could not be synced cleanly from origin.")
@@ -584,11 +564,12 @@ def main() -> int:
         kpis_ok = bool(payload) and stage_top_kpis_json(run_dir, payload)
         print(f"[Onchain] Top KPIs {'staged' if kpis_ok else 'skipped'}")
 
-        if kpis_ok:
-            stage_patoshi_recent_spends(run_dir)
-        if ran or kpis_ok:
-            print("[Onchain] Deploying current-block data before slower issuance outputs.")
-            trigger_git_deploy_if_safe(allow_active_onchain_lock=True)
+        if not kpis_ok or not stage_patoshi_recent_spends(run_dir):
+            return 1
+        (run_dir / "preparing").replace(run_dir / "files")
+        print("[Onchain] Deploying current-block data before slower issuance outputs.")
+        if not trigger_git_deploy_if_safe(allow_active_onchain_lock=True):
+            return 1
 
         staged_issuance_rate_data_dir = run_dir / "tmp_issuance_rate_webapp_data"
         # The producer writes all three issuance artifacts from the database.
@@ -598,14 +579,19 @@ def main() -> int:
         issuance_ran = run_script(ISSUANCE_RATE_SCRIPT, env=issuance_env)
         issuance_status = "updated" if issuance_ran else "skipped"
         print(f"[Onchain] Issuance rate {issuance_status}")
-        if issuance_ran:
-            issuance_staged_count = stage_tree(run_dir, staged_issuance_rate_data_dir, ISSUANCE_RATE_WEBAPP_DATA_DIR)
-            print(f"[Onchain] Staged issuance rate data files: {issuance_staged_count}")
+        if not issuance_ran:
+            return 1
+        issuance_staged_count = stage_tree(run_dir, staged_issuance_rate_data_dir, ISSUANCE_RATE_WEBAPP_DATA_DIR)
+        print(f"[Onchain] Staged issuance rate data files: {issuance_staged_count}")
+        if issuance_staged_count != 3:
+            return 1
+        (run_dir / "preparing").replace(run_dir / "files")
+        if not trigger_git_deploy_if_safe(allow_active_onchain_lock=True):
+            return 1
         print("[Onchain] Done.")
     finally:
         release_lock()
 
-    trigger_git_deploy_if_safe()
     return 0
 
 

@@ -444,6 +444,44 @@ class AutomationDeployTests(unittest.TestCase):
         self.assertTrue(self.run_dir.is_dir())
         self.dev_sync.assert_not_called()
 
+    def test_producer_recovers_interrupted_commit_but_not_manual_change(self):
+        from _git_sync_guard import resume_interrupted_commit
+        for amend in (False, True):
+            with self.subTest(amend=amend):
+                if amend:
+                    self.publish_previous_automation_generation()
+                hook = self.remote / "hooks/pre-receive"
+                self.write(hook, "#!/bin/sh\nexit 1\n")
+                hook.chmod(0o755)
+                self.write(self.run_dir / "files/assets/daily_price.csv", f"data {amend}\n")
+                self.write(self.run_dir / ".complete", "complete\n")
+                self.assertEqual(self.run_deploy(), 1)
+                hook.unlink()
+                self.write(self.repo / "app.js", "manual\n")
+                self.assertFalse(resume_interrupted_commit(self.repo, "main"))
+                self.write(self.repo / "app.js", "original application\n")
+                self.assertTrue(resume_interrupted_commit(self.repo, "main"))
+                # Simulate another exit immediately after a recovery merge.
+                self.assertTrue(resume_interrupted_commit(self.repo, "main"))
+                self.assertEqual(self.run_deploy(), 0)
+                self.assertEqual(self.remote_file("assets/daily_price.csv"), f"data {amend}")
+
+    def test_manual_edit_on_selected_path_blocks_retry(self):
+        self.fail_hourly_before_commit(fail_command="commit")
+        path = self.repo / "assets/daily_price.csv"
+        path.write_text("manual edit\n")
+        self.assertEqual(self.run_deploy(), 1)
+        self.assertEqual(path.read_text(), "manual edit\n")
+
+    def test_reboot_after_git_add_loses_tmp_but_preserves_ownership_proof(self):
+        self.fail_hourly_before_commit(fail_command="commit")
+        self.run_dir.rename(self.root / "lost-on-reboot")
+        self.make_onchain_stage()
+        with mock.patch.dict(os.environ, {"ANIMATIONS_DEPLOY_SOURCE": "onchain"}):
+            self.assertEqual(self.run_deploy(), 0)
+        self.assertEqual(self.remote_file("assets/daily_price.csv"), "old generation")
+        self.assertEqual(self.git("status", "--porcelain"), "")
+
     def test_failed_publication_retains_staging_for_later_success(self):
         hook = self.remote / "hooks" / "pre-receive"
         self.write(hook, "#!/bin/sh\nexit 1\n")

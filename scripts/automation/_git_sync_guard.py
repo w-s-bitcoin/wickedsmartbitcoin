@@ -128,6 +128,10 @@ def merge_rewritten_data_tip(repo_dir: Path) -> bool:
     # Pin both commits: a concurrent fetch must not alter what was validated.
     if local != _git_output(repo_dir, "rev-parse", "HEAD") or remote != _git_output(repo_dir, "rev-parse", "origin/main"):
         return False
+    return _merge_validated_remote(repo_dir, remote)
+
+
+def _merge_validated_remote(repo_dir: Path, remote: bytes) -> bool:
     try:
         result = subprocess.run(
             ["git", "-c", "commit.gpgsign=false", "merge", "--no-edit", "-s", "ours", "-m", "Merge remote-tracking branch 'origin/main'", remote.decode("ascii").strip()],
@@ -137,3 +141,68 @@ def merge_rewritten_data_tip(repo_dir: Path) -> bool:
     except (OSError, subprocess.TimeoutExpired):
         return False
     return result.returncode == 0
+
+
+def _intent_path(repo: Path) -> Path:
+    directory = _git_output(repo, "rev-parse", "--absolute-git-dir")
+    if not directory:
+        raise RuntimeError("Cannot locate publication journal")
+    return Path(os.fsdecode(directory.strip())) / "wsb-publish-intent"
+
+
+def record_publication_intent(repo: Path, accepted: str, amend: bool) -> None:
+    """Bind a possible interrupted commit to the accepted remote and exact index."""
+    tree = _git_output(repo, "write-tree")
+    parents = _git_output(repo, "show", "-s", "--format=%P" if amend else "--format=%H", "HEAD")
+    if not tree or not parents:
+        raise RuntimeError("Cannot record publication intent")
+    path = _intent_path(repo)
+    tmp = path.with_suffix(".tmp")
+    with tmp.open("wb") as stream:
+        stream.write(accepted.encode() + b"\n" + tree.strip() + b"\n" + parents.strip() + b"\n")
+        stream.flush()
+        os.fsync(stream.fileno())
+    os.replace(tmp, path)
+
+
+def resume_interrupted_commit(repo: Path, branch: str) -> bool:
+    """Only resume a commit produced from our exact journaled index on main."""
+    if branch != "main" or _git_output(repo, "status", "--porcelain", "-z") != b"":
+        return False
+    try:
+        accepted, tree, parents = _intent_path(repo).read_bytes().splitlines()
+    except (OSError, ValueError, RuntimeError):
+        return False
+    remote = _git_output(repo, "rev-parse", "origin/main")
+    local = _git_output(repo, "rev-parse", "HEAD")
+    if not local or not remote or remote.strip() != accepted:
+        return False
+    identity = _git_output(repo, "show", "-s", "--format=%s%n%ce%n%T%n%P", local.strip().decode())
+    # A restart can occur after the reconciliation merge but before staging.
+    # Accept only the exact journaled tree, with the accepted remote as parent 2.
+    if identity and identity.splitlines()[:3] == [
+        b"Merge remote-tracking branch 'origin/main'", b"automation@wickedsmartbitcoin.local", tree
+    ]:
+        refs = identity.splitlines()[-1].split()
+        if len(refs) != 2 or refs[1] != accepted:
+            return False
+        identity = _git_output(repo, "show", "-s", "--format=%s%n%ce%n%T%n%P", refs[0].decode())
+    if not identity or identity.splitlines() != [
+        b"Update data", b"automation@wickedsmartbitcoin.local", tree, parents
+    ]:
+        return False
+    paths = _git_output(repo, "diff", "--no-renames", "--name-only", "-z",
+                        accepted.decode(), local.strip().decode())
+    if paths is None or any(not _is_published_data_path(os.fsdecode(p))
+                            for p in paths.split(b"\0") if p):
+        return False
+    if (_git_output(repo, "rev-parse", "HEAD") != local or
+            _git_output(repo, "rev-parse", "origin/main") != remote):
+        return False
+    if _git_output(repo, "merge-base", "--is-ancestor", accepted.decode(), "HEAD") == b"":
+        return True
+    # Interrupted amend. The accepted remote was the exact input of the
+    # publication, even when its timestamp has the same minute.
+    if _git_output(repo, "show", "-s", "--format=%P", accepted.decode()) != parents + b"\n":
+        return False
+    return _merge_validated_remote(repo, remote)

@@ -42,7 +42,8 @@ except ImportError:
 AUTOMATION_DIR = Path(__file__).resolve().parent
 if str(AUTOMATION_DIR) not in sys.path:
     sys.path.insert(0, str(AUTOMATION_DIR))
-from _git_sync_guard import can_stage_across_rewritten_data_tip, merge_rewritten_data_tip
+from _git_sync_guard import can_stage_across_rewritten_data_tip, merge_rewritten_data_tip, resume_interrupted_commit
+import _git_deploy as deployment
 
 DEFAULT_MAIN_DIR = Path("/Users/wicked/Projects/animations")
 DEFAULT_ENV_PATH = DEFAULT_MAIN_DIR / ".env"
@@ -200,36 +201,12 @@ def stage_tree(run_dir: Path, source_dir: Path, repo_dest_dir: Path) -> int:
 
 
 def acquire_lock() -> None:
-    if LOCK_PATH.exists():
-        try:
-            pid = int(LOCK_PATH.read_text().strip())
-            os.kill(pid, 0)  # raises if process is dead
-            # Process is alive — check age before giving up
-            age = time.time() - LOCK_PATH.stat().st_mtime
-            if age > 6 * 3600:
-                LOCK_PATH.unlink(missing_ok=True)
-                print(f"🧹 Cleaned up stale lock (long-running pid {pid}): {LOCK_PATH}")
-            else:
-                print(f"⛔ Lock exists (pid {pid} still running), aborting: {LOCK_PATH}")
-                sys.exit(1)
-        except (ValueError, ProcessLookupError):
-            # PID is invalid or process is dead — lock is definitely stale
-            LOCK_PATH.unlink(missing_ok=True)
-            print(f"🧹 Cleaned up stale lock (dead process): {LOCK_PATH}")
-        except PermissionError:
-            # Process exists but owned by another user — fall back to age check
-            age = time.time() - LOCK_PATH.stat().st_mtime
-            if age > 6 * 3600:
-                LOCK_PATH.unlink(missing_ok=True)
-                print(f"🧹 Cleaned up stale lock (age): {LOCK_PATH}")
-            else:
-                print(f"⛔ Lock exists, aborting: {LOCK_PATH}")
-                sys.exit(1)
-    LOCK_PATH.write_text(str(os.getpid()))
+    if not deployment.acquire_lock(LOCK_PATH):
+        raise SystemExit(1)
 
 
 def release_lock() -> None:
-    LOCK_PATH.unlink(missing_ok=True)
+    deployment.release_lock(LOCK_PATH)
 
 
 def is_lock_active(path: Path) -> bool:
@@ -247,7 +224,7 @@ def is_lock_active(path: Path) -> bool:
 
 
 def has_onchain_priority_work() -> bool:
-    if is_lock_active(LOCK_ONCHAIN):
+    if is_lock_active(LOCK_ONCHAIN) or is_lock_active(Path("/tmp/wsb_ingesting.pid")):
         return True
     if STAGING_ROOT.exists():
         for run_dir in STAGING_ROOT.iterdir():
@@ -278,6 +255,8 @@ def git_pull_rebase(repo_dir: Path) -> bool:
     try:
         res = run(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=str(repo_dir))
         branch = res.stdout.strip() or "main"
+        if branch != "main":
+            return False
         run(["git", "fetch", "origin"], cwd=str(repo_dir))
 
         counts = run(["git", "rev-list", "--left-right", "--count", f"origin/{branch}...HEAD"], cwd=str(repo_dir))
@@ -292,6 +271,10 @@ def git_pull_rebase(repo_dir: Path) -> bool:
         if ahead == 0:
             run(["git", "merge", "--ff-only", f"origin/{branch}"], cwd=str(repo_dir))
             print(f"✅ Fast-forwarded to origin/{branch}")
+            return True
+
+        if resume_interrupted_commit(repo_dir, branch):
+            print("Resuming journaled data publication.")
             return True
 
         if can_stage_across_rewritten_data_tip(repo_dir, branch, ahead, behind):
@@ -320,10 +303,6 @@ def git_pull_rebase(repo_dir: Path) -> bool:
             print(f"ℹ️ Local-only commits: {preview}")
         return False
     except subprocess.CalledProcessError as e:
-        try:
-            subprocess.run(["git", "rebase", "--abort"], cwd=str(repo_dir))
-        except Exception:
-            pass
         print("⚠️ Failed to sync from origin before running; skipping this update. Output:\n"
               f"STDOUT:\n{e.stdout}\nSTDERR:\n{e.stderr}")
         return False
@@ -503,11 +482,11 @@ def prepare_casascius_workspace(source_dir: Path, workspace_dir: Path) -> None:
         shutil.copy2(source, destination)
 
 
-def phase_casascius_data(run_dir: Path) -> None:
+def phase_casascius_data(run_dir: Path) -> bool:
     print("\n=== Phase 3: Casascius Explorer Data ===")
     if not CASASCIUS_WEBAPP_DIR.exists():
         print(f"⏭️ Skipped missing Casascius webapp dir: {CASASCIUS_WEBAPP_DIR}")
-        return
+        return False
 
     workspace_dir = run_dir / "tmp_webapps" / "casascius_explorer_workspace"
     prepare_casascius_workspace(CASASCIUS_WEBAPP_DIR, workspace_dir)
@@ -518,7 +497,7 @@ def phase_casascius_data(run_dir: Path) -> None:
     ran = run_script(script, env=script_env)
     if not ran:
         print("🗂️ Casascius job skipped: updater failed")
-        return
+        return False
 
     staged_files = 0
     for repo_file in CASASCIUS_DEPLOY_FILES:
@@ -528,7 +507,7 @@ def phase_casascius_data(run_dir: Path) -> None:
             staged_files += 1
 
     print(f"✅ Casascius Explorer staged for deploy. Changed files: {staged_files}")
-
+    return True
 
 
 def run_script(script_path: Path, env: dict[str, str] | None = None) -> bool:
@@ -578,7 +557,8 @@ def run_notebook(nb_path: Path) -> bool:
 
 def phase_bitcoin_metrics(run_dir: Path) -> None:
     print("\n=== Phase 1: Bitcoin Metrics ===")
-    run_notebook(BITCOIN_METRICS_NOTEBOOK)
+    if not run_notebook(BITCOIN_METRICS_NOTEBOOK):
+        raise RuntimeError("Incomplete Bitcoin metrics stage")
 
     changed = 0
     changed += int(copy_if_changed(BITCOIN_METRICS_DIR / "btcusd_10m_prices.csv", ASSETS_DIR / "btcusd_10m_prices.csv", run_dir))
@@ -594,7 +574,7 @@ def phase_bitcoin_metrics(run_dir: Path) -> None:
     print(f"✅ Bitcoin Metrics staged for deploy. Changed asset files: {changed}")
 
 
-def phase_webapp_data(run_dir: Path) -> None:
+def phase_webapp_data(run_dir: Path) -> bool:
     print("\n=== Phase 2: Webapp Data ===")
     ran_count = 0
     staged_files = 0
@@ -622,30 +602,31 @@ def phase_webapp_data(run_dir: Path) -> None:
         print(f"🗂️ Webapp job {status}: {script.name}")
 
     print(f"✅ Webapp scripts complete. Jobs executed: {ran_count}/{len(WEBAPP_SCRIPT_JOBS)} | Files staged: {staged_files}")
+    return ran_count == len(WEBAPP_SCRIPT_JOBS)
 
 
-def trigger_git_deploy() -> None:
+def trigger_git_deploy() -> bool:
     if not GIT_DEPLOY_SCRIPT.exists():
         print(f"⚠️ Missing git deploy script: {GIT_DEPLOY_SCRIPT}")
-        return
+        return False
 
     if has_onchain_priority_work():
         print("⏭️ Skipping deploy: onchain dashboard update is pending — it has priority.")
-        return
+        return False
 
     print("Triggering git deployment...")
     deploy_env = os.environ.copy()
     deploy_env["ANIMATIONS_DEPLOY_SOURCE"] = STAGING_SOURCE
-    subprocess.run([sys.executable, str(GIT_DEPLOY_SCRIPT)], check=False, env=deploy_env)
+    return subprocess.run([sys.executable, str(GIT_DEPLOY_SCRIPT)], check=False, env=deploy_env).returncode == 0
 
 
-def main() -> None:
+def main() -> bool:
     start_time = datetime.now()
     print(f"Script started at: {start_time.strftime('%Y-%m-%d %H:%M:%S')}")
 
     if has_onchain_priority_work():
         print("⏭️ Skipping hourly update start: onchain dashboard update is pending.")
-        return
+        return False
 
     acquire_lock()
     try:
@@ -653,16 +634,18 @@ def main() -> None:
         print(f"Staging run dir: {run_dir}")
         if not git_pull_rebase(REPO_DIR):
             print("⏭️ Skipping data update: repo could not be synced cleanly from origin.")
-            return
+            return False
         phase_bitcoin_metrics(run_dir)
-        phase_webapp_data(run_dir)
-        phase_casascius_data(run_dir)
+        if not phase_webapp_data(run_dir) or not phase_casascius_data(run_dir):
+            print("Hourly stage incomplete. Leaving the published generation in place.")
+            return False
         mark_stage_run_complete(run_dir)
         print(f"✅ Hourly staging transaction complete: {run_dir}")
     finally:
         release_lock()
 
-    trigger_git_deploy()
+    if not trigger_git_deploy():
+        return False
 
     end_time = datetime.now()
     elapsed_time = end_time - start_time
@@ -672,7 +655,8 @@ def main() -> None:
     print(f"Script finished at: {end_time.strftime('%Y-%m-%d %H:%M:%S')}")
     print(f"Execution time: {minutes} minute(s) and {seconds} second(s)")
     print()
+    return True
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(0 if main() else 1)

@@ -15,7 +15,7 @@ remains there as archive material:
 | File | Trigger | Work |
 | --- | --- | --- |
 | `_run_1h.py` | User LaunchAgent, at :02 in the maintainer's local schedule | Bitcoin metrics notebook; Node Count, Dominance, DCA Cost Basis, DCA Comparison, UoA, Patoshi, and Casascius updates |
-| `_run_onchain.py` | External `01 - CoreToPSQL.py` after new block ingestion | Current-chain top KPIs and issuance data; BIP-110 analysis only until its finalization height |
+| `_run_onchain.py` | External `pipeline_recovery.py` after ingestion or an outstanding publication | Current-chain top KPIs and issuance data; BIP-110 analysis only until its finalization height |
 | `_git_deploy.py` | Called by either runner | Publish staged data on main, then mirror published data into dev |
 | `webapps/quantum_exposure/pipeline/run_quantum_worker.py` | Retired; no scheduler installed | Historical design for projection and website/standalone delivery |
 
@@ -29,6 +29,29 @@ Quantum is not invoked by either producer runner or by external block
 ingestion. The retained worker and delivery code are inactive archive material.
 The [Quantum operating guide](../../webapps/quantum_exposure/pipeline/OPERATIONS_V2.md)
 documents the old design and its unfinished acceptance status.
+
+## Restart and recovery
+
+On the production Mac both Bitcoin Core block notifications and the
+`com.wickedsmartbitcoin.recovery` user LaunchAgent enter the same
+`onchain/update_bitcoin_data.sh` wrapper. The agent runs at login and every
+five minutes while the user session is active. A shared nonblocking writer
+lock covers the wrapper's ingestion and publication work. The coordinator
+waits for Core to finish syncing and respects the storage maintenance gate.
+
+The external coordinator reads the committed database tip after each batch,
+checks its hash against Core and runs maintenance and any due audit before
+calling the site producer. The managed invocation suppresses the older
+per-process publication hook. A failed publication remains due even if no
+new block appears. The hourly agent keeps its original schedule and lock.
+The watchdog can request an extra run through launchd after an outage or
+if hourly publication falls behind. It also checks the public feeds after
+allowing for Pages build time. See `RECOVERY.md` in the onchain project for
+operating details, offline tests, price sources and failure handling.
+
+Read current status without starting any jobs with
+`/Users/wicked/Projects/onchain/bin/python /Users/wicked/Projects/onchain/pipeline_recovery.py --status`.
+Do not use the site runners as probes.
 
 ## Local paths and configuration
 
@@ -56,7 +79,22 @@ a test.
 ## Publication lifecycle
 
 The hourly runner stages outputs and exposes a `.complete` marker after its
-phases finish. The deployer ignores incomplete hourly stages. Casascius gets a
+required phases succeed. The deployer ignores incomplete hourly stages.
+The onchain producer exposes each phase by renaming a complete directory
+and reports a failed deploy to the coordinator. Both producers use the same
+PID and advisory lock handling as the deployer.
+
+Under the worktree Git directory, `wsb-output-journal` records the original
+HEAD and generated file identities before installation. Interrupted installs
+can recover even after temporary staging is lost. Only matching file content
+and mode at the recorded base or exact retained artifacts qualify. The
+`wsb-publish-intent` file records the accepted upstream commit, index tree
+and expected parents before a data commit. After a push outage the next
+producer can resume on a clean main when the automation identity, paths,
+tree, parents and upstream still match. This also covers an interrupted
+amend in the same minute. Neither journal authorizes overwriting unrelated
+edits or an unexpected upstream change.
+ Casascius gets a
 temporary workspace containing its updater, generator, and required data/code
 inputs; its static image library is not copied.
 Casascius overall summary counts include all tracker rows, even when their coin

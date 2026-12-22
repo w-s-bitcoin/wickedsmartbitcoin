@@ -70,6 +70,27 @@ class OnchainKpiTests(unittest.TestCase):
         self.assertGreater(project(967680 + 1008, start + 1008 * 580, start), 0)
         self.assertLess(project(967680 + 1008, start + 1008 * 620, start), 0)
 
+    def test_failed_deploy_keeps_complete_phase_and_returns_failure(self):
+        r = self.runner
+        with tempfile.TemporaryDirectory() as folder:
+            stage = Path(folder)
+            with (
+                patch.object(r, "mark_onchain_pending"),
+                patch.object(r, "acquire_lock"),
+                patch.object(r, "release_lock") as release,
+                patch.object(r, "git_pull_rebase", return_value=True),
+                patch.object(r, "create_stage_run_dir", return_value=stage),
+                patch.object(r, "bip110_dashboard_finalized", return_value=True),
+                patch.object(r, "build_top_kpis_payload", return_value={"block_height": 981220}),
+                patch.object(r, "load_patoshi_recent_spends", return_value={"tip": 981220}),
+                patch.object(r, "trigger_git_deploy_if_safe", return_value=False),
+                patch.object(r, "run_script") as issuance,
+            ):
+                self.assertEqual(r.main(), 1)
+                self.assertTrue((stage / "files/assets/top_kpis.json").exists())
+                issuance.assert_not_called()
+                release.assert_called_once()
+
     def test_archived_bip110_still_stages_kpis_and_runs_issuance(self):
         runner = self.runner
         with tempfile.TemporaryDirectory(prefix="wsb-onchain-stage-") as temporary:
@@ -78,6 +99,11 @@ class OnchainKpiTests(unittest.TestCase):
             cache_dir = Path(temporary) / "existing-issuance-cache"
             cache_dir.mkdir()
             (cache_dir / "issuance_rate_data.json").write_text("old payload")
+            def stage_issuance(*args):
+                (run_dir / "files").rename(run_dir / "published")
+                (run_dir / "preparing").mkdir()
+                return 3
+
             with (
                 patch.object(runner, "mark_onchain_pending"),
                 patch.object(runner, "acquire_lock"),
@@ -92,18 +118,18 @@ class OnchainKpiTests(unittest.TestCase):
                     "first": 968710, "spends": [[30250, 968853, 1790522376]],
                 }),
                 patch.object(runner, "ISSUANCE_RATE_WEBAPP_DATA_DIR", cache_dir),
-                patch.object(runner, "stage_tree", return_value=1),
+                patch.object(runner, "stage_tree", side_effect=stage_issuance),
                 patch.object(runner, "trigger_git_deploy_if_safe") as deploy,
             ):
                 self.assertEqual(runner.main(), 0)
             build.assert_called_once_with()
             run_script.assert_called_once()
             self.assertEqual(run_script.call_args.args[0], runner.ISSUANCE_RATE_SCRIPT)
-            deploy.assert_called_with()
+            deploy.assert_called_with(allow_active_onchain_lock=True)
             self.assertEqual(deploy.call_count, 2)
-            staged = run_dir / "files" / "assets" / "top_kpis.json"
+            staged = run_dir / "published" / "assets" / "top_kpis.json"
             self.assertEqual(json.loads(staged.read_text()), {"block_height": 968853})
-            recent = run_dir / "files" / "webapps" / "patoshi_pattern" / "webapp_data" / "patoshi_recent_spends.json"
+            recent = run_dir / "published" / "webapps" / "patoshi_pattern" / "webapp_data" / "patoshi_recent_spends.json"
             self.assertEqual(json.loads(recent.read_text())["spends"], [[30250, 968853, 1790522376]])
             self.assertFalse((run_dir / "files" / "webapps" / "bip110_signaling").exists())
             self.assertFalse((run_dir / "tmp_issuance_rate_webapp_data").exists())

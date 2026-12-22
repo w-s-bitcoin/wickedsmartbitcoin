@@ -312,8 +312,8 @@ not required to serve or test the frontend.
 
 - The hourly runner updates shared Bitcoin metrics, Node Count, Dominance,
   DCA Cost Basis, DCA Comparison, UoA, Patoshi, and Casascius data.
-- The onchain runner is called after block ingestion by the external
-  `CoreToPSQL` pipeline. It handles signaling/top-KPI publication when
+- The external onchain recovery coordinator calls the onchain runner after
+  verified ingestion and retries unfinished publication every five minutes. It handles signaling/top-KPI publication when
   applicable and issuance data. It takes priority over hourly deployment.
 - The retired Quantum producer and its
   [operating guide](webapps/quantum_exposure/pipeline/OPERATIONS_V2.md) remain

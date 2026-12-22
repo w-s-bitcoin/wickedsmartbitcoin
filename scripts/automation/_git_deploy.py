@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 AUTOMATION_DIR = Path(__file__).resolve().parent
 if str(AUTOMATION_DIR) not in sys.path:
     sys.path.insert(0, str(AUTOMATION_DIR))
-from _git_sync_guard import automation_commit_env
+from _git_sync_guard import automation_commit_env, record_publication_intent, _intent_path, _is_published_data_path
 
 REPO = Path(__file__).resolve().parents[2]
 STAGING_ROOT = Path("/tmp/animations_deploy_staging")
@@ -611,13 +611,47 @@ def _disk_file_state(path: Path) -> tuple[str, str] | None:
     return mode, object_id
 
 
+def _remember_outputs(run_dirs: list[Path], timestamp: str) -> None:
+    """Durable proof of ownership even if reboot clears temporary staging."""
+    journal = _intent_path(REPO).with_name("wsb-output-journal")
+    stamp = journal.with_suffix(".stamp")
+    stamp.write_text(timestamp)
+    states = {"assets/last_updated.txt": _disk_file_state(stamp)}
+    for folder in run_dirs:
+        for path in _staged_output_paths([folder]):
+            if not _is_published_data_path(path):
+                raise RuntimeError(f"Unexpected output path: {path}")
+            states[path] = _disk_file_state(folder / "files" / path)
+    rc, head, _ = run(["git", "rev-parse", "HEAD"], cwd=REPO)
+    if rc:
+        raise RuntimeError("Cannot identify production HEAD")
+    temp = journal.with_suffix(".tmp")
+    with temp.open("w") as out:
+        json.dump({"head": head, "files": states}, out)
+        out.flush()
+        os.fsync(out.fileno())
+    temp.replace(journal)
+
+
+def _prior_outputs() -> dict:
+    journal = _intent_path(REPO).with_name("wsb-output-journal")
+    if not journal.exists():
+        return {}
+    saved = json.loads(journal.read_text())
+    rc, head, _ = run(["git", "rev-parse", "HEAD"], cwd=REPO)
+    return saved["files"] if not rc and head == saved["head"] else {}
+
+
 def _recover_retained_outputs(paths: list[str], retained_runs: list[Path]) -> bool:
     """Return another source's verified leftovers to HEAD without consuming its stage."""
+    prior = _prior_outputs()
     recoverable: list[tuple[str, tuple[str, str] | None, tuple[str, str] | None]] = []
     try:
         for path in paths:
             candidates = [run_dir / "files" / path for run_dir in retained_runs]
             states = {_disk_file_state(candidate) for candidate in candidates if candidate.exists()}
+            if path in prior and _is_published_data_path(path):
+                states.add(tuple(prior[path]))
             states.discard(None)
             if not states:
                 return False
@@ -665,7 +699,7 @@ def _ensure_only_deploy_changes(deploy_paths: set[str], *, retained_runs: list[P
         changed_paths.update(path for path in out.split("\0") if path)
     unrelated = sorted(changed_paths - deploy_paths)
     if unrelated:
-        if retained_runs and _recover_retained_outputs(unrelated, retained_runs):
+        if retained_runs is not None and _recover_retained_outputs(unrelated, retained_runs):
             return True
         print("⛔ Unrelated production worktree changes found; leaving them untouched:")
         for path in unrelated:
@@ -729,7 +763,10 @@ def _apply_staged_outputs(source: str | None = None, *, run_dirs: list[Path] | N
                 continue
             dest = REPO / rel
             dest.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(src, dest)
+            # A power loss must leave either the old file or the journaled one.
+            temp = _intent_path(REPO).with_suffix(".install")
+            shutil.copy2(src, temp)
+            temp.replace(dest)
             applied_files += 1
 
     print(f"ℹ️ Applied staged output files: {applied_files}")
@@ -857,7 +894,11 @@ def _main() -> int:
             return 0
         deploy_paths = _staged_output_paths(run_dirs) | {"assets/last_updated.txt"}
         retained_runs = [path for path in _list_stage_run_dirs() if path not in run_dirs]
-        if not _ensure_only_deploy_changes(deploy_paths, retained_runs=retained_runs):
+        if deploy_source != "quantum":
+            # A manual edit is protected even on a path selected by this run.
+            if not _ensure_only_deploy_changes(set(), retained_runs=retained_runs + run_dirs):
+                return 1
+        elif not _ensure_only_deploy_changes(deploy_paths, retained_runs=retained_runs):
             return 1
         if deploy_source == "quantum" and not _ensure_quantum_owned_changes(run_dirs):
             return 1
@@ -879,11 +920,16 @@ def _main() -> int:
                 if not run_dirs:
                     print("✅ Quantum staging has already been superseded.")
                     return 0
-            _apply_staged_outputs(run_dirs=run_dirs)
             assets = REPO / "assets"
             assets.mkdir(parents=True, exist_ok=True)
             ts = datetime.now(timezone.utc).strftime("Last updated on %B %d, %Y at %H:%M UTC")
-            (assets / "last_updated.txt").write_text(ts)
+            if deploy_source != "quantum":
+                _remember_outputs(run_dirs, ts)
+            _apply_staged_outputs(run_dirs=run_dirs)
+            if deploy_source == "quantum":
+                (assets / "last_updated.txt").write_text(ts)
+            else:
+                _intent_path(REPO).with_name("wsb-output-journal.stamp").replace(assets / "last_updated.txt")
             print(f"✅ Wrote timestamp to: {assets / 'last_updated.txt'}  ({ts})")
 
             if not _ensure_only_deploy_changes(deploy_paths):
@@ -911,6 +957,8 @@ def _main() -> int:
                 # --amend otherwise keeps the previous author, including data
                 # commits originally published under the maintainer's identity.
                 commit_args = ["--amend", "--no-edit", "--reset-author"] if amend_last else ["-m", message]
+                if deploy_source != "quantum":
+                    record_publication_intent(REPO, expected_main, amend_last)
                 rc, out, err = run(["git", "commit", *commit_args], cwd=REPO, timeout=90)
                 if rc != 0:
                     print(f"❌ git commit failed: {err or out}")
