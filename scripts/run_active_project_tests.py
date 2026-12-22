@@ -12,7 +12,7 @@ MODULES = (
     "scripts.test_stage4_pipeline_blockers",
     "scripts.test_automation_deploy",
     "scripts.test_automation_git_sync_guard",
-    "scripts.test_hourly_casascius_workspace",
+    "scripts.test_onchain_casascius_workspace",
     "scripts.test_pages_build",
     "scripts.test_pages_workflow",
     "scripts.test_site_version",

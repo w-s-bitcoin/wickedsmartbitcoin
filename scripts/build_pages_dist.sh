@@ -93,7 +93,7 @@ if [[ -f "$ROOT/webapps/eoe_growth/eoe_growth_live.js" ]]; then
     --output-dir "$DIST/webapps/eoe_growth/webapp_data/reference"
 fi
 
-# Package the complete block/hash history from the same committed source CSVs.
+# Package the complete block/hash history from hourly history and the per-block tail.
 if [[ -f "$ROOT/webapps/target_and_block_hashes/target_hashes_model.js" ]]; then
   rm -rf "$DIST/webapps/target_and_block_hashes/webapp_data"
   python3 "$ROOT/scripts/build_target_hashes.py" --source-root "$ROOT" \
@@ -102,7 +102,7 @@ fi
 
 # First-pass deploy pruning: remove files that are either pipeline-only or raw
 # inputs that should not be served by the browser.
-rm -f "$DIST"/assets/block_data_*.csv
+rm -f "$DIST"/assets/block_data_*.csv "$DIST/assets/target_hashes_tail.json"
 rm -f "$DIST"/assets/btcusd_10m_prices.csv
 rm -rf "$DIST"/webapps/*/pipeline
 rm -rf "$DIST"/webapps/*/scripts

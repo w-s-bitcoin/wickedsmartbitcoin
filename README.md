@@ -119,8 +119,8 @@ build; the browser requests only the required 64 KiB chunk. Daily history loads
 independently, and historical playback and earlier video frames remain daily.
 Latest-date PNGs and final video frames refresh and freeze the current comparison;
 the ending hold reuses that frame. Historical End dates stay historical.
-Target & Block Hashes uses the existing committed block CSVs, packaged into
-verified binary chunks during each Pages build. For local use, run
+Target & Block Hashes combines hourly CSV history with a hash-linked
+per-block update. Each Pages build verifies and packages the combined history. For local use, run
 `python3 scripts/build_target_hashes.py`. Its block-height search pins a tooltip
 beside the selected hash. See [its data and export notes](webapps/target_and_block_hashes/README.md).
 
@@ -311,10 +311,11 @@ access local credentials, update datasets, commit, and push to GitHub. They are
 not required to serve or test the frontend.
 
 - The hourly runner updates shared Bitcoin metrics, Node Count, Dominance,
-  DCA Cost Basis, DCA Comparison, UoA, Patoshi, and Casascius data.
+  DCA Cost Basis, DCA Comparison, UoA, and the full Patoshi dataset.
 - The external onchain recovery coordinator calls the onchain runner after
-  verified ingestion and retries unfinished publication every five minutes. It handles signaling/top-KPI publication when
-  applicable and issuance data. It takes priority over hourly deployment.
+  verified ingestion and retries unfinished publication every five minutes. It publishes top KPIs,
+  recent Patoshi spends, Target & Block Hashes, Issuance Rate and Casascius
+  Explorer balances and redemptions. It takes priority over hourly deployment.
 - The retired Quantum producer and its
   [operating guide](webapps/quantum_exposure/pipeline/OPERATIONS_V2.md) remain
   in the repository for historical reference. They are not part of the hourly

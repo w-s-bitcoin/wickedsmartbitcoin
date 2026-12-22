@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Package existing block CSVs for Target & Block Hashes; no network or database.
+"""Package block CSVs and the verified per-block tail for Target & Block Hashes; no network or database.
 
 Records are little-endian uint32 timestamps followed by the 32-byte display-order
 hash. Targets/difficulty are losslessly retained at each change in the manifest.
@@ -100,6 +100,50 @@ def preview_svg(logs, epochs, records, theme):
     return (''.join(parts) + '</svg>\n').encode()
 
 
+MAX_TARGET = int("00000000ffff" + "0" * 52, 16)
+
+
+def tail_rows(tail):
+    """Check a contiguous branch before either staging or packaging it."""
+    height, parent = tail["anchor_height"], tail["anchor_hash"]
+    if type(height) is not int or height < 0 or not re.fullmatch("[0-9a-f]{64}", parent):
+        raise ValueError("Invalid Target anchor")
+    if not tail["blocks"]:
+        raise ValueError("Empty Target tail")
+    for h, timestamp, block_hash, previous, difficulty in tail["blocks"]:
+        if (type(h) is not int or h != height + 1 or previous != parent
+                or type(timestamp) is not int or not 0 < timestamp < 2**32
+                or not re.fullmatch("[0-9a-f]{64}", block_hash)
+                or not math.isfinite(difficulty) or difficulty < 1):
+            raise ValueError("Invalid or disconnected Target block")
+        # Match bitcoin_metrics.ipynb, including its float rounding.
+        target = int(MAX_TARGET / float(difficulty))
+        if not 0 < int(block_hash, 16) <= target:
+            raise ValueError("Invalid Target proof of work")
+        yield str(h), str(timestamp), block_hash, str(difficulty), f"{target:064x}"
+        height, parent = h, block_hash
+    if (height, parent) != (tail["tip_height"], tail["tip_hash"]):
+        raise ValueError("Incomplete Target tail")
+
+
+def source_rows(paths, tail):
+    for lower, upper, path in paths:
+        for line, values in csv_rows(path, ('block_height', 'timestamp', 'block_hash', 'difficulty', 'target')):
+            label = f'{path.name}:{line}'
+            height = uint32(values[0], label)
+            if not lower <= height <= upper:
+                raise ValueError(f'{label}: outside shard bounds')
+            yield label, values
+            if tail is not None and height == tail["anchor_height"]:
+                if values[2] != tail["anchor_hash"]:
+                    raise ValueError("Target branch does not connect to hourly history")
+                for row in tail_rows(tail):
+                    yield "target_hashes_tail.json", row
+                return
+    if tail is not None:
+        raise ValueError("Missing Target anchor in hourly history")
+
+
 def build(source_root=ROOT, output_dir=None):
     source_root = Path(source_root)
     output = Path(output_dir) if output_dir else source_root / 'webapps/target_and_block_hashes/webapp_data'
@@ -121,30 +165,32 @@ def build(source_root=ROOT, output_dir=None):
         chunks.append(dict(start=expected-count, count=count, path=filename, sha256=digest))
         buffer.clear()
 
-    for lower, upper, path in paths:
-        for line, values in csv_rows(path, ('block_height', 'timestamp', 'block_hash', 'difficulty', 'target')):
-            h, ts, block_hash, difficulty_text, target = values
-            label = f'{path.name}:{line}'
-            height, timestamp = uint32(h, label), uint32(ts, label, positive=True)
-            difficulty = float(difficulty_text)
-            if height != expected or not lower <= height <= upper:
-                raise ValueError(f'{label}: blocks must be contiguous from genesis and inside shard bounds')
-            if not all(re.fullmatch('[0-9a-f]{64}', v) for v in (block_hash, target)):
-                raise ValueError(f'{label}: invalid hash or target')
-            if not math.isfinite(difficulty) or difficulty < 1 or not 0 < int(block_hash, 16) <= int(target, 16):
-                raise ValueError(f'{label}: invalid difficulty or proof of work')
-            if previous != (difficulty, target):
-                epochs.append(dict(height=height, difficulty=difficulty, target=target))
-                previous = difficulty, target
-            logs.append(math.log(int(block_hash, 16), 16))
-            if lowest_hash is None or block_hash < lowest_hash:
-                lowest_hash = block_hash
-                records.append(height)
-            buffer.extend(RECORD.pack(timestamp, bytes.fromhex(block_hash)))
-            expected += 1
-            last_timestamp = timestamp
-            if expected % CHUNK_SIZE == 0:
-                flush()
+    tail_path = source_root / "assets/target_hashes_tail.json"
+    tail = json.loads(tail_path.read_text()) if tail_path.exists() else None
+    if tail_path.exists() and not isinstance(tail, dict):
+        raise ValueError("Invalid Target tail file")
+    for label, values in source_rows(paths, tail):
+        h, ts, block_hash, difficulty_text, target = values
+        height, timestamp = uint32(h, label), uint32(ts, label, positive=True)
+        difficulty = float(difficulty_text)
+        if height != expected:
+            raise ValueError(f'{label}: blocks must be contiguous from genesis and inside shard bounds')
+        if not all(re.fullmatch('[0-9a-f]{64}', v) for v in (block_hash, target)):
+            raise ValueError(f'{label}: invalid hash or target')
+        if not math.isfinite(difficulty) or difficulty < 1 or not 0 < int(block_hash, 16) <= int(target, 16):
+            raise ValueError(f'{label}: invalid difficulty or proof of work')
+        if previous != (difficulty, target):
+            epochs.append(dict(height=height, difficulty=difficulty, target=target))
+            previous = difficulty, target
+        logs.append(math.log(int(block_hash, 16), 16))
+        if lowest_hash is None or block_hash < lowest_hash:
+            lowest_hash = block_hash
+            records.append(height)
+        buffer.extend(RECORD.pack(timestamp, bytes.fromhex(block_hash)))
+        expected += 1
+        last_timestamp = timestamp
+        if expected % CHUNK_SIZE == 0:
+            flush()
     flush()
     if not expected:
         raise ValueError('Block history is empty')
@@ -156,7 +202,7 @@ def build(source_root=ROOT, output_dir=None):
         atomic_write(output / filename, svg)
         previews[theme] = dict(path=filename, sha256=digest, bytes=len(svg))
     payload = dict(schema_version=1, record_bytes=RECORD.size, count=expected,
-                   last_timestamp=last_timestamp, chunks=chunks, epochs=epochs, previews=previews)
+                   last_timestamp=last_timestamp, last_hash=block_hash, chunks=chunks, epochs=epochs, previews=previews)
     # Signature covers every chunk, target, difficulty and source timestamp.
     payload['signature'] = hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
     atomic_write(output / 'manifest.json', (json.dumps(payload, separators=(',', ':')) + '\n').encode())

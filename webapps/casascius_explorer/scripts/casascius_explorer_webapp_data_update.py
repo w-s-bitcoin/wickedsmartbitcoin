@@ -2,6 +2,7 @@
 import argparse
 import csv
 import json
+import hashlib
 import os
 import subprocess
 import sys
@@ -80,6 +81,8 @@ def psql_command(env_values):
     return [
         "psql",
         "-X",
+        "-w",
+        "-p", str(env_values.get("POSTGRES_PORT") or 5432),
         "-v",
         "ON_ERROR_STOP=1",
         "-h",
@@ -93,6 +96,7 @@ def psql_command(env_values):
 
 def run_psql(env_values, sql):
     env = os.environ.copy()
+    env.update(PGCONNECT_TIMEOUT="5", PGOPTIONS="-c statement_timeout=60000 -c lock_timeout=3000")
     if env_values.get("POSTGRES_PASSWORD"):
         env["PGPASSWORD"] = env_values["POSTGRES_PASSWORD"]
     result = subprocess.run(
@@ -111,6 +115,7 @@ def run_psql(env_values, sql):
 
 def run_psql_file(env_values, sql_text):
     env = os.environ.copy()
+    env.update(PGCONNECT_TIMEOUT="5", PGOPTIONS="-c statement_timeout=60000 -c lock_timeout=3000")
     if env_values.get("POSTGRES_PASSWORD"):
         env["PGPASSWORD"] = env_values["POSTGRES_PASSWORD"]
     with tempfile.TemporaryDirectory(prefix="casascius_pg_") as tmpdir:
@@ -292,9 +297,12 @@ def fetch_tip(env_values, override_height):
     return int(value)
 
 
-def fetch_tip_time(env_values, height):
-    value = run_psql(env_values, f"select time from blockheader where blockheight = {int(height)};")
-    return int(value) if value else None
+def header(env_values, height):
+    result = run_psql(env_values, f"SELECT blockhash, time FROM public.blockheader WHERE blockheight = {int(height)}")
+    digest, timestamp = result.split("|")
+    if len(digest) != 64 or int(timestamp) <= 0:
+        raise RuntimeError("Invalid Casascius header")
+    return digest, int(timestamp)
 
 
 def fetch_affected_addresses(env_values, rows, from_height, to_height, tmpdir):
@@ -348,6 +356,8 @@ def fetch_recomputed_rows(env_values, affected_addresses, from_height, to_height
 
     archive_candidates = archive_tables_for_range(from_height + 1, to_height)
     existing_archives = existing_archive_tables(env_values, archive_candidates)
+    if set(archive_candidates) != existing_archives:
+        raise RuntimeError("Missing Casascius spend archive during recomputation")
     archive_parts = [
         f"""
 select blockheight, transactionnum, transactionid, vout, address, amount, spendingblock, 'spent' as output_state
@@ -464,98 +474,108 @@ def regenerate_right_panel():
     return result.stdout.strip()
 
 
+def resume_checkpoint(env, state, rows):
+    """Undo only recorded tracker changes if a short reorg replaced our tip."""
+    if state.get("missing_stxo_archive_tables"):
+        raise RuntimeError("Previous Casascius checkpoint lacks archive coverage")
+    height = int(state["last_checked_height"])
+    expected = state.get("last_checked_hash")
+    history = list(state.get("rollback", []))
+    restored = False
+    while True:
+        digest, timestamp = header(env, height)
+        if not expected:
+            # Initial migration from the timestamp-only hourly checkpoint.
+            if state.get("last_checked_block_time") != timestamp:
+                raise RuntimeError("Legacy Casascius checkpoint does not match the database")
+        if not expected or digest == expected:
+            return height, digest, history, restored
+        if not history:
+            raise RuntimeError("No matching Casascius checkpoint within rollback history")
+        prior = history.pop()
+        for index, address, fields in prior["undo"]:
+            if rows[index]["Address"] != address:
+                raise RuntimeError("Casascius row identity changed")
+            rows[index].update(fields)
+        height, expected = prior["height"], prior["hash"]
+        restored = True
+
+
+def scan_range(env, rows, start, end, tip_time):
+    # Keep the spend index range bounded even after a prolonged outage.
+    addresses, changed = set(), []
+    with tempfile.TemporaryDirectory(prefix="casascius_update_") as tmpdir:
+        for lower in range(start, end, 144):
+            upper = min(lower + 144, end)
+            affected, missing = fetch_affected_addresses(env, rows, lower, upper, tmpdir)
+            if missing:
+                raise RuntimeError("Missing Casascius spend archives: " + ", ".join(missing))
+            updates = fetch_recomputed_rows(env, affected, lower, upper, tmpdir)
+            if set(updates) != set(affected):
+                raise RuntimeError("Incomplete Casascius address coverage")
+            addresses.update(affected)
+            changed.extend(apply_updates(rows, updates, tip_time))
+    return addresses, changed
+
+
 def main():
     args = parse_args()
     rows, fieldnames = read_csv_rows(args.csv)
     fieldnames = ensure_year_field(fieldnames)
-    initial_year_changes = apply_year_overrides(rows)
     state = read_state(args.state)
-    env_values = read_env(ENV_PATH)
-    from_height = args.from_height
-    if from_height is None:
-        from_height = int(state.get("last_checked_height", initial_checked_height(rows)))
-    to_height = fetch_tip(env_values, args.to_height)
+    env = read_env(ENV_PATH)
+    pinned = os.getenv("CASASCIUS_EXPECTED_TIP")
+    if pinned and (not state or args.from_height is not None or args.to_height is not None):
+        raise RuntimeError("Managed Casascius runs require a published checkpoint")
+    to_height = fetch_tip(env, args.to_height)
+    tip_hash, tip_time = header(env, to_height)
+    if pinned and pinned != f"{to_height}:{tip_hash}":
+        raise RuntimeError("Casascius tip differs from the Target generation")
+    if args.from_height is None and state:
+        if state.get("tracker_sha256") and state["tracker_sha256"] != hashlib.sha256(args.csv.read_bytes()).hexdigest():
+            raise RuntimeError("Casascius tracker disagrees with its checkpoint")
+        from_height, base_hash, history, restored = resume_checkpoint(env, state, rows)
+    else:
+        from_height = args.from_height if args.from_height is not None else initial_checked_height(rows)
+        base_hash, _ = header(env, from_height)
+        history, restored = [], False
     if to_height < from_height:
-        raise RuntimeError(f"Tip height {to_height} is behind last checked height {from_height}.")
-    if to_height == from_height:
-        tip_time = fetch_tip_time(env_values, to_height)
-        new_state = {
-            "last_checked_height": to_height,
-            "last_checked_block_time": tip_time,
-            "previous_checked_height": from_height,
-            "affected_address_count": 0,
-            "changed_row_count": len(initial_year_changes),
-        }
-        if args.dry_run:
-            print(f"dry run: no new blocks after {from_height}; affected 0, changed {len(initial_year_changes)}")
-        else:
-            if initial_year_changes:
-                write_csv_rows(args.csv, fieldnames, rows)
-            if (
-                int_or_none(state.get("last_checked_height")) != to_height
-                or state.get("last_checked_block_time") != tip_time
-                or initial_year_changes
-            ):
-                write_state(args.state, new_state)
-            if not args.skip_right_panel:
-                regenerate_right_panel()
-            print(f"no new blocks after {from_height}")
-            print("affected addresses: 0")
-            print(f"changed CSV rows: {len(initial_year_changes)}")
-            if not args.skip_right_panel:
-                print("regenerated assets/right_panel_data.js")
-        return
-
-    with tempfile.TemporaryDirectory(prefix="casascius_update_") as tmpdir:
-        affected, missing_archives = fetch_affected_addresses(env_values, rows, from_height, to_height, tmpdir)
-        recomputed = fetch_recomputed_rows(env_values, affected, from_height, to_height, tmpdir)
-
-    tip_time = fetch_tip_time(env_values, to_height)
-    changed = apply_updates(rows, recomputed, tip_time)
+        raise RuntimeError("Database is behind the Casascius checkpoint")
+    initial_year_changes = apply_year_overrides(rows)
+    before = [row.copy() for row in rows]
+    affected, changed = scan_range(env, rows, from_height, to_height, tip_time)
     year_changes = apply_year_overrides(rows)
-    changed_addresses = {
-        address for address, _, _ in changed + initial_year_changes + year_changes if address
-    }
-    new_state = {
-        "last_checked_height": to_height,
-        "last_checked_block_time": tip_time,
-        "previous_checked_height": from_height,
-        "affected_address_count": len(affected),
-        "changed_row_count": len(changed_addresses),
-    }
-
-    if missing_archives:
-        new_state["missing_stxo_archive_tables"] = missing_archives
-
+    changed_addresses = {address for address, _, _ in changed + initial_year_changes + year_changes if address}
+    print(f"checked through {to_height} from {from_height}, affected {len(affected)}, changed {len(changed_addresses)}")
     if args.dry_run:
-        print(f"dry run: checked {from_height + 1}-{to_height}, affected {len(affected)}, changed {len(changed_addresses)}")
-        for address, before, after in changed[:20]:
-            print(
-                f"{address}: {before.get('Status')} {before.get('Balance')} -> "
-                f"{after.get('Status')} {after.get('Balance')}"
-            )
-        if len(changed) > 20:
-            print(f"... {len(changed) - 20} more balance/status changed rows")
-        total_year_changes = len(initial_year_changes) + len(year_changes)
-        if total_year_changes:
-            print(f"year overrides changed rows: {total_year_changes}")
-        if missing_archives:
-            print("missing stxo archive tables: " + ", ".join(missing_archives))
+        for address, old, new in changed[:20]:
+            print(f"{address}: {old.get('Status')} {old.get('Balance')} -> {new.get('Status')} {new.get('Balance')}")
         return
-
-    if changed or initial_year_changes or year_changes:
+    if pinned and (fetch_tip(env, None) != to_height or header(env, to_height)[0] != tip_hash):
+        raise RuntimeError("Database changed during Casascius scan")
+    if to_height > from_height:
+        undo = []
+        for index, (old, new) in enumerate(zip(before, rows)):
+            fields = {k: v for k, v in old.items() if k != "Year" and new[k] != v}
+            if fields:
+                undo.append([index, old["Address"], fields])
+        history.append(dict(height=from_height, hash=base_hash, undo=undo))
+    if changed_addresses or restored:
         write_csv_rows(args.csv, fieldnames, rows)
-    write_state(args.state, new_state)
     if not args.skip_right_panel:
         regenerate_right_panel()
-
-    print(f"checked {from_height + 1}-{to_height}")
-    print(f"affected addresses: {len(affected)}")
-    print(f"changed CSV rows: {len(changed)}")
-    if missing_archives:
-        print("missing stxo archive tables: " + ", ".join(missing_archives))
-    if not args.skip_right_panel:
-        print("regenerated assets/right_panel_data.js")
+    if (state.get("last_checked_hash") != tip_hash or restored or changed_addresses
+            or args.from_height is not None or not state.get("tracker_sha256")):
+        write_state(args.state, {
+            "last_checked_height": to_height,
+            "last_checked_hash": tip_hash,
+            "last_checked_block_time": tip_time,
+            "previous_checked_height": from_height,
+            "affected_address_count": len(affected),
+            "changed_row_count": len(changed_addresses),
+            "tracker_sha256": hashlib.sha256(args.csv.read_bytes()).hexdigest(),
+            "rollback": history[-20:],
+        })
 
 
 if __name__ == "__main__":

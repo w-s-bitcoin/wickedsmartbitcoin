@@ -41,6 +41,7 @@ STAGED_PUBLICATION_MARKERS = {
     Path("webapps/bip110_signaling/webapp_data/bip110_metadata.json"),
     Path("webapps/bitcoin_dominance/webapp_data/published_generation.json"),
     Path("webapps/casascius_explorer/assets/right_panel_data.js"),
+    Path("webapps/casascius_explorer/data/casascius_explorer_update_state.json"),
     Path("webapps/dca_comparison/webapp_data/published_generation.json"),
     Path("webapps/dca_comparison/webapp_data/last_updated.txt"),
     Path("webapps/dca_cost_basis/webapp_data/dca_cost_basis_metadata.json"),

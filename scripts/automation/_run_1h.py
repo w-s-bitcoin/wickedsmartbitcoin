@@ -103,24 +103,6 @@ WEBAPP_SCRIPT_JOBS = [
     },
 ]
 
-CASASCIUS_WEBAPP_DIR = REPO_DIR / "webapps" / "casascius_explorer"
-CASASCIUS_WORKSPACE_REQUIRED_FILES = (
-    "scripts/casascius_explorer_webapp_data_update.py",
-    "scripts/generate_right_panel_data.py",
-    "casascius_explorer.js",
-    "assets/casascius_data_manifest.js",
-    "data/casascius_explorer.csv",
-)
-CASASCIUS_WORKSPACE_OPTIONAL_FILES = (
-    "data/casascius_graded.csv",
-    "data/casascius_explorer_update_state.json",
-)
-CASASCIUS_DEPLOY_FILES = [
-    CASASCIUS_WEBAPP_DIR / "data" / "casascius_explorer.csv",
-    CASASCIUS_WEBAPP_DIR / "data" / "casascius_explorer_update_state.json",
-    CASASCIUS_WEBAPP_DIR / "assets" / "right_panel_data.js",
-]
-
 AUTO_DEPLOY_COMMIT_MESSAGE = "Update data"
 
 
@@ -469,47 +451,6 @@ def sync_dir_changed(source_dir: Path, dest_dir: Path, run_dir: Path) -> int:
     return changed
 
 
-def prepare_casascius_workspace(source_dir: Path, workspace_dir: Path) -> None:
-    """Copy the updater's inputs without the app's large static image library."""
-    if workspace_dir.exists():
-        shutil.rmtree(workspace_dir)
-    for relative_path in CASASCIUS_WORKSPACE_REQUIRED_FILES + CASASCIUS_WORKSPACE_OPTIONAL_FILES:
-        source = source_dir / relative_path
-        if relative_path in CASASCIUS_WORKSPACE_OPTIONAL_FILES and not source.exists():
-            continue
-        destination = workspace_dir / relative_path
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(source, destination)
-
-
-def phase_casascius_data(run_dir: Path) -> bool:
-    print("\n=== Phase 3: Casascius Explorer Data ===")
-    if not CASASCIUS_WEBAPP_DIR.exists():
-        print(f"⏭️ Skipped missing Casascius webapp dir: {CASASCIUS_WEBAPP_DIR}")
-        return False
-
-    workspace_dir = run_dir / "tmp_webapps" / "casascius_explorer_workspace"
-    prepare_casascius_workspace(CASASCIUS_WEBAPP_DIR, workspace_dir)
-
-    script = workspace_dir / "scripts" / "casascius_explorer_webapp_data_update.py"
-    script_env = os.environ.copy()
-    script_env["CASASCIUS_EXPLORER_ENV_FILE"] = str(ENV_PATH)
-    ran = run_script(script, env=script_env)
-    if not ran:
-        print("🗂️ Casascius job skipped: updater failed")
-        return False
-
-    staged_files = 0
-    for repo_file in CASASCIUS_DEPLOY_FILES:
-        rel = repo_file.relative_to(CASASCIUS_WEBAPP_DIR)
-        workspace_file = workspace_dir / rel
-        if copy_if_changed(workspace_file, repo_file, run_dir):
-            staged_files += 1
-
-    print(f"✅ Casascius Explorer staged for deploy. Changed files: {staged_files}")
-    return True
-
-
 def run_script(script_path: Path, env: dict[str, str] | None = None) -> bool:
     if not script_path.exists():
         print(f"⏭️ Skipped missing script: {script_path}")
@@ -636,7 +577,7 @@ def main() -> bool:
             print("⏭️ Skipping data update: repo could not be synced cleanly from origin.")
             return False
         phase_bitcoin_metrics(run_dir)
-        if not phase_webapp_data(run_dir) or not phase_casascius_data(run_dir):
+        if not phase_webapp_data(run_dir):
             print("Hourly stage incomplete. Leaving the published generation in place.")
             return False
         mark_stage_run_complete(run_dir)

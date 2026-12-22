@@ -14,8 +14,8 @@ remains there as archive material:
 
 | File | Trigger | Work |
 | --- | --- | --- |
-| `_run_1h.py` | User LaunchAgent, at :02 in the maintainer's local schedule | Bitcoin metrics notebook; Node Count, Dominance, DCA Cost Basis, DCA Comparison, UoA, Patoshi, and Casascius updates |
-| `_run_onchain.py` | External `pipeline_recovery.py` after ingestion or an outstanding publication | Current-chain top KPIs and issuance data; BIP-110 analysis only until its finalization height |
+| `_run_1h.py` | User LaunchAgent, at :02 in the maintainer's local schedule | Bitcoin metrics notebook; Node Count, Dominance, DCA Cost Basis, DCA Comparison, UoA and full Patoshi updates |
+| `_run_onchain.py` | External `pipeline_recovery.py` after ingestion or an outstanding publication | Top KPIs, recent Patoshi spends, Target & Block Hashes, issuance and Casascius; BIP-110 analysis only until its finalization height |
 | `_git_deploy.py` | Called by either runner | Publish staged data on main, then mirror published data into dev |
 | `webapps/quantum_exposure/pipeline/run_quantum_worker.py` | Retired; no scheduler installed | Historical design for projection and website/standalone delivery |
 
@@ -94,9 +94,33 @@ producer can resume on a clean main when the automation identity, paths,
 tree, parents and upstream still match. This also covers an interrupted
 amend in the same minute. Neither journal authorizes overwriting unrelated
 edits or an unexpected upstream change.
- Casascius gets a
-temporary workspace containing its updater, generator, and required data/code
-inputs; its static image library is not copied.
+
+### Per-block dashboard recovery
+
+The first onchain phase publishes top KPIs, recent Patoshi spends and
+`assets/target_hashes_tail.json`. Target uses up to 144 blocks of overlap
+with the latest hourly CSV plus every newer header through the ingested tip.
+The packager checks the anchor, height continuity, parent hashes and final
+hash before publishing its binary history, previews and manifest. Only the
+packaged history is served. The hourly notebook still supplies historical
+shards for Target, EOE and other consumers.
+
+The second phase publishes issuance and Casascius together. The isolated
+Casascius workspace includes the tracker, checkpoint, generator and required
+inputs. Each scan covers (previous height, tip] in windows of at most 144
+blocks. It checks updated balances and spend archives, then verifies the
+tracker digest against the panel and state. A block with no activity still
+advances the checkpoint. Hourly prices remain a separate input for valuations.
+Missing archives, inconsistent hashes and missing managed checkpoints stop
+publication. The last 20 checkpoints carry only the tracker changes needed to
+undo a replaced branch. A deeper mismatch requires manual review.
+
+The watchdog checks both local height/hash pairs against the database and
+both public height/hash pairs after deployment. A lagging feed remains due
+even if no more block notifications arrive. An outage is published at the
+latest complete boundary after scanning the intervening blocks.
+
+
 Casascius overall summary counts include all tracker rows, even when their coin
 type is unknown. Per-type summaries include only classified rows. Regenerate
 the right-panel payload and its embedded publication metadata together with

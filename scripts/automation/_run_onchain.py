@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 
 import os
+import hashlib
 import subprocess
 import sys
 import time
@@ -22,6 +23,8 @@ GIT_SSH_CONNECT_TIMEOUT_SECONDS = 10
 AUTOMATION_DIR = Path(__file__).resolve().parent
 if str(AUTOMATION_DIR) not in sys.path:
     sys.path.insert(0, str(AUTOMATION_DIR))
+if str(AUTOMATION_DIR.parent) not in sys.path:
+    sys.path.insert(0, str(AUTOMATION_DIR.parent))
 from _git_sync_guard import can_stage_across_rewritten_data_tip, merge_rewritten_data_tip, resume_interrupted_commit
 import _git_deploy as deployment
 
@@ -33,6 +36,24 @@ load_dotenv(dotenv_path=ENV_PATH)
 MAIN_DIR = Path(os.getenv("MAIN_DIR", str(DEFAULT_MAIN_DIR))).expanduser()
 GIT_DEPLOY_SCRIPT = AUTOMATION_DIR / "_git_deploy.py"
 REPO_DIR = Path(os.getenv("ANIMATIONS_REPO_DIR", str(AUTOMATION_DIR.parents[1]))).expanduser()
+
+CASASCIUS_WEBAPP_DIR = REPO_DIR / "webapps" / "casascius_explorer"
+CASASCIUS_WORKSPACE_REQUIRED_FILES = (
+    "scripts/casascius_explorer_webapp_data_update.py",
+    "scripts/generate_right_panel_data.py",
+    "casascius_explorer.js",
+    "assets/casascius_data_manifest.js",
+    "data/casascius_explorer.csv",
+)
+CASASCIUS_WORKSPACE_OPTIONAL_FILES = (
+    "data/casascius_graded.csv",
+    "data/casascius_explorer_update_state.json",
+)
+CASASCIUS_DEPLOY_FILES = [
+    CASASCIUS_WEBAPP_DIR / "data" / "casascius_explorer.csv",
+    CASASCIUS_WEBAPP_DIR / "data" / "casascius_explorer_update_state.json",
+    CASASCIUS_WEBAPP_DIR / "assets" / "right_panel_data.js",
+]
 
 BIP110_SCRIPT = REPO_DIR / "webapps" / "bip110_signaling" / "bip110_webapp_data_update.py"
 ISSUANCE_RATE_SCRIPT = REPO_DIR / "webapps" / "issuance_rate" / "issuance_rate_webapp_data_update.py"
@@ -422,6 +443,120 @@ def build_top_kpis_payload() -> dict | None:
     }
 
 
+def target_anchor(assets: Path) -> tuple[int, str]:
+    """Use a stable overlap behind the latest hourly row, even at a shard change."""
+    import csv
+    from build_target_hashes import BLOCK_FILENAME
+
+    paths = sorted((int(m[1]), p) for p in assets.glob("block_data_*.csv")
+                   if (m := BLOCK_FILENAME.fullmatch(p.name)))
+    recent = []
+    for _, path in reversed(paths):
+        # Shards have up to 100,000 rows. Only read the last 64 KiB.
+        with path.open("rb") as f:
+            fields = f.readline().decode().strip().split(",")
+            if f.seek(0, 2) > 65536:
+                f.seek(-65536, 2)
+                f.readline()
+            else:
+                f.seek(0)
+                f.readline()
+            rows = list(csv.DictReader((line.decode() for line in f), fieldnames=fields))
+        for row in reversed(rows):
+            recent.append((int(row["block_height"]), row["block_hash"]))
+            if len(recent) == 145:
+                return recent[-1]
+    if not recent or recent[-1][0] != 0:
+        raise ValueError("Missing hourly block history")
+    return recent[-1]
+
+
+def stage_target_hashes(run_dir: Path, height: int) -> str:
+    import psycopg2
+    from build_target_hashes import tail_rows
+
+    anchor, block_hash = target_anchor(ASSETS_DIR)
+    connection = psycopg2.connect(
+        host=os.getenv("POSTGRES_HOST"), port=os.getenv("POSTGRES_PORT") or 5432,
+        database=os.getenv("POSTGRES_DB", "bitcoin_data"), user=os.getenv("POSTGRES_USER"),
+        password=os.getenv("POSTGRES_PASSWORD"), connect_timeout=5,
+        options="-c default_transaction_read_only=on -c statement_timeout=60000 -c lock_timeout=3000",
+    )
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute("""
+                SELECT blockheight, time, blockhash, previousblockhash, difficulty
+                FROM public.blockheader WHERE blockheight > %s AND blockheight <= %s
+                ORDER BY blockheight
+            """, (anchor, height))
+            rows = [[int(h), int(ts), digest, parent, float(difficulty)]
+                    for h, ts, digest, parent, difficulty in cursor]
+    finally:
+        connection.close()
+    if not rows:
+        raise ValueError("Missing Target blocks")
+    tail = dict(anchor_height=anchor, anchor_hash=block_hash, tip_height=height,
+                tip_hash=rows[-1][2], blocks=rows)
+    for _ in tail_rows(tail):
+        pass
+    output = run_dir / "target_hashes_tail.json"
+    output.write_text(json.dumps(tail, separators=(",", ":")) + "\n")
+    if not stage_file(run_dir, output, ASSETS_DIR / output.name):
+        raise RuntimeError("Target staging failed")
+    print(f"[Onchain] Target & Block Hashes linked {anchor + 1}-{height}")
+    return tail["tip_hash"]
+
+
+def prepare_casascius_workspace(source_dir: Path, workspace_dir: Path) -> None:
+    """Copy the updater's inputs without the app's large static image library."""
+    if workspace_dir.exists():
+        shutil.rmtree(workspace_dir)
+    for relative_path in CASASCIUS_WORKSPACE_REQUIRED_FILES + CASASCIUS_WORKSPACE_OPTIONAL_FILES:
+        source = source_dir / relative_path
+        if relative_path in CASASCIUS_WORKSPACE_OPTIONAL_FILES and not source.exists():
+            continue
+        destination = workspace_dir / relative_path
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, destination)
+
+
+def phase_casascius_data(run_dir: Path, height: int, block_hash: str) -> bool:
+    print("[Onchain] Checking Casascius Explorer")
+    if not CASASCIUS_WEBAPP_DIR.exists():
+        print(f"⏭️ Skipped missing Casascius webapp dir: {CASASCIUS_WEBAPP_DIR}")
+        return False
+
+    workspace_dir = run_dir / "tmp_webapps" / "casascius_explorer_workspace"
+    prepare_casascius_workspace(CASASCIUS_WEBAPP_DIR, workspace_dir)
+
+    script = workspace_dir / "scripts" / "casascius_explorer_webapp_data_update.py"
+    script_env = os.environ.copy()
+    script_env["CASASCIUS_EXPLORER_ENV_FILE"] = str(ENV_PATH)
+    script_env["CASASCIUS_EXPECTED_TIP"] = f"{height}:{block_hash}"
+    ran = run_script(script, env=script_env)
+    if not ran:
+        print("🗂️ Casascius job skipped: updater failed")
+        return False
+
+    state = json.loads((workspace_dir / "data/casascius_explorer_update_state.json").read_text())
+    if (state.get("last_checked_height") != height or state.get("last_checked_hash") != block_hash
+            or state.get("missing_stxo_archive_tables")):
+        raise ValueError("Incomplete Casascius checkpoint")
+    tracker = workspace_dir / "data/casascius_explorer.csv"
+    panel = (workspace_dir / "assets/right_panel_data.js").read_text()
+    data = json.loads(panel.removeprefix("window.CASASCIUS_RIGHT_PANEL_DATA = ").strip().removesuffix(";"))
+    fingerprint = hashlib.sha256(tracker.read_bytes()).hexdigest()
+    if data["publication"]["tracker"]["sha256"] != fingerprint or state.get("tracker_sha256") != fingerprint:
+        raise ValueError("Casascius tracker and panel disagree")
+    # Include the whole generation even on an unchanged balance. This also
+    # supersedes every file from a retained, interrupted previous stage.
+    for dest in CASASCIUS_DEPLOY_FILES:
+        if not stage_file(run_dir, workspace_dir / dest.relative_to(CASASCIUS_WEBAPP_DIR), dest):
+            return False
+    print(f"[Onchain] Casascius checked through {height}")
+    return True
+
+
 def stage_top_kpis_json(run_dir: Path, payload: dict) -> bool:
     try:
         temp_output = run_dir / "generated" / "top_kpis.json"
@@ -566,6 +701,8 @@ def main() -> int:
 
         if not kpis_ok or not stage_patoshi_recent_spends(run_dir):
             return 1
+        height = payload["block_height"]
+        block_hash = stage_target_hashes(run_dir, height)
         (run_dir / "preparing").replace(run_dir / "files")
         print("[Onchain] Deploying current-block data before slower issuance outputs.")
         if not trigger_git_deploy_if_safe(allow_active_onchain_lock=True):
@@ -583,7 +720,7 @@ def main() -> int:
             return 1
         issuance_staged_count = stage_tree(run_dir, staged_issuance_rate_data_dir, ISSUANCE_RATE_WEBAPP_DATA_DIR)
         print(f"[Onchain] Staged issuance rate data files: {issuance_staged_count}")
-        if issuance_staged_count != 3:
+        if issuance_staged_count != 3 or not phase_casascius_data(run_dir, height, block_hash):
             return 1
         (run_dir / "preparing").replace(run_dir / "files")
         if not trigger_git_deploy_if_safe(allow_active_onchain_lock=True):

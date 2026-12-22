@@ -69,24 +69,21 @@ class HourlyPublicationPipelineTests(unittest.TestCase):
         return run_dir
 
     def test_partial_hourly_phases_cannot_complete_or_publish(self):
-        for failure in ("webapps", "casascius"):
-            run_dir = self.make_run("1h-" + failure)
-            with (
-                self.subTest(failure=failure),
-                patch.object(self.hourly, "has_onchain_priority_work", return_value=False),
-                patch.object(self.hourly, "acquire_lock"),
-                patch.object(self.hourly, "release_lock") as release,
-                patch.object(self.hourly, "create_stage_run_dir", return_value=run_dir),
-                patch.object(self.hourly, "git_pull_rebase", return_value=True),
-                patch.object(self.hourly, "phase_bitcoin_metrics"),
-                patch.object(self.hourly, "phase_webapp_data", return_value=failure != "webapps"),
-                patch.object(self.hourly, "phase_casascius_data", return_value=failure != "casascius"),
-                patch.object(self.hourly, "trigger_git_deploy") as deploy,
-            ):
-                self.assertFalse(self.hourly.main())
-                self.assertFalse((run_dir / ".complete").exists())
-                deploy.assert_not_called()
-                release.assert_called_once()
+        run_dir = self.make_run("1h-webapps")
+        with (
+            patch.object(self.hourly, "has_onchain_priority_work", return_value=False),
+            patch.object(self.hourly, "acquire_lock"),
+            patch.object(self.hourly, "release_lock") as release,
+            patch.object(self.hourly, "create_stage_run_dir", return_value=run_dir),
+            patch.object(self.hourly, "git_pull_rebase", return_value=True),
+            patch.object(self.hourly, "phase_bitcoin_metrics"),
+            patch.object(self.hourly, "phase_webapp_data", return_value=False),
+            patch.object(self.hourly, "trigger_git_deploy") as deploy,
+        ):
+            self.assertFalse(self.hourly.main())
+            self.assertFalse((run_dir / ".complete").exists())
+            deploy.assert_not_called()
+            release.assert_called_once()
 
     def test_failed_notebook_stops_before_any_asset_copy(self):
         with patch.object(self.hourly, "run_notebook", return_value=False), \

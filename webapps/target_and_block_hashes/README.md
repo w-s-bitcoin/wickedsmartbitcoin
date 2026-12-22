@@ -7,7 +7,12 @@ The route is `/target_and_block_hashes` (`.html` on a local HTTP server).
 
 ## Data and calculations
 
-`scripts/build_target_hashes.py` reads only committed `assets/block_data_*.csv`.
+`scripts/build_target_hashes.py` reads the committed `assets/block_data_*.csv` history.
+When `assets/target_hashes_tail.json` is present, the per-block header sequence
+replaces the CSV rows after its verified anchor. It includes every missed block
+and normally overlaps 144 hourly records. Each manifest includes the final
+block hash and a count including genesis. A missing link or incorrect terminal
+hash aborts the build before replacing the manifest.
 It never imports the notebook, reads `.env`, queries PostgreSQL/RPC, runs a
 producer, or changes production scheduling. Run it once before local use:
 
@@ -27,7 +32,7 @@ Existing immutable chunks are cached; an unchanged generation is not reparsed.
 
 Every block is plotted; no sampling hides low hashes or changes the cloud.
 The horizontal coordinate is `-log16(hash)` on the reference's fixed -64…-30
-range. The vertical coordinate is block height. The target uses the CSV's
+range. The vertical coordinate is block height. Both sources use the
 notebook-derived target (including its original floating-point rounding), not a
 new consensus-target calculation. Target hashrate is `2^256 / target / 600`,
 formatted in MH/s through EH/s as in the notebook. Difficulty uses two-place
