@@ -311,34 +311,25 @@ def fetch_affected_addresses(env_values, rows, from_height, to_height, tmpdir):
     archive_names = archive_tables_for_range(from_height + 1, to_height)
     existing_archives = existing_archive_tables(env_values, archive_names)
     missing_archives = [name for name in archive_names if name not in existing_archives]
-    archive_queries = [
-        f"""
-select distinct s.address
-from (
-  select address
-  from {table_name}
-  where spendingblock > {int(from_height)}
-    and spendingblock <= {int(to_height)}
-) s
-join target_addresses ta on ta.address = s.address
+    # Scan only the indexed height ranges. An address-driven lateral join
+    # can issue tens of thousands of cold random reads after a restart.
+    ranges = [f"""
+select address from public.outputs
+where blockheight > {int(from_height)} and blockheight <= {int(to_height)}
+"""]
+    for table_name in sorted(existing_archives):
+        ranges.append(f"""
+select address from public.{table_name}
+where spendingblock > {int(from_height)} and spendingblock <= {int(to_height)}
+""")
+    query = f"""
+with changed as materialized (
+    {" union all ".join(ranges)}
+)
+select distinct changed.address
+from changed join target_addresses using (address)
+order by changed.address
 """
-        for table_name in sorted(existing_archives)
-    ]
-    query_parts = [
-        f"""
-select ta.address
-from target_addresses ta
-join lateral (
-  select 1
-  from outputs o
-  where o.address = ta.address
-    and o.blockheight > {int(from_height)}
-    and o.blockheight <= {int(to_height)}
-  limit 1
-) changed_output on true
-"""
-    ] + archive_queries
-    query = "\nunion\n".join(query_parts) + "\norder by address"
     copy_query_to_csv(env_values, load_addresses_temp_sql(address_path), query, output_path)
     with output_path.open(newline="") as csvfile:
         affected = [row["address"] for row in csv.DictReader(csvfile)]
