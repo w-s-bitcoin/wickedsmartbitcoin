@@ -204,7 +204,7 @@ def git_pull_rebase(repo_dir: Path) -> bool:
 
         if can_stage_across_rewritten_data_tip(repo_dir, branch, ahead, behind):
             if merge_rewritten_data_tip(repo_dir):
-                print("[Onchain] Merged rewritten automation tip; retained the newer local data generation.")
+                print("[Onchain] Merged rewritten automation tip; retained the validated local data generation.")
                 return True
             print("[Onchain] Could not merge rewritten automation tip; skipping data update.")
             return False

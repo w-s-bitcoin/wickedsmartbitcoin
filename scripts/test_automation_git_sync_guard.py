@@ -119,6 +119,35 @@ class AutomationGitSyncGuardTests(unittest.TestCase):
         self.assertEqual(git(self.local, "show", "-s", "--format=%an%n%ae%n%cn%n%ce", *parents), parent_identities)
         self.assertEqual((self.local / ".git" / "config").read_bytes(), config_before)
 
+    def test_both_producers_recover_identical_same_minute_retry(self):
+        # Recreate the same publication in a distinct commit, even on fast CI.
+        git(self.local, "checkout", "origin/main", "--", "assets")
+        git(self.local, "-c", "commit.gpgsign=false", "commit", "--amend",
+            "-m", "Update data", "-m", "Retry")
+        local = git(self.local, "rev-parse", "HEAD")
+        remote = git(self.local, "rev-parse", "origin/main")
+        self.assertNotEqual(local, remote)
+        for name in ("_run_onchain.py", "_run_1h.py"):
+            with self.subTest(runner=name):
+                git(self.local, "reset", "--hard", local)
+                runner = load_runner(name, AUTOMATION_DIR / name, self.local / "missing.env")
+                self.assertTrue(runner.git_pull_rebase(self.local))
+                self.assertEqual(git(self.local, "rev-parse", "HEAD^{tree}"),
+                                 git(self.local, "rev-parse", "origin/main^{tree}"))
+                self.assertEqual(git(self.local, "rev-list", "--parents", "-n", "1", "HEAD").split()[1:],
+                                 [local, remote])
+
+    def test_same_minute_requires_identical_contents_and_modes(self):
+        git(self.local, "checkout", "origin/main", "--", "assets/last_updated.txt")
+        git(self.local, "-c", "commit.gpgsign=false", "commit", "--amend", "--no-edit")
+        self.assertFalse(can_stage_across_rewritten_data_tip(self.local, "main", 1, 1))
+        git(self.local, "checkout", "origin/main", "--", "assets/daily_price.csv")
+        git(self.local, "update-index", "--chmod=+x", "assets/daily_price.csv")
+        (self.local / "assets" / "daily_price.csv").chmod(0o755)
+        git(self.local, "-c", "commit.gpgsign=false", "commit", "--amend", "--no-edit")
+        self.assertEqual(git(self.local, "status", "--porcelain"), "")
+        self.assertFalse(can_stage_across_rewritten_data_tip(self.local, "main", 1, 1))
+
     def test_older_local_generation_is_rejected(self):
         (self.local / "assets" / "last_updated.txt").write_text("Last updated on October 07, 2026 at 14:59 UTC\n")
         git(self.local, "add", "assets/last_updated.txt")

@@ -56,12 +56,13 @@ def _git_output(repo_dir: Path, *args: str) -> bytes | None:
 def can_stage_across_rewritten_data_tip(
     repo_dir: Path, branch: str, ahead: int, behind: int
 ) -> bool:
-    """Allow preserving a newer local generation when origin rewrote its tip.
+    """Allow preserving a newer or identical generation after a tip rewrite.
 
     This covers only two clean, sibling ``Update data`` commits. Both commits
     must touch the same published paths, or the remote paths must be a subset
     whose payloads are already identical locally. The local publication timestamp
-    must be later. Source code and all other Git histories are excluded.
+    must be later unless both trees are identical. Source code and all other
+    Git histories are excluded.
     """
     if branch != "main" or (ahead, behind) != (1, 1):
         return False
@@ -107,11 +108,19 @@ def can_stage_across_rewritten_data_tip(
         except (UnicodeDecodeError, ValueError):
             return False
         timestamps.append(stamp.replace(tzinfo=timezone.utc))
+    if timestamps[0] == timestamps[1]:
+        # A retry can recreate an accepted publication within the same minute.
+        # Compare complete trees, including modes, before accepting a tie.
+        trees = _git_output(repo_dir, "rev-parse", "HEAD^{tree}", "origin/main^{tree}")
+        if trees is None:
+            return False
+        ids = trees.splitlines()
+        return len(ids) == 2 and ids[0] == ids[1]
     return timestamps[0] > timestamps[1]
 
 
 def merge_rewritten_data_tip(repo_dir: Path) -> bool:
-    """Record remote ancestry while retaining the newer local data tree."""
+    """Record remote ancestry while retaining the validated local data tree."""
     local = _git_output(repo_dir, "rev-parse", "HEAD")
     remote = _git_output(repo_dir, "rev-parse", "origin/main")
     if local is None or remote is None or not can_stage_across_rewritten_data_tip(repo_dir, "main", 1, 1):
