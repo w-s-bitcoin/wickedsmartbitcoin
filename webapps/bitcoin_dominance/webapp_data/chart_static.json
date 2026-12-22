@@ -1,12 +1,12 @@
 {
-  "generated_at_utc": "2026-12-22T20:02:45.983313+00:00",
+  "generated_at_utc": "2026-12-22T23:02:48.827289+00:00",
   "source_csv": "/Users/wicked/Projects/animations/Bitcoin Dominance/coinmarketcap_historical_data.csv",
   "latest_date": "2026-12-22",
   "latest_snapshot_date": "2026-12-22",
   "stable_count": 14,
   "default_top_n": 10,
   "records": {
-    "df_all_clean": 107374,
+    "df_all_clean": 107375,
     "btcd_timeseries_historical": 4955,
     "btcd_timeseries_current_day": 1,
     "btcd_timeseries_incl_stables_historical": 4955,
