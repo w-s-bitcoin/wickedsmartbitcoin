@@ -231,6 +231,20 @@ class AutomationDeployTests(unittest.TestCase):
             "WSB Data Sync\nautomation@wickedsmartbitcoin.local",
         )
 
+    def test_retained_hourly_stage_cannot_overwrite_per_block_patoshi(self):
+        folder = Path("webapps/patoshi_pattern/webapp_data")
+        for name in ("patoshi_blocks.csv", "patoshi_metadata.json"):
+            self.write(self.repo / folder / name, "per-block")
+            self.write(self.run_dir / "files" / folder / name, "old hourly")
+        self.git("add", str(folder))
+        self.git("commit", "-m", "Per-block fixture")
+        self.git("push", "origin", "main")
+        self.assertEqual(self.run_deploy(), 0)
+        self.assertEqual(self.remote_file("assets/daily_price.csv"), "new generation")
+        for name in ("patoshi_blocks.csv", "patoshi_metadata.json"):
+            self.assertEqual(self.remote_file(str(folder / name)), "per-block")
+        self.assertEqual(self.git("status", "--porcelain"), "")
+
     def test_new_publication_uses_automation_identity_without_changing_manual_git(self):
         source_commit = self.git("rev-parse", "HEAD")
         source_identity = self.git("show", "-s", "--format=%an%n%ae%n%cn%n%ce", source_commit)

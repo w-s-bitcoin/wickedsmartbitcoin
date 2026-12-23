@@ -455,8 +455,8 @@ def enrich_coinbase_spend_state(merged: list[dict[str, object]], fallback_tip_he
         conn.close()
 
 
-def main() -> None:
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+def build_dataset(output: Path, *, verified=None) -> dict:
+    output.mkdir(parents=True, exist_ok=True)
     block_data = read_block_data()
     pattern_support = read_pattern_support(block_data)
     patoshi_original_heights = read_patoshi_heights(PATOSHI_ORIGINAL_BLOCKS_PATH)
@@ -511,21 +511,25 @@ def main() -> None:
             }
         )
 
-    spend_state, spending_tip_height, spending_query_status = enrich_coinbase_spend_state(
-        merged,
-        max(block_data),
-    )
+    if verified is None:
+        spend_state, spending_tip_height, spending_query_status = enrich_coinbase_spend_state(
+            merged, max(block_data))
+    else:
+        rewards, spending_block_times, spending_tip_height = verified
+        if [row["height"] for row in merged] != list(range(ORIGINS)):
+            raise RuntimeError("Patoshi source history is incomplete")
+        spend_state = {o: (int(h is not None), h) for o, h in rewards.items()}
+        spending_query_status = "queried: full reconciliation"
     for row in merged:
         is_spent, spending_height = spend_state.get(int(row["height"]), (int(row["is_spent"]), None))
         row["is_spent"] = is_spent
         row["spending_height"] = spending_height if is_spent and spending_height is not None else ""
 
-    staged_assets = os.getenv("PATOSHI_STAGED_ASSETS_DIR")
-    spending_block_times = resolve_spending_block_times({
-        int(row["spending_height"])
-        for row in merged
-        if row["spending_height"] != ""
-    }, Path(staged_assets) if staged_assets else None)
+    if verified is None:
+        staged_assets = os.getenv("PATOSHI_STAGED_ASSETS_DIR")
+        spending_block_times = resolve_spending_block_times({
+            int(row["spending_height"]) for row in merged if row["spending_height"] != ""
+        }, Path(staged_assets) if staged_assets else None)
     for row in merged:
         spending_height = row["spending_height"]
         timestamp, datetime_iso = spending_block_times.get(int(spending_height), ("", "")) if spending_height != "" else ("", "")
@@ -549,14 +553,13 @@ def main() -> None:
         "patoshi_pattern_support",
         "patoshi_pattern_band",
     ]
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     csv_temporary_path: Path | None = None
     try:
         with tempfile.NamedTemporaryFile(
             mode="w",
             newline="",
             encoding="utf-8",
-            dir=OUTPUT_DIR,
+            dir=output,
             prefix=f".{OUTPUT_CSV.name}.",
             suffix=".tmp",
             delete=False,
@@ -568,7 +571,7 @@ def main() -> None:
             handle.flush()
             os.fsync(handle.fileno())
         data_sha256 = hashlib.sha256(csv_temporary_path.read_bytes()).hexdigest()
-        os.replace(csv_temporary_path, OUTPUT_CSV)
+        os.replace(csv_temporary_path, output / OUTPUT_CSV.name)
         csv_temporary_path = None
     finally:
         if csv_temporary_path is not None:
@@ -598,9 +601,140 @@ def main() -> None:
         "max_extranonce": max(int(row["extranonce"]) for row in merged),
         "data_sha256": data_sha256,
     }
-    # Metadata is the publication marker watched by the dashboard. Replacing it
-    # last makes the already-published CSV the only data generation it names.
-    atomic_write_bytes(OUTPUT_META, (json.dumps(metadata, indent=2) + "\n").encode("utf-8"))
+    return metadata
+
+
+# The production publisher uses one read-only snapshot for the overlay, full
+# reconciliation and header timestamps. Manual notebook exports keep main().
+ORIGINS = 100000
+WINDOW = 144
+
+
+def checked_header(cur, tip, digest):
+    cur.execute("""SELECT blockheight, blockhash, previousblockhash
+                   FROM public.blockheader ORDER BY blockheight DESC LIMIT 1""")
+    row = cur.fetchone()
+    if not row or tuple(row[:2]) != (tip, digest):
+        raise RuntimeError("Patoshi database tip differs from the staged block")
+    return row[2]
+
+
+def recent_spends(cur, tip):
+    first = max(0, tip - WINDOW + 1)
+    cur.execute("""
+        WITH candidates AS (
+            SELECT DISTINCT blockheight FROM public.coinbases
+            WHERE fromcoinbase AND isspent AND blockheight BETWEEN 0 AND 99999
+              AND spendingblock BETWEEN %s AND %s
+        ), spends AS (
+            SELECT a.blockheight, MIN(c.spendingblock) AS spending_height
+            FROM candidates a JOIN public.coinbases c USING (blockheight)
+            WHERE c.fromcoinbase AND c.isspent GROUP BY a.blockheight
+        )
+        SELECT s.blockheight, s.spending_height, h.time FROM spends s
+        LEFT JOIN public.blockheader h ON h.blockheight = s.spending_height
+        WHERE s.spending_height >= %s ORDER BY s.blockheight
+    """, (first, tip, first))
+    spends = []
+    for origin, height, timestamp in cur:
+        if not 0 <= origin < ORIGINS or not first <= height <= tip or not timestamp or timestamp <= 0:
+            raise RuntimeError("Invalid recent Patoshi spend")
+        spends.append([int(origin), int(height), int(timestamp)])
+    return spends
+
+
+def all_rewards(cur, tip):
+    """Require coverage of every origin, including unspent rewards and genesis."""
+    cur.execute("""
+        SELECT blockheight, MIN(spendingblock) FILTER (WHERE isspent),
+               bool_or(isspent IS NULL OR (isspent AND
+                   (spendingblock IS NULL OR spendingblock <= blockheight OR spendingblock > %s)))
+        FROM public.coinbases
+        WHERE fromcoinbase AND blockheight BETWEEN 0 AND 99999
+        GROUP BY blockheight
+    """, (tip,))
+    rewards = {}
+    for origin, spent, invalid in cur:
+        if invalid or origin in rewards or not 0 <= origin < ORIGINS:
+            raise RuntimeError("Invalid early coinbase record")
+        rewards[int(origin)] = int(spent) if spent is not None else None
+    if len(rewards) != ORIGINS:
+        raise RuntimeError("Incomplete early coinbase coverage")
+    heights = sorted({h for h in rewards.values() if h is not None})
+    times = {}
+    for i in range(0, len(heights), SPENDING_HEIGHT_BATCH_SIZE):
+        cur.execute("SELECT blockheight, time FROM public.blockheader WHERE blockheight = ANY(%s)",
+                    (heights[i:i + SPENDING_HEIGHT_BATCH_SIZE],))
+        for height, timestamp in cur:
+            if timestamp is None or timestamp <= 0:
+                raise RuntimeError("Invalid spending timestamp")
+            times[int(height)] = block_time(int(timestamp))
+    if set(times) != set(heights):
+        raise RuntimeError("Missing spending header")
+    return rewards, times
+
+
+def reconciliation_digest(rewards, times):
+    # Include the label and scoring inputs so their changes are picked up
+    # during reconciliation even when no coin has moved.
+    digest = hashlib.sha256()
+    for path in (BLOCK_DATA_PATH, COINBASE_2009_PATH, COINBASE_2010_PATH,
+                 PATOSHI_ORIGINAL_BLOCKS_PATH, PATOSHI_UPDATED_BLOCKS_PATH,
+                 PATTERN_SUPPORT_PATH, Path(__file__)):
+        digest.update(hashlib.sha256(path.read_bytes()).digest())
+    digest.update(json.dumps([rewards, times], sort_keys=True, separators=(",", ":")).encode())
+    return digest.hexdigest()
+
+
+def publish_snapshot(cur, source: Path, output: Path, tip: int, digest: str, now: datetime):
+    """Write an isolated generation. Unchanged CSV bytes can stay in the checkout."""
+    parent = checked_header(cur, tip, digest)
+    spends = recent_spends(cur, tip)
+    old_marker = source / OUTPUT_META.name
+    old_csv = source / OUTPUT_CSV.name
+    old = json.loads(old_marker.read_text()) if old_marker.is_file() else {}
+    height = old.get("spending_height_last_queried_height", -1)
+    anchor = old.get("spending_height_last_queried_hash")
+    contiguous = (height == tip - 1 and anchor == parent) or (height == tip and anchor == digest)
+    verified_csv = (old.get("block_count") == ORIGINS and old_csv.is_file()
+                    and hashlib.sha256(old_csv.read_bytes()).hexdigest() == old.get("data_sha256"))
+    current_hour = int(now.timestamp()) // 3600
+    check_all = (not contiguous or not verified_csv or not old.get("reconciliation_sha256")
+                 or old.get("reconciled_hour") != current_hour
+                 or any(h > height for _, h, _ in spends))
+    meta = dict(old)
+    if check_all:
+        rewards, times = all_rewards(cur, tip)
+        expected = sorted([o, h, times[h][0]] for o, h in rewards.items()
+                          if h is not None and h > tip - WINDOW)
+        if spends != expected:
+            raise RuntimeError("Patoshi spend window disagrees with full reconciliation")
+        fingerprint = reconciliation_digest(rewards, times)
+        if not verified_csv or fingerprint != old.get("reconciliation_sha256"):
+            meta = build_dataset(output, verified=(rewards, times, tip))
+            if reconciliation_digest(rewards, times) != fingerprint:
+                raise RuntimeError("Patoshi inputs changed during reconciliation")
+        meta.update(reconciled_hour=current_hour, reconciled_height=tip,
+                    reconciled_hash=digest, reconciliation_sha256=fingerprint)
+    stamp = now.isoformat().replace("+00:00", "Z")
+    if check_all:
+        meta["reconciled_at"] = stamp
+    meta.update(generated_at=stamp, spending_height_last_queried_height=tip,
+                spending_height_last_queried_hash=digest,
+                spending_height_query_status="queried: full reconciliation" if check_all
+                else "queried: linked early reward spend window")
+    recent = dict(version=1, checked_at_ms=int(now.timestamp() * 1000), tip=tip,
+                  first=max(0, tip - WINDOW + 1), spends=spends)
+    output.mkdir(parents=True, exist_ok=True)
+    atomic_write_bytes(output / "patoshi_recent_spends.json",
+                       (json.dumps(recent, separators=(",", ":")) + "\n").encode())
+    atomic_write_bytes(output / OUTPUT_META.name, (json.dumps(meta, indent=2) + "\n").encode())
+    return meta
+
+
+def main():
+    metadata = build_dataset(OUTPUT_DIR)
+    atomic_write_bytes(OUTPUT_META, (json.dumps(metadata, indent=2) + "\n").encode())
 
 
 if __name__ == "__main__":

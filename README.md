@@ -311,11 +311,13 @@ access local credentials, update datasets, commit, and push to GitHub. They are
 not required to serve or test the frontend.
 
 - The hourly runner updates shared Bitcoin metrics, Node Count, Dominance,
-  DCA Cost Basis, DCA Comparison, UoA, and the full Patoshi dataset.
+  DCA Cost Basis, DCA Comparison and UoA.
 - The external onchain recovery coordinator calls the onchain runner after
   verified ingestion and retries unfinished publication every five minutes. It publishes top KPIs,
-  recent Patoshi spends, Target & Block Hashes, Issuance Rate and Casascius
+  the full Patoshi snapshot and recent spends, Target & Block Hashes, Issuance Rate and Casascius
   Explorer balances and redemptions. It takes priority over hourly deployment.
+  Patoshi verifies each tip, reconciles all 100,000 rewards hourly and after
+  gaps, and reuses its CSV when the underlying data is unchanged.
 - The retired Quantum producer and its
   [operating guide](webapps/quantum_exposure/pipeline/OPERATIONS_V2.md) remain
   in the repository for historical reference. They are not part of the hourly

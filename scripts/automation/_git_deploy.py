@@ -575,12 +575,23 @@ def _is_bip110_webapp_data_path(rel: Path) -> bool:
     return rel == BIP110_WEBAPP_DATA_REL or BIP110_WEBAPP_DATA_REL in rel.parents
 
 
+def _deployable_files(run_dir: Path):
+    # An hourly process or a retryable stage created before the transition
+    # must never roll back a more recent onchain Patoshi generation.
+    files = run_dir / "files"
+    for src in files.rglob("*"):
+        if not src.is_file():
+            continue
+        if (run_dir.name.startswith("1h-")
+                and src.relative_to(files).parent == Path("webapps/patoshi_pattern/webapp_data")):
+            continue
+        yield src
+
+
 def _staged_output_paths(run_dirs: list[Path]) -> set[str]:
     return {
         src.relative_to(run_dir / "files").as_posix()
-        for run_dir in run_dirs
-        for src in (run_dir / "files").rglob("*")
-        if src.is_file()
+        for run_dir in run_dirs for src in _deployable_files(run_dir)
     }
 
 
@@ -750,7 +761,7 @@ def _apply_staged_outputs(source: str | None = None, *, run_dirs: list[Path] | N
     skipped_bip110_files = 0
     for run_dir in run_dirs:
         files_dir = run_dir / "files"
-        staged_files = [src for src in files_dir.rglob("*") if src.is_file()]
+        staged_files = list(_deployable_files(run_dir))
         staged_files.sort(
             key=lambda src: (
                 src.relative_to(files_dir) in STAGED_PUBLICATION_MARKERS,

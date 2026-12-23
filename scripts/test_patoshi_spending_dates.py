@@ -65,5 +65,131 @@ class PatoshiSpendingDatesTests(unittest.TestCase):
             self.assertEqual(json.loads((output / "patoshi_metadata.json").read_text())["spent_without_spending_date_count"], 0)
 
 
+
+
+class PatoshiPublicationTests(unittest.TestCase):
+    def setUp(self):
+        from datetime import datetime, timezone
+        import shutil
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        self.source = root / "published"
+        self.source.mkdir()
+        self.now = datetime(2026, 12, 1, 3, 5, tzinfo=timezone.utc)
+        self.copy = shutil.copytree
+        self.generation = 0
+        self.rewards = {0: None, 1: None, 2: None}
+        self.times = {}
+        self.recent = []
+        self.parent = "uninitialized"
+        self.anchor = "a" * 64
+        self.calls = []
+        write_csv(root / "coinbases", ["Height", "ExtraNonceDecimal", "isSpent"],
+                  [(1, 23, 0), (2, 42, 0)])
+        write_csv(root / "empty", ["Height"], [])
+        write_csv(root / "labels", ["Block Height"], [(1,)])
+        write_csv(root / "blocks", ["block_height", "block_hash", "timestamp", "difficulty", "target"],
+                  [(n, str(n), 10+n, 1, "ff") for n in range(3)])
+        write_csv(root / "scores", ["height", "block_hash", "score", "band"], [(1, "1", "0.5", "weak")])
+        config = patch.multiple(
+            patoshi, ORIGINS=3, BLOCK_DATA_PATH=root / "blocks",
+            PATTERN_SUPPORT_PATH=root / "scores", PATOSHI_ORIGINAL_BLOCKS_PATH=root / "labels",
+            PATOSHI_UPDATED_BLOCKS_PATH=root / "labels", COINBASE_2009_PATH=root / "coinbases",
+            COINBASE_2010_PATH=root / "empty",
+        )
+        config.start()
+        self.addCleanup(config.stop)
+
+    def publish(self, height, digest):
+        self.generation += 1
+        stage = self.source.parent / str(self.generation)
+
+        def read_all(cur, tip):
+            self.calls.append(tip)
+            return self.rewards, self.times
+
+        with patch.object(patoshi, "checked_header", return_value=self.parent), \
+             patch.object(patoshi, "recent_spends", return_value=self.recent), \
+             patch.object(patoshi, "all_rewards", side_effect=read_all):
+            meta = patoshi.publish_snapshot(None, self.source, stage, height, digest, self.now)
+        self.parent = digest
+        self.copy(stage, self.source, dirs_exist_ok=True)
+        self.assertEqual(meta["spending_height_last_queried_height"], height)
+        self.assertEqual(meta["spending_height_last_queried_hash"], digest)
+        self.assertEqual(meta["generated_at"], self.now.isoformat().replace("+00:00", "Z"))
+        return meta, (stage / "patoshi_blocks.csv").exists()
+
+    def test_ordinary_block_and_idle_hour_do_not_regenerate_unchanged_csv(self):
+        from datetime import timedelta
+        initial, rebuilt = self.publish(1000, self.anchor)
+        self.assertTrue(rebuilt)
+        self.now += timedelta(minutes=1)
+        digest = "b" * 64
+        meta, rebuilt = self.publish(1001, digest)
+        self.assertFalse(rebuilt)
+        self.assertEqual(meta["data_sha256"], initial["data_sha256"])
+        self.assertEqual(meta["reconciled_height"], 1000)
+        self.now += timedelta(hours=1)
+        meta, rebuilt = self.publish(1001, digest)
+        self.assertFalse(rebuilt)
+        self.assertEqual(meta["reconciled_height"], 1001)
+        self.assertEqual(self.calls, [1000, 1001])
+
+    def test_spend_rebuild_and_same_height_reorg(self):
+        self.publish(1000, self.anchor)
+        self.rewards[1] = 1001
+        self.times[1001] = patoshi.block_time(5000)
+        self.recent = [[1, 1001, 5000]]
+        meta, rebuilt = self.publish(1001, "b" * 64)
+        self.assertTrue(rebuilt)
+        self.assertEqual(meta["spent_count"], 1)
+        self.rewards[1] = None
+        self.recent = []
+        self.times.clear()
+        meta, rebuilt = self.publish(1001, "c" * 64)
+        self.assertTrue(rebuilt)
+        self.assertEqual(meta["spent_count"], 0)
+
+    def test_week_gap_includes_spend_outside_recent_window_and_retry_is_cheap(self):
+        self.publish(1000, self.anchor)
+        self.rewards[2] = 1015
+        self.times[1015] = patoshi.block_time(5100)
+        meta, rebuilt = self.publish(2008, "b"*64)
+        self.assertTrue(rebuilt)
+        self.assertEqual(meta["spent_count"], 1)
+        with (self.source / "patoshi_blocks.csv").open() as f:
+            rows = list(csv.DictReader(f))
+        self.assertEqual(rows[2]["spending_height"], "1015")
+        self.assertEqual(rows[2]["spending_timestamp"], "5100")
+        self.assertEqual(rows[1]["patoshi_pattern_band"], "weak")
+        self.assertEqual(rows[1]["patoshi_original"], "1")
+        _, rebuilt = self.publish(2008, "b"*64)
+        self.assertFalse(rebuilt)
+        self.assertEqual(self.calls, [1000, 2008])
+
+    def test_incomplete_spend_cannot_advance_marker(self):
+        self.publish(1000, self.anchor)
+        self.recent = [[1, 1001, 5000]]
+        before = (self.source / "patoshi_metadata.json").read_bytes()
+        with self.assertRaises(RuntimeError):
+            self.publish(1001, "b"*64)
+        self.assertEqual(before, (self.source / "patoshi_metadata.json").read_bytes())
+        self.assertFalse((self.source.parent / "2/patoshi_metadata.json").exists())
+
+    def test_missing_reward_or_timestamp_and_wrong_chain_are_fatal(self):
+        from unittest.mock import MagicMock
+        cur = MagicMock()
+        cur.fetchone.return_value = (100, "orphan", self.anchor)
+        with self.assertRaises(RuntimeError):
+            patoshi.checked_header(cur, 100, "other")
+        cur.__iter__.return_value = [(0, None, False)]
+        with self.assertRaises(RuntimeError):
+            patoshi.all_rewards(cur, 1000)
+        cur.__iter__.side_effect = [iter([(0, None, False), (1, 900, False), (2, None, False)]), iter([])]
+        with self.assertRaises(RuntimeError):
+            patoshi.all_rewards(cur, 1000)
+
+
 if __name__ == "__main__":
     unittest.main()

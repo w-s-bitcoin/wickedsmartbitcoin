@@ -14,8 +14,8 @@ remains there as archive material:
 
 | File | Trigger | Work |
 | --- | --- | --- |
-| `_run_1h.py` | User LaunchAgent, at :02 in the maintainer's local schedule | Bitcoin metrics notebook; Node Count, Dominance, DCA Cost Basis, DCA Comparison, UoA and full Patoshi updates |
-| `_run_onchain.py` | External `pipeline_recovery.py` after ingestion or an outstanding publication | Top KPIs, recent Patoshi spends, Target & Block Hashes, issuance and Casascius; BIP-110 analysis only until its finalization height |
+| `_run_1h.py` | User LaunchAgent, at :02 in the maintainer's local schedule | Bitcoin metrics notebook; Node Count, Dominance, DCA Cost Basis, DCA Comparison and UoA |
+| `_run_onchain.py` | External `pipeline_recovery.py` after ingestion or an outstanding publication | Top KPIs, full Patoshi and recent spends, Target & Block Hashes, issuance and Casascius; BIP-110 analysis only until its finalization height |
 | `_git_deploy.py` | Called by either runner | Publish staged data on main, then mirror published data into dev |
 | `webapps/quantum_exposure/pipeline/run_quantum_worker.py` | Retired; no scheduler installed | Historical design for projection and website/standalone delivery |
 
@@ -97,7 +97,7 @@ edits or an unexpected upstream change.
 
 ### Per-block dashboard recovery
 
-The first onchain phase publishes top KPIs, recent Patoshi spends and
+The first onchain phase publishes top KPIs, both Patoshi feeds and
 `assets/target_hashes_tail.json`. Target uses up to 144 blocks of overlap
 with the latest hourly CSV plus every newer header through the ingested tip.
 The packager checks the anchor, height continuity, parent hashes and final
@@ -115,8 +115,8 @@ Missing archives, inconsistent hashes and missing managed checkpoints stop
 publication. The last 20 checkpoints carry only the tracker changes needed to
 undo a replaced branch. A deeper mismatch requires manual review.
 
-The watchdog checks both local height/hash pairs against the database and
-both public height/hash pairs after deployment. A lagging feed remains due
+The watchdog checks Target, Casascius and Patoshi heights and hashes
+against the database locally and on Pages. A lagging feed remains due
 even if no more block notifications arrive. An outage is published at the
 latest complete boundary after scanning the intervening blocks.
 
@@ -134,15 +134,26 @@ UoA runs before DCA Comparison, whose home-card preview reads the run's staged
 Bitcoin and FX CSVs. If either producer has no staged replacement, Comparison
 uses that input's last published file instead.
 
-Patoshi reads spending-block timestamps from the same hourly stage first, then
-from unchanged published block buckets. If a confirmed spend arrived after the
-asset snapshot, the exporter looks up its missing timestamp in the local block
-headers. The full Patoshi data and labels stay on the hourly path. The existing
-post-ingestion runner publishes a separate recent-spend snapshot with the top
-KPIs (last 144 blocks, one read-only database query). The visible dashboard
-checks it every 30 seconds and on returning to the tab. The panel and chart's
-spend indicators follow the next Pages deployment, not the instant a block is
-mined. The feed does not reload the full dataset or change either label set.
+### Patoshi reconciliation
+
+The block runner owns the full snapshot and the last 144 blocks of early
+reward spends. It pins a read-only, repeatable-read database snapshot to the
+staged height and hash. Each ordinary linked block with no new spend advances
+the publication metadata and Updated indicator while retaining the verified
+CSV. A first spend, missed interval, replaced block, missing checkpoint or
+new UTC hour triggers reconciliation of all 100,000 reward origins and their
+canonical spending timestamps. This includes spends outside the overlay.
+The operator's notebook labels and trajectory scores remain independent
+inputs. Changes in those inputs also trigger a rebuild at reconciliation.
+
+The five-minute recovery agent checks the published UTC reconciliation hour.
+At a stationary tip it sets `WSB_PATOSHI_ONLY` to the verified height and hash
+and uses the same locked publisher without running unrelated producers.
+The deployer excludes Patoshi files from older hourly stages. The CSV, when
+changed, and recent-spend JSON precede the full metadata publication marker.
+The dashboard accepts a newer marker without downloading the CSV again if
+the hash and data signature match. A failed scan leaves the last complete
+generation visible and the missing publication due for retry.
 
 Onchain work has priority. Current-chain top KPIs are built from the complete
 ingested `blockheader` snapshot and can publish before slower issuance work.

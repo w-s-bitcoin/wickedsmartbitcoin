@@ -60,7 +60,6 @@ ISSUANCE_RATE_SCRIPT = REPO_DIR / "webapps" / "issuance_rate" / "issuance_rate_w
 ASSETS_DIR = REPO_DIR / "assets"
 TOP_KPIS_JSON = ASSETS_DIR / "top_kpis.json"
 PATOSHI_RECENT_SPENDS_JSON = REPO_DIR / "webapps" / "patoshi_pattern" / "webapp_data" / "patoshi_recent_spends.json"
-PATOSHI_SPEND_WINDOW = 144
 BIP110_WEBAPP_DATA_DIR = REPO_DIR / "webapps" / "bip110_signaling" / "webapp_data"
 ISSUANCE_RATE_WEBAPP_DATA_DIR = REPO_DIR / "webapps" / "issuance_rate" / "webapp_data"
 TARGET_SUPPLY_CAP_SATS = 2_099_999_997_690_000
@@ -570,69 +569,49 @@ def stage_top_kpis_json(run_dir: Path, payload: dict) -> bool:
         return False
 
 
-def load_patoshi_recent_spends() -> dict:
-    """One read-only snapshot of the tip and recent early reward spends."""
+def stage_patoshi(run_dir: Path, height: int, block_hash: str) -> bool:
+    """Stage both Patoshi feeds together before exposing the publication marker."""
     import psycopg2
+    if str(REPO_DIR) not in sys.path:
+        sys.path.insert(0, str(REPO_DIR))
+    from webapps.patoshi_pattern import patoshi_webapp_data_update as producer
 
-    checked_at = int(time.time() * 1000)
+    output = run_dir / "generated" / "patoshi"
+    source = PATOSHI_RECENT_SPENDS_JSON.parent
     connection = psycopg2.connect(
-        host=os.getenv("POSTGRES_HOST"),
+        host=os.getenv("POSTGRES_HOST"), port=os.getenv("POSTGRES_PORT") or 5432,
         database=os.getenv("POSTGRES_DB", "bitcoin_data"),
-        user=os.getenv("POSTGRES_USER"),
-        password=os.getenv("POSTGRES_PASSWORD"),
-        connect_timeout=3,
-        options="-c default_transaction_read_only=on -c statement_timeout=2000",
+        user=os.getenv("POSTGRES_USER"), password=os.getenv("POSTGRES_PASSWORD"),
+        connect_timeout=5, options="-c statement_timeout=60000 -c lock_timeout=3000",
     )
     try:
+        connection.set_session(isolation_level="REPEATABLE READ", readonly=True)
         with connection.cursor() as cursor:
-            cursor.execute("""
-                WITH tip AS (
-                    SELECT MAX(blockheight) AS height FROM blockheader
-                ), candidates AS (
-                    SELECT DISTINCT c.blockheight
-                    FROM coinbases c, tip
-                    WHERE c.isspent = TRUE AND c.fromcoinbase = TRUE
-                      AND c.blockheight BETWEEN 0 AND 99999
-                      AND c.spendingblock BETWEEN tip.height - %s + 1 AND tip.height
-                ), spends AS (
-                    SELECT a.blockheight, MIN(c.spendingblock) AS spending_height
-                    FROM candidates a JOIN coinbases c USING (blockheight), tip
-                    WHERE c.isspent = TRUE AND c.fromcoinbase = TRUE
-                      AND c.spendingblock <= tip.height
-                    GROUP BY a.blockheight
-                )
-                SELECT tip.height, s.blockheight, s.spending_height, h.time
-                FROM tip LEFT JOIN spends s ON s.spending_height >= tip.height - %s + 1
-                LEFT JOIN blockheader h ON h.blockheight = s.spending_height
-                ORDER BY s.blockheight
-            """, (PATOSHI_SPEND_WINDOW, PATOSHI_SPEND_WINDOW))
-            records = cursor.fetchall()
+            meta = producer.publish_snapshot(cursor, source, output, height, block_hash,
+                                             datetime.now(timezone.utc))
     finally:
         connection.close()
-    if not records or records[0][0] is None:
-        raise ValueError("missing ingested tip")
-    tip = int(records[0][0])
-    first = max(0, tip - PATOSHI_SPEND_WINDOW + 1)
-    spends = []
-    for _, origin, height, timestamp in records:
-        if origin is None:
-            continue
-        if timestamp is None or not 0 <= origin < 100000 or not first <= height <= tip or timestamp <= 0:
-            raise ValueError("incomplete recent spend")
-        spends.append([int(origin), int(height), int(timestamp)])
-    return {"version": 1, "checked_at_ms": checked_at, "tip": tip, "first": first, "spends": spends}
 
-
-def stage_patoshi_recent_spends(run_dir: Path) -> bool:
-    try:
-        payload = load_patoshi_recent_spends()
-        output = run_dir / "generated" / PATOSHI_RECENT_SPENDS_JSON.name
-        output.parent.mkdir(parents=True, exist_ok=True)
-        output.write_text(json.dumps(payload, separators=(",", ":")) + "\n", encoding="utf-8")
-        return stage_file(run_dir, output, PATOSHI_RECENT_SPENDS_JSON)
-    except Exception as exc:
-        print(f"[Onchain] Patoshi recent spends unchanged: {type(exc).__name__}")
+    csv_name = "patoshi_blocks.csv"
+    csv_file = output / csv_name
+    current = source / csv_name
+    candidate = csv_file if csv_file.is_file() else current
+    if (meta["spending_height_last_queried_height"] != height
+            or meta["spending_height_last_queried_hash"] != block_hash
+            or meta["spent_without_spending_date_count"] or meta["spent_without_spending_height_count"]
+            or meta["data_sha256"] != hashlib.sha256(candidate.read_bytes()).hexdigest()):
+        raise ValueError("Incomplete Patoshi generation")
+    # An older retained stage may otherwise install a different CSV beneath
+    # our metadata when publication resumes after a failed push.
+    relative = current.relative_to(REPO_DIR)
+    retained = any((d / "files" / relative).is_file() for d in STAGING_ROOT.glob("onchain-*"))
+    changed = csv_file.is_file() and (not current.is_file() or
+                                     hashlib.sha256(current.read_bytes()).hexdigest() != meta["data_sha256"])
+    if (changed or retained) and not stage_file(run_dir, candidate, current):
         return False
+    print(f"[Onchain] Patoshi {height} {meta['spending_height_query_status']}, CSV changed={changed}")
+    return all(stage_file(run_dir, output / name, source / name)
+               for name in ("patoshi_recent_spends.json", "patoshi_metadata.json"))
 
 
 def bip110_dashboard_finalized(data_dir: Path = BIP110_WEBAPP_DATA_DIR) -> bool:
@@ -675,6 +654,16 @@ def main() -> int:
         run_dir = create_stage_run_dir()
         print(f"[Onchain] Staging run dir: {run_dir}")
 
+        # The watchdog can reconcile a stationary tip without republishing
+        # unrelated charts. Both paths share Git preflight and the same lock.
+        reconciliation = os.getenv("WSB_PATOSHI_ONLY")
+        if reconciliation:
+            height_text, block_hash = reconciliation.split(":")
+            if not stage_patoshi(run_dir, int(height_text), block_hash):
+                return 1
+            (run_dir / "preparing").replace(run_dir / "files")
+            return 0 if trigger_git_deploy_if_safe(allow_active_onchain_lock=True) else 1
+
         staged_bip110_data_dir = run_dir / "tmp_bip110_webapp_data"
         if bip110_dashboard_finalized():
             ran = False
@@ -699,10 +688,12 @@ def main() -> int:
         kpis_ok = bool(payload) and stage_top_kpis_json(run_dir, payload)
         print(f"[Onchain] Top KPIs {'staged' if kpis_ok else 'skipped'}")
 
-        if not kpis_ok or not stage_patoshi_recent_spends(run_dir):
+        if not kpis_ok:
             return 1
         height = payload["block_height"]
         block_hash = stage_target_hashes(run_dir, height)
+        if not stage_patoshi(run_dir, height, block_hash):
+            return 1
         (run_dir / "preparing").replace(run_dir / "files")
         print("[Onchain] Deploying current-block data before slower issuance outputs.")
         if not trigger_git_deploy_if_safe(allow_active_onchain_lock=True):

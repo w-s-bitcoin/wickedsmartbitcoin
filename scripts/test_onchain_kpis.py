@@ -70,6 +70,32 @@ class OnchainKpiTests(unittest.TestCase):
         self.assertGreater(project(967680 + 1008, start + 1008 * 580, start), 0)
         self.assertLess(project(967680 + 1008, start + 1008 * 620, start), 0)
 
+    def test_idle_reconciliation_uses_same_lock_and_no_other_producers(self):
+        r = self.runner
+        with tempfile.TemporaryDirectory() as tmp:
+            stage = Path(tmp)
+            (stage / "preparing").mkdir()
+            with (
+                patch.dict(os.environ, {"WSB_PATOSHI_ONLY": "123:"+"b"*64}),
+                patch.object(r, "mark_onchain_pending"),
+                patch.object(r, "acquire_lock") as acquire,
+                patch.object(r, "release_lock") as release,
+                patch.object(r, "git_pull_rebase", return_value=True),
+                patch.object(r, "create_stage_run_dir", return_value=stage),
+                patch.object(r, "stage_patoshi", return_value=True) as reconcile,
+                patch.object(r, "build_top_kpis_payload") as kpis,
+                patch.object(r, "run_script") as script,
+                patch.object(r, "trigger_git_deploy_if_safe", return_value=True) as deploy,
+            ):
+                self.assertEqual(r.main(), 0)
+            acquire.assert_called_once()
+            release.assert_called_once()
+            reconcile.assert_called_once_with(stage, 123, "b"*64)
+            script.assert_not_called()
+            kpis.assert_not_called()
+            deploy.assert_called_once_with(allow_active_onchain_lock=True)
+            self.assertTrue((stage / "files").exists())
+
     def test_failed_deploy_keeps_complete_phase_and_returns_failure(self):
         r = self.runner
         with tempfile.TemporaryDirectory() as folder:
@@ -82,7 +108,7 @@ class OnchainKpiTests(unittest.TestCase):
                 patch.object(r, "create_stage_run_dir", return_value=stage),
                 patch.object(r, "bip110_dashboard_finalized", return_value=True),
                 patch.object(r, "build_top_kpis_payload", return_value={"block_height": 981220}),
-                patch.object(r, "load_patoshi_recent_spends", return_value={"tip": 981220}),
+                patch.object(r, "stage_patoshi", return_value=True),
                 patch.object(r, "stage_target_hashes", return_value="a"*64),
                 patch.object(r, "trigger_git_deploy_if_safe", return_value=False),
                 patch.object(r, "run_script") as issuance,
@@ -114,10 +140,7 @@ class OnchainKpiTests(unittest.TestCase):
                 patch.object(runner, "bip110_dashboard_finalized", return_value=True),
                 patch.object(runner, "build_top_kpis_payload", return_value={"block_height": 968853}) as build,
                 patch.object(runner, "run_script", return_value=True) as run_script,
-                patch.object(runner, "load_patoshi_recent_spends", return_value={
-                    "version": 1, "checked_at_ms": 1790522376000, "tip": 968853,
-                    "first": 968710, "spends": [[30250, 968853, 1790522376]],
-                }),
+                patch.object(runner, "stage_patoshi", return_value=True) as patoshi,
                 patch.object(runner, "ISSUANCE_RATE_WEBAPP_DATA_DIR", cache_dir),
                 patch.object(runner, "stage_tree", side_effect=stage_issuance),
                 patch.object(runner, "stage_target_hashes", return_value="a"*64) as target,
@@ -134,8 +157,7 @@ class OnchainKpiTests(unittest.TestCase):
             self.assertEqual(deploy.call_count, 2)
             staged = run_dir / "published" / "assets" / "top_kpis.json"
             self.assertEqual(json.loads(staged.read_text()), {"block_height": 968853})
-            recent = run_dir / "published" / "webapps" / "patoshi_pattern" / "webapp_data" / "patoshi_recent_spends.json"
-            self.assertEqual(json.loads(recent.read_text())["spends"], [[30250, 968853, 1790522376]])
+            patoshi.assert_called_once_with(run_dir, 968853, "a"*64)
             self.assertFalse((run_dir / "files" / "webapps" / "bip110_signaling").exists())
             self.assertFalse((run_dir / "tmp_issuance_rate_webapp_data").exists())
 
