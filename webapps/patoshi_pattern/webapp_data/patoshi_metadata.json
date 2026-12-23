@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-23T03:17:31.148323Z",
+  "generated_at": "2026-12-23T03:45:40.561751Z",
   "source": "Patoshi Pattern notebook CSVs plus assets/block_data_0_99999.csv",
   "block_count": 100000,
   "pattern_support_version": "trajectory-v3",
@@ -11,7 +11,7 @@
   "spending_height_count": 67481,
   "spent_without_spending_height_count": 0,
   "spent_without_spending_date_count": 0,
-  "spending_height_last_queried_height": 981264,
+  "spending_height_last_queried_height": 981268,
   "spending_height_query_status": "queried: linked early reward spend window",
   "first_height": 0,
   "last_height": 99999,
@@ -24,5 +24,5 @@
   "reconciled_hash": "000000000000000000020f68411ecfa154186562c617ce69ddf668625cb2da2a",
   "reconciliation_sha256": "bb1981b7a158ecab668d09c7573ca2fa5c282ce1eb11d1b2a89cb115c5d6aa95",
   "reconciled_at": "2026-12-23T03:02:07.253792Z",
-  "spending_height_last_queried_hash": "00000000000000000000421004c1ae22621745283a56cf1867dbb152812feee9"
+  "spending_height_last_queried_hash": "000000000000000000014b1bc7aaa3c766d5c616724e433bfe83484307832275"
 }
