@@ -68,7 +68,7 @@ const DASHBOARD_CARD_PREVIEW_SPECS = Object.freeze({
     height: 720,
   },
   'uoa.png': {
-    url: 'webapps/uoa/preview.html?v=20261223-five-heights',
+    url: 'webapps/uoa/preview.html?v=20261223-live-usd',
     width: 1280,
     height: 720,
   },

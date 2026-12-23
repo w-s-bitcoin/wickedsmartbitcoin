@@ -210,22 +210,34 @@
     ctx.stroke();
   }
 
+  const spotFeed = window.WSBBitcoinSpotPrice.create({ onQuote: () => requestPresent("spot-quote") });
   const presentHeight = window.WSBPreviewShared.createBlockHeight(
     document.getElementById("leftChart"), "uoa.png");
 
   function render() {
     if (!cachedRows.length) return;
     const isLight = document.documentElement.dataset.theme === "light";
+    const publishedAt = cachedRows.at(-1).timestamp.toISOString();
+    const quote = spotFeed.newerThan(publishedAt);
+    // Use the full dashboard's same-day replacement and provisional day rules.
+    const { rows, used } = window.WSBUoaLiveQuotes.project(cachedRows, ["BTC", "USD"],
+      { BTC: quote && { usd: quote.price, at: quote.at } }, {}, publishedAt);
     drawChart(
       document.getElementById("leftChart"),
-      cachedRows.map((row) => 100000000 / row.price),
+      rows.map((row) => 100000000 / row.price),
       isLight ? PRIMARY_COLOR_LIGHT : PRIMARY_COLOR_DARK
     );
     drawChart(
       document.getElementById("rightChart"),
-      cachedRows.map((row) => row.price),
+      rows.map((row) => row.price),
       isLight ? SECONDARY_COLOR_LIGHT : SECONDARY_COLOR_DARK
     );
+    const source = used.BTC ? (spotFeed.isLive(quote) ? "live" : "retained") : "published";
+    const at = used.BTC ? new Date(quote.at).toISOString() : publishedAt;
+    for (const canvas of [document.getElementById("leftChart"), document.getElementById("rightChart")]) {
+      canvas.dataset.priceSource = source;
+      canvas.setAttribute("aria-description", `BTC/USD ${rows.at(-1).price.toLocaleString("en-US")} (${source}, ${at})`);
+    }
     presentHeight(cachedRows);
   }
 
@@ -320,6 +332,9 @@
       },
     });
     refresher.start();
+    spotFeed.start();
+    window.addEventListener("pagehide", () => spotFeed.stop());
+    window.addEventListener("pageshow", () => spotFeed.start());
   }
 
   init();

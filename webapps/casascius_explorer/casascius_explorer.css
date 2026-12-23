@@ -2921,6 +2921,26 @@
     background: rgba(248,241,223,.16);
     color: #f8f1df;
   }
+  .balance-chart-unit-btn[data-price-source],
+  .balance-chart-thumb[data-price-source] {
+    position: relative;
+  }
+  .balance-chart-unit-btn[data-price-source]::before,
+  .balance-chart-thumb[data-price-source]::before {
+    content: "";
+    position: absolute;
+    top: 4px;
+    left: 4px;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: #92969b;
+    pointer-events: none;
+  }
+  .balance-chart-unit-btn[data-price-source="live"]::before,
+  .balance-chart-thumb[data-price-source="live"]::before {
+    background: #22c55e;
+  }
   .balance-chart-unit-btn:focus,
   .balance-chart-unit-btn:focus-visible {
     outline: none;

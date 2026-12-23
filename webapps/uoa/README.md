@@ -114,6 +114,11 @@ LBP depreciation. The published history was near 89,600 LBP/USD;
 also reports 89,500. Do not fall back to the inconsistent LBPUSD symbol when
 USDLBP is unavailable; retain the accepted quote or published value instead.
 
+The homepage preview uses one shared BTC/USD quote for both directions.
+It replaces the latest point on the same UTC day or adds one provisional
+point on a later day. A newer hourly publication supersedes the quote.
+The block height follows the chain feed independently of price.
+
 ## PNG and video exports
 
 A PNG ending at the latest published date captures the latest accepted selected

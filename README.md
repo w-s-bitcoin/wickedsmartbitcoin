@@ -49,7 +49,7 @@ Between publications, issued supply adds the scheduled subsidies for intervening
 blocks and is labeled estimated; a matching publication reconciles it. Failed
 updates retain the last block and show the connection status.
 BTC/USD prices in DCA Cost Basis, Days Since ATH, DCA Comparison, Moving Average, EOE Growth,
-Unit of Account, Bitcoin Net Worth, Price Distribution, and Mined Supply Price
+Unit of Account, Bitcoin Net Worth, Price Distribution, Casascius Explorer, and Mined Supply Price
 use the public `wss://ws-feed.exchange.coinbase.com` WebSocket with BTC-USD
 `ticker_batch` updates. If Coinbase disconnects or stops sending usable prices,
 `wss://2140data.io/` and its `/price` REST endpoint supply fallback quotes. Other
@@ -120,6 +120,16 @@ selected-pair quote. Videos capture live quotes for the opening hold and again
 for the final motion frame, freezing each snapshot through its hold; earlier
 frames and historical End dates stay published. LBP uses the USD/LBP direction
 of the indicative feed because its reverse symbol is inconsistent.
+
+The Unit of Account home card draws both sats per dollar and dollars per
+bitcoin from one BTC/USD quote. Its block height updates independently.
+
+In Casascius Explorer, select USD on the balance chart to revalue today's
+minted, active and redeemed balances on both the thumbnail and expanded chart.
+Hover the USD control or thumbnail for the price, source status and timestamp.
+Green indicates a live quote. Gray indicates a retained or published price.
+Earlier balances, original prices and auction conversions keep their historical
+rates. BTC mode does not subscribe to the feed.
 
 [Mined Supply & Price](webapps/mined_supply_price/README.md) and its home card
 follow new blocks using the shared network feed and the node's published height.
@@ -428,6 +438,7 @@ python3 -m unittest scripts.test_uoa_crypto_history
 CHROME_BIN=/path/to/chromium python3 scripts/test_uoa_crypto_browser.py
 node scripts/test_uoa_live_quotes.mjs
 CHROME_BIN=/path/to/chromium python3 scripts/test_uoa_live_quotes_browser.py
+CHROME_BIN=/path/to/chromium python3 scripts/test_uoa_casascius_live_usd_browser.py
 CHROME_BIN=/path/to/chromium python3 scripts/test_homepage_preview_refresh.py
 CHROME_BIN=/path/to/chromium python3 scripts/test_homepage_kpis_browser.py
 CHROME_BIN=/path/to/chromium python3 scripts/test_mined_supply_price_browser.py

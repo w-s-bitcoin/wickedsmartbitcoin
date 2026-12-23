@@ -120,7 +120,7 @@ FETCH_HARNESS = r"""
     const isDaysDashboard = pathname === '/webapps/days_since_ath/dashboard.html';
     const isDaysPreview = pathname === '/webapps/days_since_ath/preview.html';
     const isDays = isDaysDashboard || isDaysPreview;
-    if (isDays) {
+    if (isDays || isCasascius) {
       window.WebSocket = class OfflinePriceSocket {
         close() {}
       };
@@ -360,7 +360,7 @@ FETCH_HARNESS = r"""
     window.fetch = async (input, init) => {
       const raw = typeof input === 'string' ? input : input?.url;
       const url = new URL(raw, location.href);
-      if (isDays && /^(api\.exchange\.coinbase\.com|api\.coinbase\.com|api\.kraken\.com|mempool\.space)$/.test(url.hostname)) {
+      if ((isDays || isCasascius) && /^(2140data\.io|api\.exchange\.coinbase\.com|api\.coinbase\.com|api\.kraken\.com|mempool\.space)$/.test(url.hostname)) {
         throw new TypeError('Spot provider intentionally offline in publication fixture');
       }
       const refreshValue = url.searchParams.get('wsb_refresh') || '';

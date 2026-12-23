@@ -4884,25 +4884,71 @@
     };
   }
 
-  function projectedBalanceChartSeries(rows, unit = 'btc') {
-    const series = buildBalanceChartSeries(rows);
-    if (unit !== 'usd' || !series.points.length) return series;
-    const points = series.points.map(point => {
-      const price = priceForDaySeconds(point.time);
-      return {
-        time: point.time,
-        minted: (point.minted || 0) * price,
-        active: (point.active || 0) * price,
-        redeemed: (point.redeemed || 0) * price
-      };
+  // Cache the validated daily conversions. A tick only replaces today's
+  // endpoint, never the BTC ledger, original prices or auction conversions.
+  let usdBalanceHistory = null;
+  let balanceQuoteFrame = 0;
+  let balanceQuotePending = false;
+  const balanceSpot = window.WSBBitcoinSpotPrice.create({ onQuote() {
+    balanceQuotePending = true;
+    requestBalanceQuotePaint();
+  } });
+
+  function requestBalanceQuotePaint() {
+    if (!balanceQuotePending || balanceQuoteFrame || document.visibilityState !== 'visible') return;
+    balanceQuoteFrame = requestAnimationFrame(() => {
+      balanceQuoteFrame = 0;
+      if (!balanceQuotePending || document.visibilityState !== 'visible' || balanceChartDrag
+          || balanceChartUnit !== 'usd' || !dailyPriceIndexCache || casasciusRefreshPresentationPending) return;
+      balanceQuotePending = false;
+      redrawBalanceChartThumbnail();
+      if (activeChartModalMode === 'balance' && balanceChartIsOpen()) redrawOpenBalanceChart();
     });
-    const maxY = Math.max(1, ...points.flatMap(point => [point.minted, point.active, point.redeemed]));
-    return {
-      points,
-      maxY,
-      minTime: series.minTime,
-      maxTime: series.maxTime
-    };
+  }
+
+  function syncBalanceSpot() {
+    if (balanceChartUnit === 'usd') balanceSpot.start();
+    else balanceSpot.stop();
+  }
+
+  function usdBalancePoint(point, price) {
+    return { time: point.time, minted: point.minted * price, active: point.active * price,
+      redeemed: point.redeemed * price };
+  }
+
+  function projectedBalanceChartSeries(rows, unit) {
+    if (unit !== 'usd') return buildBalanceChartSeries(rows);
+    const today = startOfUtcDaySeconds(Date.now() / 1000);
+    if (usdBalanceHistory?.rows !== rows || usdBalanceHistory.day !== today
+        || usdBalanceHistory.index !== dailyPriceIndexCache) {
+      const series = buildBalanceChartSeries(rows);
+      const points = series.points.map(point => usdBalancePoint(point, priceForDaySeconds(point.time)));
+      usdBalanceHistory = { rows, day: today, index: dailyPriceIndexCache, last: series.points.at(-1),
+        points, minTime: series.minTime, maxTime: series.maxTime };
+    }
+    const { points, minTime, maxTime, last } = usdBalanceHistory;
+    const quote = balanceChartDrag ? balanceChartDrag.quote
+      : balanceSpot.newerThan(casasciusInstalledDailyPriceValidation?.latestTimestamp);
+    if (!quote || last?.time !== today) return { points, minTime, maxTime };
+    const projected = points.slice();
+    projected[projected.length - 1] = usdBalancePoint(last, quote.price);
+    return { points: projected, minTime, maxTime, quote };
+  }
+
+  function showBalanceQuote(button, quote, show) {
+    if (!button) return;
+    if (!show) {
+      delete button.dataset.priceSource;
+      button.removeAttribute('aria-description');
+      button.removeAttribute('title');
+      return;
+    }
+    const source = quote ? (balanceSpot.isLive(quote) ? 'live' : 'retained') : 'published';
+    const at = quote ? new Date(quote.at).toISOString() : casasciusInstalledDailyPriceValidation.latestTimestamp + ' UTC';
+    const price = quote?.price ?? priceForDaySeconds(Date.now() / 1000);
+    button.dataset.priceSource = source;
+    button.title = `BTC/USD ${formatUsdValue(price)} (${source}, ${at})`;
+    button.setAttribute('aria-description', button.title);
   }
 
   function buildLinearTicks(min, max, count = 5) {
@@ -5190,7 +5236,7 @@
     ctx.clearRect(0, 0, cssWidth, cssHeight);
     const palette = balanceChartPalette();
 
-    const { points, minTime: fullMinTime, maxTime: fullMaxTime } = projectedBalanceChartSeries(rows, unit);
+    const { points, minTime: fullMinTime, maxTime: fullMaxTime, quote } = projectedBalanceChartSeries(rows, unit);
     const visibleSeries = visibleBalanceChartSeries({ compact });
     const chartSeries = visibleSeries.length ? visibleSeries : [];
     const activeZoom = !compact
@@ -5443,6 +5489,9 @@
     if (compact) canvas._balanceChartLegendHitBoxes = [];
     const meta = { pad, plotW, plotH, cssWidth, cssHeight, minTime, maxTime, fullMinTime, fullMaxTime, yMin: yAxisMin, yMax: yAxisMax, points, chartPoints, unit, titleLines: renderedTitleLines };
     canvas._balanceChartMeta = meta;
+    const statusButton = compact ? canvas.closest('.balance-chart-thumb')
+      : balanceChartModal?.querySelector('[data-balance-chart-unit="usd"]');
+    showBalanceQuote(statusButton, quote, unit === 'usd' && maxTime === fullMaxTime && points.length);
     return meta;
   }
 
@@ -5912,6 +5961,7 @@
 
   function renderBalanceChartThumbnail(rows) {
     currentBalanceChartRows = rows || [];
+    usdBalanceHistory = null;
     redrawBalanceChartThumbnail();
     syncBalanceChartThumbState();
     redrawOpenBalanceChart();
@@ -5930,6 +5980,7 @@
       return;
     }
     if (canvas) {
+      balanceQuotePending = false;
       drawBalanceChart(canvas, currentBalanceChartRows, {
         compact: true,
         unit: balanceChartUnit
@@ -5973,6 +6024,7 @@
     const activeUnit = activeChartModalMode === 'price' ? priceChartUnit : balanceChartUnit;
     balanceChartModal?.querySelectorAll('[data-balance-chart-unit]').forEach(button => {
       const active = button.dataset.balanceChartUnit === activeUnit;
+      if (activeChartModalMode === 'price' || !active) showBalanceQuote(button, null, false);
       button.classList.toggle('active', active);
       button.setAttribute('aria-pressed', active ? 'true' : 'false');
     });
@@ -6042,6 +6094,7 @@
         }
       : null;
     balanceChartUnit = nextUnit;
+    syncBalanceSpot();
     balanceChartZoom = preserveZoom;
     balanceChartDrag = null;
     saveBalanceChartUnit(nextUnit);
@@ -6395,6 +6448,8 @@
     balanceChartModal.addEventListener('pointerdown', handleBalanceChartPointerDown);
     balanceChartModal.addEventListener('pointerup', handleBalanceChartPointerUp);
     balanceChartModal.addEventListener('pointercancel', handleBalanceChartPointerCancel);
+    balanceChartModal.addEventListener('pointerup', requestBalanceQuotePaint);
+    balanceChartModal.addEventListener('pointercancel', requestBalanceQuotePaint);
     balanceChartModal.addEventListener('pointerdown', handlePriceChartPointerDown);
     balanceChartModal.addEventListener('pointerup', handlePriceChartPointerUp);
     balanceChartModal.addEventListener('pointercancel', handlePriceChartPointerCancel);
@@ -6735,6 +6790,7 @@
     if (!insidePlot) return;
     balanceChartDrag = {
       active: true,
+      quote: balanceSpot.newerThan(casasciusInstalledDailyPriceValidation?.latestTimestamp),
       pointerId: event.pointerId,
       startX: point.x,
       startY: point.y,
@@ -11770,6 +11826,10 @@
     saveViewState(true);
   }
 
+  syncBalanceSpot();
+  window.addEventListener('pagehide', () => balanceSpot.stop());
+  window.addEventListener('pageshow', () => { syncBalanceSpot(); requestBalanceQuotePaint(); });
+  document.addEventListener('visibilitychange', requestBalanceQuotePaint);
   window.addEventListener('pagehide', flushViewStateForHost);
   window.addEventListener('beforeunload', flushViewStateForHost);
   window.addEventListener('message', (event) => {
