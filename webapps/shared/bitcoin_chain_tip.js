@@ -9,6 +9,19 @@
   const PING_MS = 25000;
   const SILENCE_MS = 45000;
 
+  // Scheduled subsidy in whole satoshis, including the genesis block.
+  function subsidySats(height) {
+    return Math.floor(5000000000 / (2 ** Math.floor(height / 210000)));
+  }
+
+  function scheduledSupplySats(height) {
+    let total = 0;
+    for (let first = 0; first <= height && first < 33 * 210000; first += 210000) {
+      total += Math.min(height + 1 - first, 210000) * subsidySats(first);
+    }
+    return total;
+  }
+
   function readBlock(block) {
     if (!block || !Number.isSafeInteger(block.height) || block.height < 0
         || !Number.isSafeInteger(block.timestamp) || block.timestamp <= 0
@@ -286,5 +299,5 @@
     return { start, stop, refresh, last, isLive };
   }
 
-  window.WSBBitcoinChainTip = { create };
+  window.WSBBitcoinChainTip = { create, subsidySats, scheduledSupplySats };
 }());

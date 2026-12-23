@@ -1,18 +1,33 @@
 # Mined Supply & Price
 
-The dashboard uses the published `assets/daily_price.csv` and its matching
-`assets/daily_price_metadata.json`. Each UTC day contributes its observed block
-height, issued supply, and BTC/USD price. Zero price means no quoted price was
-available, not a free Bitcoin. The unfinished latest day is provisional and
-follows the hourly source publication. The producer of both files is the
-existing hourly daily-price pipeline; this dashboard does not regenerate them.
+The current dashboard and homepage preview use the same live block and BTC/USD
+feeds. A block can move the chart endpoint, mined supply, percentage, subsidy
+and epoch without a price tick or a deployment. The shared mempool.space
+block WebSocket has a REST fallback. Each visible page also reads the node's
+published `assets/top_kpis.json` at startup, every minute and on reconnect.
+The Updated chip pairs the price timestamp with the selected height. Its
+tooltip identifies the block source and mining time. The Price dot indicates
+quote freshness independently.
 
-The latest dashboard and preview use `shared/bitcoin_spot_price.js`. A quote
-newer than the published observation overlays its price without changing the
-published height or supply. The Price dot is green for a recent quote, gray for
-a retained or published value; its accessible description identifies the
-source. Updated shows the quote time beside the published block height.
-Historical selections and playback remain on published daily prices.
+The chart counts the scheduled subsidy of every block from genesis through
+the selected height. It sums whole satoshis by halving era. The homepage
+supply KPI measures claimed rewards, so only height and block time from the
+node feed are used for the chart. A confirmed shorter branch can supersede
+a cached tip. Failed requests leave the last usable inputs in place.
+
+The existing hourly job reconciles daily history through `assets/daily_price.csv`
+and `assets/daily_price_metadata.json`. Each UTC day contributes one price,
+height and scheduled supply observation. Zero price denotes an unavailable
+quote. Before installing a generation, both views check its digest, bounds
+and every row's supply against its height. New blocks project onto a copy
+of the latest point. Earlier observations, historical selections and playback
+stay on published data, and the End control tracks daily history.
+
+After a node restart the existing watchdog catches up ingestion and retries
+the per-block publication and overdue hourly job. The chart computes the
+total directly from the recovered height, even after a long gap. There is no
+additional tracker or job to restart. The public feed can continue to advance
+while the node is offline. See the [recovery notes](../../scripts/automation/README.md).
 
 The Mined Supply KPI uses the same number of decimal places as the selected
 block's subsidy, retaining trailing zeros throughout each epoch. For example,
@@ -67,8 +82,8 @@ PNGs refresh and capture the live quote just before drawing. Videos refresh and
 capture separate quotes for the opening hold and the final motion frame; the
 ending hold retains that final quote and its derived values even if newer quotes
 arrive. This also applies to explicitly selected or paused latest dates and
-single-date videos. Block height and mined supply stay with the captured
-publication. Earlier video frames use published history. Failed publication checks retain the
+single-date videos. Each endpoint also captures the current block and its scheduled
+supply, which stay fixed through that hold. Earlier video frames use published history. Failed publication checks retain the
 last complete history; unavailable quotes retain the last accepted quote unless
 the publication is newer. Historical selections remain historical.
 MP4 is preferred, with WebM when H.264 is unavailable.
@@ -112,6 +127,11 @@ baseline. Chart text and line weights scale with the export resolution.
 
 The reference notebook is a visual and calculation reference only. Its old
 machine paths, network calls, and file-deletion steps are not dashboard inputs.
+
+Run `node --test scripts/test_bitcoin_chain_tip.mjs` for subsidy boundaries and
+feed recovery. Run `python3 scripts/test_dashboard_chain_live_browser.py mined_supply_price`
+for live dashboard and preview updates, branch replacements, a 1,008-block
+gap, node publication fallback and a rejected then corrected hourly history.
 
 Check the dashboard, preview, three export orientations, Block Height header
 clearance, isolated live/retained/historical prices, PNG decoding and short

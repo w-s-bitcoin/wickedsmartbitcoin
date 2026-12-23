@@ -3,7 +3,7 @@
 
 Serves a frozen copy of published data and mocks public sockets/REST in the
 browser. No producer, database, production service, or published file is changed.
-Run from the repository root; optionally pass eoe_growth or issuance_rate.
+Run from the repository root; optionally pass one or more dashboard slugs.
 """
 from __future__ import annotations
 
@@ -157,6 +157,11 @@ SHIM = r"""
     f.panels.push({height:options.frame?.row?.height,current:!!options.frame?.current,
       referenceHeight:options.frame?.row?.referenceHeight,previousPrice:options.frame?.row?.previousPrice,blockTime:options.frame?.row?.blockTime});
     return result;};return api;});
+  intercept('WSBMinedSupplyPriceChart',api=>({...api,render(ctx,w,h,rows,index,options){
+    const result=api.render(ctx,w,h,rows,index,options);
+    if(!options.export)f.mined=rows[index];
+    return result;
+  }}));
   const anchorClick=HTMLAnchorElement.prototype.click;
   HTMLAnchorElement.prototype.click=function(){if(this.download){f.exports++;return;}return anchorClick.call(this);};
   window.addEventListener('error',event=>f.errors.push(event.message));
@@ -313,6 +318,80 @@ def check_lifecycle(cdp, key, expression, expected):
     assert evaluate(cdp, "return f.errors;") == [], evaluate(cdp, "return f.errors;")
 
 
+def check_mined(cdp, preview):
+    wait_expr(cdp, "return f.mined?.height===f.height && f.sockets.some(s=>s.readyState===1);", "initial mined supply")
+    height = evaluate(cdp, "return f.height;")
+    expression = "return f.mined.height;"
+    reads = "return f.requests.filter(url=>url.includes('daily_price.csv')).length;"
+    before = evaluate(cdp, reads)
+    pushed(cdp, height + 1)
+    wait_expr(cdp, "return f.mined.height===f.height;", "block without a new price or history")
+    assert evaluate(cdp, reads) == before
+    row = evaluate(cdp, "return f.mined;")
+    expected = 19687500 + (height + 2 - 840000) * 3.125
+    assert row["supply"] == expected and row["blockSource"] == "Live network block", row
+    if preview:
+        assert evaluate(cdp, "return Number(document.querySelector('#previewCanvas').dataset.supply);") == expected
+    else:
+        assert evaluate(cdp, "return document.querySelector('#kpiSupply').textContent;") == f"{expected:,.3f} BTC"
+        assert f"{height+1:,}" in evaluate(cdp, "return document.querySelector('#chipUpdated').title;")
+        evaluate(cdp, "document.querySelector('#playPause').click();document.querySelector('#pausePlayback').click();")
+        assert evaluate(cdp, expression) == 0
+        pushed(cdp, height + 2)
+        time.sleep(.4)
+        assert evaluate(cdp, expression) == 0, "Paused history changed with a new block"
+        evaluate(cdp, "document.querySelector('#stopPlayback').click();")
+        wait_expr(cdp, "return f.mined.height===f.height;", "latest supply after playback")
+    # The network tip and the Pages fallback can both skip many notifications.
+    pushed(cdp, height + 1008)
+    wait_expr(cdp, "return f.mined.height===f.height;", "week-long gap")
+    assert evaluate(cdp, "return f.mined.supply;") == expected + 1007 * 3.125
+    pushed(cdp, height + 1008, authoritative=True, reorg=True)
+    wait_expr(cdp, "return f.mined.minedAt===f.block(f.height).timestamp*1000;", "same-height replacement")
+    pushed(cdp, height + 1007, authoritative=True, reorg=True)
+    wait_expr(cdp, "return f.mined.height===f.height;", "shorter replacement branch")
+    check_lifecycle(cdp, "mined", expression, height + 1007)
+    evaluate(cdp, """f.apiFail=true; f.socketFail=true; f.sockets.forEach(s=>s.disconnect());
+      f.publicationPayloads=new Map([['/assets/top_kpis.json',JSON.stringify({
+        block_height:f.height+144,block_time_utc:'2026-12-22 03:22:22 UTC',subsidy_sats:312500000,supply_btc:1})]]);
+      window.dispatchEvent(new Event('online'));""")
+    wait_expr(cdp, "return f.mined.height===f.height+144;", "published node recovery without a live feed")
+    assert evaluate(cdp,"return f.mined.supply;") == expected + (1007+144)*3.125
+    assert evaluate(cdp,"return f.mined.blockSource;") == "Published block"
+    assert evaluate(cdp,"return f.errors;") == []
+    if not preview:
+        check_mined_hourly(cdp)
+
+
+def check_mined_hourly(cdp):
+    # Advance the CSV past both tip sources. A correctly hashed but incorrect
+    # supply must not replace the last visible history, even on the first pass.
+    result = cdp.evaluate(r"""(async()=>{
+      const f=window.__chainFixture, app=WSBMinedSupplyPriceDashboard;
+      const before=f.mined.height, markerPath='/assets/daily_price_metadata.json', csvPath='/assets/daily_price.csv';
+      const marker=await (await fetch(markerPath)).json();
+      const lines=(await (await fetch(csvPath)).text()).trimEnd().split('\n');
+      const fields=lines[0].split(','), last=lines.at(-1).split(',');
+      const target=before+8, expected=19687500+(target-839999)*3.125;
+      last[fields.indexOf('block_height')]=target;
+      marker.latest_block_height=target;
+      async function install(supply) {
+        last[fields.indexOf('supply')]=supply;
+        lines[lines.length-1]=last.join(',');
+        const csv=lines.join('\n')+'\n';
+        const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(csv));
+        marker.artifact.sha256=Array.from(new Uint8Array(hash),x=>x.toString(16).padStart(2,'0')).join('');
+        f.publicationPayloads.set(csvPath,csv);
+        f.publicationPayloads.set(markerPath,JSON.stringify(marker));
+        await app.refresh();
+        return {height:f.mined.height,supply:f.mined.supply,error:document.querySelector('#dashboardStatus').textContent};
+      }
+      return {before,target,expected,invalid:await install(expected+1),fixed:await install(expected)};
+    })()""")
+    assert result["invalid"]["height"] == result["before"] and "subsidy schedule" in result["invalid"]["error"], result
+    assert result["fixed"] == {"height": result["target"], "supply": result["expected"], "error": ""}, result
+
+
 def check_issuance(cdp, preview):
     selector = "#issuancePreview" if preview else "#issuanceChart"
     chart_height = "return Number(document.querySelector(" + json.dumps(selector) + ")?.dataset.liveHeight||0);"
@@ -418,10 +497,11 @@ def check_issuance_export(cdp, chart_height, next_height):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("targets", nargs="*", choices=["eoe_growth", "issuance_rate"])
+    checks = {"eoe_growth": check_eoe, "issuance_rate": check_issuance, "mined_supply_price": check_mined}
+    parser.add_argument("targets", nargs="*", choices=list(checks))
     parser.add_argument("--preview-only", action="store_true")
     args = parser.parse_args()
-    targets = args.targets or ["eoe_growth", "issuance_rate"]
+    targets = args.targets or list(checks)
     if not Path(CHROME).is_file():
         raise SystemExit("Chrome not found; set CHROME_BIN")
     source = freeze_data()
@@ -451,7 +531,7 @@ def main():
                         print(f"Testing direct blocks: {slug}/{page}...", flush=True)
                         cdp.command("Page.navigate", {"url":f"http://127.0.0.1:{server.server_port}/webapps/{slug}/{page}"})
                         try:
-                            (check_eoe if slug == "eoe_growth" else check_issuance)(cdp, preview)
+                            checks[slug](cdp, preview)
                         except Exception:
                             print(evaluate(cdp, "return {errors:f.errors,panels:f.panels.slice(-4),requests:f.requests.slice(-12),body:document.body.innerText.slice(-1200)};"), flush=True)
                             raise

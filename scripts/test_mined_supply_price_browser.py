@@ -307,6 +307,18 @@ def check_start_range(cdp: CdpSocket, artifact_dir: Path | None) -> None:
 def check(cdp: CdpSocket, origin: str, artifact_dir: Path | None = None) -> None:
     # Replace the shared feed at its script boundary; no live endpoints are used.
     cdp.command("Page.addScriptToEvaluateOnNewDocument", {"source": """
+      const readFile = window.fetch.bind(window);
+      window.fetch = (url, ...args) => String(url).includes('top_kpis.json')
+        ? Promise.resolve(new Response('', {status: 503})) : readFile(url, ...args);
+      Object.defineProperty(window, 'WSBBitcoinChainTip', { configurable: true,
+        set(api) {
+          api.create = ({ onTip }) => {
+            window.__pushBlock = height => onTip({ height, minedAt: Date.now(), id: '0'.repeat(64) });
+            return {start() {}, stop() {}, refresh() {}, isLive: () => true};
+          };
+          Object.defineProperty(window, 'WSBBitcoinChainTip', {value: api, configurable: true});
+        }
+      });
       Object.defineProperty(window, 'WSBBitcoinSpotPrice', { configurable: true,
         set(api) {
           let quote = null, live = false, callback, quoteAt;
@@ -476,12 +488,14 @@ def check(cdp: CdpSocket, origin: str, artifact_dir: Path | None = None) -> None
       WSBDashboardExport.encodeVideo = async (config) => {
         milestonesPreserved = WSBMinedSupplyPriceChart.exportMilestones(freshRows).every(index => config.frames.includes(index));
         await config.renderFrame(config.frames[0], config.canvas, 0);
+        window.__pushBlock(marker.latest_block_height + 5);
         window.__spotEmit(345678.90);
         const historicalPosition = config.frames.findIndex(i => i !== config.frames.at(-1));
         await config.renderFrame(config.frames[historicalPosition], config.canvas, historicalPosition);
         const finalMotionPosition = config.frames.findLastIndex(i => i !== config.frames.at(-1)) + 1;
         await config.renderFrame(config.frames[finalMotionPosition], config.canvas, finalMotionPosition);
         await config.renderFrame(config.frames.at(-1), config.canvas, config.frames.length - 1);
+        window.__pushBlock(marker.latest_block_height + 6);
         window.__spotEmit(456789.01);
         await config.renderFrame(config.frames.at(-1), config.canvas, config.frames.length - 1);
         // Exercise control recovery on an encoder failure as well.
@@ -512,7 +526,9 @@ def check(cdp: CdpSocket, origin: str, artifact_dir: Path | None = None) -> None
     assert all(row == endpoints[1] for row in endpoints[1:]), frozen
     assert endpoints[0]["price"] == 234567.89 and endpoints[0]["quoteAt"], frozen
     assert endpoints[1]["price"] == 345678.90 and endpoints[1]["quoteAt"], frozen
-    assert all(row["height"] == frozen["expectedHeight"] and row["supply"] == frozen["expectedSupply"] for row in endpoints), frozen
+    assert endpoints[0]["height"] == frozen["expectedHeight"] and endpoints[0]["supply"] == frozen["expectedSupply"], frozen
+    assert endpoints[1]["height"] == frozen["expectedHeight"] + 5 and endpoints[1]["supply"] == frozen["expectedSupply"] + 5 * 3.125, frozen
+    cdp.evaluate("window.__pushBlock(0)")
     assert frozen["observed"][1]["price"] == frozen["historicalPrice"], frozen
 
     fallback = cdp.evaluate(r"""(async () => {

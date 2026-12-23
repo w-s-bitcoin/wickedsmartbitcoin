@@ -57,6 +57,7 @@ for app_dir in "$ROOT"/webapps/*; do
   copy_path "webapps/$app_name/dashboard_app.js"
   copy_path "webapps/$app_name/market_units.js"
   copy_path "webapps/$app_name/mined_supply_price_chart.js"
+  copy_path "webapps/$app_name/mined_supply_live.js"
   copy_path "webapps/$app_name/price_distribution_chart.js"
   copy_path "webapps/$app_name/target_hashes_model.js"
   copy_path "webapps/$app_name/target_hashes_chart.js"

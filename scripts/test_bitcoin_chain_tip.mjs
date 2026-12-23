@@ -408,3 +408,17 @@ test('carries a validated parent hash for incremental dashboard windows', () => 
   assert.equal(h.feed.last().previousblockhash, undefined, 'basic legacy payloads remain supported');
   h.feed.stop();
 });
+
+test('scheduled supply includes genesis, counts the new subsidy at a halving and stops at zero', () => {
+  const window = {};
+  vm.runInNewContext(source, { window });
+  const { scheduledSupplySats, subsidySats } = window.WSBBitcoinChainTip;
+  assert.equal(scheduledSupplySats(0), 5000000000);
+  assert.equal(scheduledSupplySats(839999), 19687500 * 1e8);
+  assert.equal(scheduledSupplySats(840000), 19687500 * 1e8 + 312500000);
+  assert.equal(scheduledSupplySats(1050000) - scheduledSupplySats(1049998), 312500000 + 156250000);
+  assert.equal(subsidySats(210000 * 10), 4882812);
+  assert.equal(subsidySats(210000 * 33 - 1), 1);
+  assert.equal(subsidySats(210000 * 33), 0);
+  assert.equal(scheduledSupplySats(210000 * 40), 2099999997690000);
+});

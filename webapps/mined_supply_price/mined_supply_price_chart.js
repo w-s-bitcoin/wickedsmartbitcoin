@@ -9,7 +9,8 @@
   const supplyFormats = new Map();
   const integer = new Intl.NumberFormat("en-US");
   const EXPORT_TYPE = Object.freeze({ label: 26.667, value: 46.667, height: 32, heading: 37.333, percent: 50.667, year: 18, halving: 29.333 });
-  const { parse, prepareCandidate, latestIndexAtDate, withLiveQuote } = window.WSBDailyPriceHistory;
+  const { prepareCandidate } = window.WSBMinedSupplyLive;
+  const { parse, latestIndexAtDate, withLiveQuote } = window.WSBDailyPriceHistory;
   const exportMilestones = window.WSBDailyPriceHistory.openingPriceMilestones;
   function formatPrice(price) {
     if (!(price > 0)) return "Not valued";
@@ -18,8 +19,8 @@
   }
   function summary(row) {
     const displayTime = row.quoteAt || Date.parse(row.timestamp.replace(" ", "T") + "Z") || row.time;
-    const subsidy = 50 / 2 ** Math.floor(row.height / HALVING);
-    const digits = String(subsidy).split(".")[1]?.length || 0;
+    const subsidy = window.WSBBitcoinChainTip.subsidySats(row.height) / 1e8;
+    const digits = subsidy.toFixed(8).replace(/0+$/, "").split(".")[1].length;
     if (!supplyFormats.has(digits)) supplyFormats.set(digits, new Intl.NumberFormat("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits }));
     return { date: DATE.format(row.time), datetime: `${DATE.format(displayTime)} ${new Date(displayTime).toISOString().slice(11, 16)}`, height: integer.format(row.height), epoch: Math.floor(row.height / HALVING) + 1,
       subsidy, supply: supplyFormats.get(digits).format(row.supply), percent: row.supply / MAX_SUPPLY * 100,

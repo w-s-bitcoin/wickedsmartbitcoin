@@ -36,6 +36,16 @@ window.WSBDailyHistoryDashboard = function (config) {
   let publishedAt = null, spotFeed = null, livePaintTimer = null;
   function usesLivePrice() { return tracksLatest && !playing && playbackTarget === null && index === rows.length - 1; }
   function selectedQuote() { return usesLivePrice() ? spotFeed?.newerThan(publishedAt) : null; }
+  // Blocks are infrequent. Paint the chart and KPI together immediately,
+  // even if the quote timer is still coalescing price ticks.
+  function presentLiveBlock() {
+    if (!document.hidden && !exporting && !drag && usesLivePrice()) render();
+  }
+  const blocks = config.createLiveBlocks?.({ onChange: presentLiveBlock });
+  function selectedRows(quote) {
+    const priced = Chart.withLiveQuote(rows, quote);
+    return blocks && usesLivePrice() ? blocks.project(priced) : priced;
+  }
   function presentLivePrice() {
     if (document.hidden || exporting || drag || !usesLivePrice() || livePaintTimer) return;
     livePaintTimer = setTimeout(() => { livePaintTimer = null; if (!exporting && !drag) render(); }, 250);
@@ -104,7 +114,7 @@ window.WSBDailyHistoryDashboard = function (config) {
   function dateLabel(iso) { const [y, m, d] = iso.split("-"); return `${Number(m)}/${Number(d)}/${y.slice(2)}`; }
   function syncKpis() {
     if (!rows.length) return;
-    const quote = selectedQuote(), row = Chart.withLiveQuote(rows, quote)[index], s = Chart.summary(row), max = rows.length - 1;
+    const quote = selectedQuote(), row = selectedRows(quote)[index], s = Chart.summary(row), max = rows.length - 1;
     const live = quote && spotFeed.isLive(quote);
     updatedChip?.setUpdated(quote ? new Date(quote.at).toISOString() : row.timestamp.replace(" ", "T") + "Z", { includeHeight: true, height: row.height });
     const sourceDescription = blockTimeline ? `Published block ${row.height.toLocaleString("en-US")} at ${row.timestamp} UTC.` : quote ? `${live ? "Live" : "Retained"} ${quote.source} BTC/USD quote at ${new Date(quote.at).toISOString()}.`
@@ -114,7 +124,9 @@ window.WSBDailyHistoryDashboard = function (config) {
       $("priceLiveStatus").setAttribute("aria-label", sourceDescription);
       $("priceChip").title = sourceDescription;
     }
-    $("chipUpdated").title = `${sourceDescription} Block height and historical observations are from the publication at ${row.timestamp} UTC.`;
+    $("chipUpdated").title = row.blockSource
+      ? `${sourceDescription} ${row.blockSource} ${s.height} mined at ${new Date(row.minedAt).toISOString()}. Supply includes all scheduled subsidies.`
+      : `${sourceDescription} Block height and historical observations are from the publication at ${row.timestamp} UTC.`;
     for (const [id, value] of config.kpis(s)) $(id).textContent = value;
     if (config.blockSearch) {
       if (document.activeElement !== $("blockSearchInput")) $("blockSearchInput").value = selectedHeight === null ? "" : selectedHeight.toLocaleString("en-US");
@@ -147,12 +159,12 @@ window.WSBDailyHistoryDashboard = function (config) {
     syncEstimate();
   }
   function draw() {
-    if (!rows.length || !canvas.isConnected || document.hidden) return;
+    if (!rows.length || !canvas.isConnected || document.hidden || (blocks && exporting)) return;
     const rect = canvas.getBoundingClientRect(), dpr = Math.max(1, window.devicePixelRatio || 1);
     const width = Math.max(1, Math.round(rect.width)), height = Math.max(1, Math.round(rect.height));
     canvas.width = Math.round(width * dpr); canvas.height = Math.round(height * dpr);
     const ctx = canvas.getContext("2d"); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const inspection = Chart.render(ctx, width, height, Chart.withLiveQuote(rows, selectedQuote()), index, { theme: theme(), startIndex,
+    const inspection = Chart.render(ctx, width, height, selectedRows(selectedQuote()), index, { theme: theme(), startIndex,
       selectedHeight: config.blockSearch && !playing && !drag && !exporting ? selectedHeight : null,
       hover: playing || drag || exporting || config.blockSearch ? null : hover });
     tooltip.show(inspection, inspection?.pointer || hover);
@@ -289,7 +301,7 @@ window.WSBDailyHistoryDashboard = function (config) {
     } else if (playbackTarget !== null) select(Math.min(playbackTarget, at));
     else setRange(startIndex, Math.max(startIndex, at));
   });
-  const endDrag = (event) => { if (drag?.pointerId === event.pointerId) { drag = null; if (track.hasPointerCapture(event.pointerId)) track.releasePointerCapture(event.pointerId); } };
+  const endDrag = (event) => { if (drag?.pointerId === event.pointerId) { drag = null; if (track.hasPointerCapture(event.pointerId)) track.releasePointerCapture(event.pointerId); if (blocks) presentLiveBlock(); } };
   track.addEventListener("pointerup", endDrag); track.addEventListener("pointercancel", endDrag);
   $("playPause").addEventListener("click", play); $("pausePlayback").addEventListener("click", () => { pausePlayback(); persist(); }); $("stopPlayback").addEventListener("click", stopPlayback);
   $("playbackSpeed").addEventListener("click", () => { speed = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]; previousReset = null; syncKpis(); persist(); });
@@ -367,8 +379,10 @@ window.WSBDailyHistoryDashboard = function (config) {
       }
       async function captureRows() {
         if (!allowLive) return source;
-        try { await spotFeed?.refresh(); } catch (_) { /* Retain the last accepted quote. */ }
-        return Chart.withLiveQuote(source, spotFeed?.newerThan(exportPublishedAt));
+        // Freeze both independently refreshed inputs for this endpoint and its hold.
+        await Promise.allSettled([spotFeed?.refresh?.(), blocks?.refresh()]);
+        const priced = Chart.withLiveQuote(source, spotFeed?.newerThan(exportPublishedAt));
+        return blocks ? blocks.project(priced) : priced;
       }
       if (kind === "png") {
         const imageRows = await captureRows();
@@ -398,7 +412,7 @@ window.WSBDailyHistoryDashboard = function (config) {
         }
       }
     } catch (error) { status.textContent = `Export failed: ${error.message}`; }
-    finally { exporting = false; cancelExport = false; $("downloadVideo").classList.remove("is-exporting", "is-canceling"); $("downloadVideo").title = "Download animation"; $("downloadVideo").textContent = "↓"; $("downloadVideo").setAttribute("aria-label", "Download date range animation"); lockControls(false); persist(); }
+    finally { exporting = false; cancelExport = false; $("downloadVideo").classList.remove("is-exporting", "is-canceling"); $("downloadVideo").title = "Download animation"; $("downloadVideo").textContent = "↓"; $("downloadVideo").setAttribute("aria-label", "Download date range animation"); lockControls(false); persist(); if (blocks) presentLiveBlock(); }
   }
   $("downloadImage").addEventListener("click", () => runExport("png")); $("downloadVideo").addEventListener("click", () => runExport("video")); $("downloadSettingsDownloadBtn").addEventListener("click", () => runExport("video"));
   canvas.addEventListener("pointermove", (event) => {
@@ -410,11 +424,12 @@ window.WSBDailyHistoryDashboard = function (config) {
   document.addEventListener("scroll", () => { if (config.blockSearch && selectedHeight !== null) draw(); else if (hover) { clearHover(); draw(); } }, true);
   new ResizeObserver(() => { clearHover(); draw(); }).observe(canvas.parentElement);
   new MutationObserver(draw).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) { draw(); refresh(); } });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) { if (blocks && !exporting) render(); else draw(); refresh(); } });
   spotFeed = window.WSBBitcoinSpotPrice?.create({ onQuote: presentLivePrice });
   spotFeed?.start();
-  window.addEventListener("pageshow", () => { spotFeed?.start(); presentLivePrice(); });
-  window.addEventListener("pagehide", () => { spotFeed?.stop(); clearTimeout(livePaintTimer); livePaintTimer = null; if (document.body.classList.contains(config.expandedClass)) setExpanded(false); });
+  blocks?.start();
+  window.addEventListener("pageshow", () => { spotFeed?.start(); blocks?.start(); presentLivePrice(); });
+  window.addEventListener("pagehide", () => { blocks?.stop(); spotFeed?.stop(); clearTimeout(livePaintTimer); livePaintTimer = null; if (document.body.classList.contains(config.expandedClass)) setExpanded(false); });
   refresh().then(() => window.WSBWebappDataAutoRefresh.register({
     prepare: (context) => Chart.prepareCandidate(context.fetchFresh),
     commit: (candidate) => {

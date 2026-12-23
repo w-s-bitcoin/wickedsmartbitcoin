@@ -191,18 +191,7 @@
     return Math.round((targetTimespan / bounded - 1) * 10000) / 100;
   }
 
-  function scheduledSupplySats(height) {
-    // Integer satoshis, including genesis; stop when the subsidy reaches zero.
-    // Taking a difference preserves the publication's actual issuance baseline.
-    let remaining = height + 1;
-    let total = 0;
-    for (let epoch = 0; remaining > 0 && epoch < 33; epoch += 1) {
-      const blocks = Math.min(remaining, HALVING_INTERVAL);
-      total += blocks * Math.floor(5000000000 / (2 ** epoch));
-      remaining -= blocks;
-    }
-    return total;
-  }
+  const scheduledSupplySats = window.WSBBitcoinChainTip?.scheduledSupplySats;
 
   function installCurrentSnapshot() {
     if (isDashboardExportActive()) return;

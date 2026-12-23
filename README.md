@@ -109,6 +109,11 @@ for the final motion frame, freezing each snapshot through its hold; earlier
 frames and historical End dates stay published. LBP uses the USD/LBP direction
 of the indicative feed because its reverse symbol is inconsistent.
 
+[Mined Supply & Price](webapps/mined_supply_price/README.md) and its home card
+follow new blocks using the shared network feed and the node's published height.
+They calculate scheduled supply including genesis and reconcile daily history
+hourly. Block updates and price quotes arrive independently.
+
 EOE Growth uses the shared live BTC/USD feed for its current view. It compares
 the price with the historical sample nearest the timestamp of the block exactly
 210,000 heights before the live mempool.space chain height. The published
