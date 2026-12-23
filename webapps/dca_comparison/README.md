@@ -7,7 +7,11 @@ Live quotes continue updating valuation and Updated even when the publication
 is two or more days behind. In that case, one current valuation endpoint is
 added without inventing purchases for the missing history or repricing earlier
 purchases. The dashboard, homepage preview, PNG, and final video frame share
-this policy. The block height still identifies the published snapshot.
+this policy. Updated and the homepage preview follow the shared network
+block feed and the node's per-block publication. A latest preset follows
+new blocks even when local today precedes the last UTC row. Manually
+selected historical dates and playback keep their published heights.
+The overlay never changes the supply used to cap a purchase.
 
 ## PNG and video exports
 

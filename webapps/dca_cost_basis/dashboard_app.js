@@ -2913,6 +2913,7 @@ async function encodeDateRangeAnimationVideo({ canvas, ctx, settings, theme, pal
   const liveFinalFrameStart = finalDate === snapshot.priceRows.at(-1)?.dateIso
     ? Math.max(settings.endFrameHold ? EXPORT_START_HOLD_SECONDS * EXPORT_VIDEO_FPS : 0,
       getDateRangeFinalFrameStartIndex(frameDates)) : -1;
+  let finalHeight;
   let finalFrameRows = null;
   let finalQuote = null;
   return window.WSBDashboardExport.encodeVideo({
@@ -2931,12 +2932,14 @@ async function encodeDateRangeAnimationVideo({ canvas, ctx, settings, theme, pal
       if (useLiveFinalFrame && !finalFrameRows) {
         // Capture the newest accepted quote when the final motion frame begins.
         // Reuse it through the final hold so its chart and labels stay consistent.
+        finalHeight = dcaBlock(snapshot)?.height;
         finalQuote = selectedDcaSpotQuote(snapshot.metadata?.source?.latest_timestamp_utc) || null;
         finalFrameRows = getFrameRows(snapshot.dateRange.startIso, finalDate, true, finalQuote, snapshot);
       }
       const rows = useLiveFinalFrame ? finalFrameRows : getFrameRows(snapshot.dateRange.startIso, dateIso, false, null, snapshot);
       await drawExportFrame(ctx, canvas, dateIso, { ...settings, theme }, palette, rows, {
         ...getDcaExportFrameOptions(rows, settings, snapshot, useLiveFinalFrame ? finalQuote : null),
+        ...(useLiveFinalFrame && finalHeight ? { height: finalHeight } : {}),
         dateOnly: true, date: useLiveFinalFrame && finalQuote ? finalQuote.at : dateIso,
       });
     },
@@ -2992,8 +2995,11 @@ async function downloadDateRangeImage() {
       ? selectedDcaSpotQuote(snapshot.metadata?.source?.latest_timestamp_utc) : null;
     const rows = getFrameRows(snapshot.dateRange.startIso, snapshot.dateRange.endIso, !!quote, quote, snapshot);
     if (!rows.length) return;
-    await drawExportFrame(ctx, canvas, snapshot.dateRange.endIso, settings, null, rows,
-      getDcaExportFrameOptions(rows, settings, snapshot, quote));
+    const options = getDcaExportFrameOptions(rows, settings, snapshot, quote);
+    if (snapshot.dateRange.endIso === snapshot.priceRows.at(-1)?.dateIso) {
+      options.height = dcaBlock(snapshot)?.height ?? options.height;
+    }
+    await drawExportFrame(ctx, canvas, snapshot.dateRange.endIso, settings, null, rows, options);
     const blob = await new Promise((resolve, reject) => canvas.toBlob(
       result => result ? resolve(result) : reject(new Error("PNG encoding failed.")), "image/png"));
     downloadDateRangeExportBlob(blob, "png", settings, snapshot.dateRange);
@@ -3004,6 +3010,7 @@ async function downloadDateRangeImage() {
     isDateRangeExporting = false;
     isImageExporting = false;
     broadcastDateRangeExportActive(false);
+    if (readDcaBlock) updatePriceTimestampChips();
     resetDateRangeDownloadButton();
   }
 }
@@ -3073,6 +3080,7 @@ async function downloadDateRangeAnimation() {
     isDateRangeExporting = false;
     dateRangeExportCancelRequested = false;
     broadcastDateRangeExportActive(false);
+    if (readDcaBlock) updatePriceTimestampChips();
     resetDateRangeDownloadButton();
   }
 }
@@ -3308,11 +3316,19 @@ function updateSpotPriceChip() {
     : `Gray dot: BTC/USD price from the published DCA snapshot through ${historyThrough}; no newer market quote is available.`;
 }
 
+let readDcaBlock;
+function dcaBlock(model) {
+  return readDcaBlock?.(model.metadata?.source?.latest_block_height, model.priceRows.at(-2)?.blockHeight);
+}
+
 function updatePriceTimestampChips() {
   const quote = selectedDcaSpotQuote();
   const snapshot = state.metadata?.source;
   const updatedRaw = quote ? new Date(quote.at).toISOString() : String(snapshot?.latest_timestamp_utc || "").trim();
-  const height = Number(snapshot?.latest_block_height);
+  const atLatest = !state.dateRange.isPlaying && !state.dateRange.isPaused
+    && getDateRangeExportEndIso() === state.priceRows.at(-1)?.dateIso;
+  const tip = atLatest ? dcaBlock(state) : null;
+  const height = tip?.height ?? Number(snapshot?.latest_block_height);
   const hasHeight = Number.isFinite(height) && height > 0;
   const heightText = hasHeight ? height.toLocaleString("en-US") : "-";
   if (quote && updatedTimeZoneChip) {
@@ -3329,9 +3345,9 @@ function updatePriceTimestampChips() {
     updatedTimeZoneChip?.setUpdated(updatedRaw, { includeHeight: hasHeight, height });
   }
   const updated = document.getElementById("chipUpdated");
-  if (updated) updated.title = quote
-    ? `BTC/USD quote received at ${new Date(quote.at).toISOString()}. Block ${heightText} is from the published snapshot at ${snapshot?.latest_timestamp_utc || "an unknown time"}.`
-    : `Published price snapshot at ${snapshot?.latest_timestamp_utc || "an unknown time"}, block ${heightText}.`;
+  const priceSource = quote ? `BTC/USD quote received at ${new Date(quote.at).toISOString()}.`
+    : `Published price snapshot at ${snapshot?.latest_timestamp_utc || "an unknown time"}.`;
+  if (updated) updated.title = `${priceSource} ${tip?.description || `Block ${heightText} from the published snapshot.`}`;
 }
 
 function presentDcaLivePrice() {
@@ -3344,6 +3360,9 @@ function presentDcaLivePrice() {
 }
 
 function registerDcaLivePrice() {
+  readDcaBlock = window.WSBBitcoinChainTip.observeHeight(() => {
+    if (!isDateRangeExporting && state.metadata) updatePriceTimestampChips();
+  });
   const spot = window.WSBBitcoinSpotPrice;
   if (!spot?.create) return;
   dcaSpotFeed = spot.create({

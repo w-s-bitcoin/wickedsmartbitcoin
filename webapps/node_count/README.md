@@ -1,5 +1,9 @@
 # Bitcoin Node Count
 
+The timestamp in Updated describes the node sample. The height follows the
+shared network block feed and the node's per-block publication, including on
+the homepage preview. A new block never adds a node sample or resets zoom.
+
 ## PNG exports
 
 Chart PNG downloads capture the current view and selected light or dark theme

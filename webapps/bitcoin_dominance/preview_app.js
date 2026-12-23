@@ -89,6 +89,9 @@
     return Array.from(new Uint8Array(digest), (value) => value.toString(16).padStart(2, '0')).join('');
   }
 
+  const presentHeight = window.WSBPreviewShared.createBlockHeight(
+    document.getElementById("previewChart"), "bitcoin_dominance.png");
+
   function render() {
     const chartEl = document.getElementById('previewChart');
     if (!chartEl) return false;
@@ -144,6 +147,7 @@
 
     chartEl.innerHTML = `<svg viewBox="0 0 ${VW} ${totalH}" width="100%" height="100%" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Top 10 Crypto by Market Cap"><defs></defs>${items}</svg>`;
     chartEl.dataset.previewState = 'ready';
+    presentHeight();
     return true;
   }
 

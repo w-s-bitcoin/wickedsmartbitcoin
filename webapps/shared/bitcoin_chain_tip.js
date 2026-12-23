@@ -382,5 +382,25 @@
     return { start, stop, current, refresh };
   }
 
-  window.WSBBitcoinChainTip = { create, createWithPublication, subsidySats, scheduledSupplySats };
+  // Keep network time separate from the timestamp of the displayed dataset.
+  function observeHeight(onChange) {
+    const feed = createWithPublication({ onChange: present });
+    function present() {
+      if (!document.hidden) onChange();
+    }
+    function resume() { feed.start(); present(); }
+    document.addEventListener("visibilitychange", present);
+    window.addEventListener("pagehide", feed.stop);
+    window.addEventListener("pageshow", resume);
+    // Let the caller finish initializing its state before any synchronous status event.
+    queueMicrotask(resume);
+    return (height = 0, previousHeight = 0) => {
+      const tip = feed.current(height, previousHeight);
+      if (!tip) return null;
+      const label = tip.height.toLocaleString("en-US");
+      return { ...tip, label, description: `${tip.source} ${label} mined at ${new Date(tip.minedAt).toISOString()}.` };
+    };
+  }
+
+  window.WSBBitcoinChainTip = { create, createWithPublication, observeHeight, subsidySats, scheduledSupplySats };
 }());

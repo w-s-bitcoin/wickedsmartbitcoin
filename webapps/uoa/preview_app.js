@@ -210,6 +210,9 @@
     ctx.stroke();
   }
 
+  const presentHeight = window.WSBPreviewShared.createBlockHeight(
+    document.getElementById("leftChart"), "uoa.png");
+
   function render() {
     if (!cachedRows.length) return;
     const isLight = document.documentElement.dataset.theme === "light";
@@ -223,6 +226,7 @@
       cachedRows.map((row) => row.price),
       isLight ? SECONDARY_COLOR_LIGHT : SECONDARY_COLOR_DARK
     );
+    presentHeight(cachedRows);
   }
 
   function renderInitialFallback() {

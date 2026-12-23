@@ -1982,7 +1982,20 @@
     return liveViewAllowed() ? selectedLatestQuotes(quotes) : {};
   }
 
+  // Presets follow local today, which can precede the latest UTC close.
+  // Keep the selected valuation date and refresh only the height in that case.
+  function followsBlockTip() {
+    return liveViewAllowed() || (state.rows.length && !state.isPlaying && !state.paused && !state.isExporting
+      && state.settings.preset && state.settings.rangeTracksLatestEnd && state.currentIso === state.settings.rangeEnd);
+  }
+
+  let displayedQuotes = {};
+  const readBlock = window.WSBBitcoinChainTip.observeHeight(() => {
+    if (followsBlockTip()) syncUpdatedKpi(displayedQuotes);
+  });
+
   function syncUpdatedKpi(liveQuotes = currentSelectedQuotes()) {
+    displayedQuotes = liveQuotes;
     const row = state.rows[findDateIndexByMode(state.currentIso || state.settings.rangeEnd, "floor")]
       || state.rows[state.rows.length - 1];
     if (!row) {
@@ -1994,10 +2007,11 @@
       ? window.WSBComparisonLivePrice?.publishedInstant(dcaInstalledDataSignature) : 0;
     const timestamp = publicationAt
       ? new Date(publicationAt).toISOString() : row.timestamp || row.date;
+    const tip = followsBlockTip() ? readBlock(state.rows.at(-1)?.height, state.rows.at(-2)?.height) : null;
     const options = {
       mode: publicationAt || row.timestamp ? "timestamp" : "date",
       includeHeight: true,
-      height: row.height,
+      height: tip?.height ?? row.height,
     };
     const quote = Object.values(liveQuotes).sort((a, b) => b.checkedAt - a.checkedAt)[0];
     if (quote && updatedTimeZoneChip) {
@@ -2007,22 +2021,23 @@
         timeZoneName: "short",
       }).formatToParts(new Date(quote.checkedAt));
       const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
-      const height = Number(state.rows[state.rows.length - 1]?.height);
+      const height = tip?.height ?? Number(state.rows.at(-1)?.height);
       const heightText = Number.isFinite(height) ? height.toLocaleString("en-US") : "-";
       updatedTimeZoneChip.setText(`${values.year}-${values.month}-${values.day} `
         + `${values.hour}:${values.minute}:${values.second} (${values.timeZoneName || state.timeZone || "UTC"})`
         + ` | ${heightText}`);
     } else if (updatedTimeZoneChip) updatedTimeZoneChip.setUpdated(timestamp, options);
     else if (el.updatedKpi) {
-      const height = Number(row.height);
+      const height = Number(options.height);
       const heightText = Number.isFinite(height) ? height.toLocaleString("en-US") : "-";
       el.updatedKpi.textContent = `${row.date} | ${heightText}`;
     }
     const updatedChip = document.getElementById("chipUpdated");
-    if (updatedChip) updatedChip.title = quote
+    const priceSource = quote
       ? `${quote.live ? "Current" : "Last retained"} ${quote.source} price from ${new Date(quote.checkedAt).toLocaleString()}`
-        + `${quote.delayLabel === "Live" ? "" : ` (${quote.delayLabel})`}. Block height is from the published snapshot.`
-      : `Published price snapshot at ${timestamp}; block height belongs to that snapshot.`;
+        + `${quote.delayLabel === "Live" ? "" : ` (${quote.delayLabel})`}.`
+      : `Published price snapshot at ${timestamp}.`;
+    if (updatedChip) updatedChip.title = `${priceSource} ${tip?.description || "Block height is from the published snapshot."}`;
   }
 
   function syncControls(liveQuotes = currentSelectedQuotes()) {

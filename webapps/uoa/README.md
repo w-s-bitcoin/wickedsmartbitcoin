@@ -5,6 +5,11 @@ The dashboard converts selected currency pairs through USD using published
 `uoa_webapp_data_update.py` produces the FX publication; frontend fixes do not
 require running it or changing publication markers.
 
+The latest Updated chip and the homepage card follow the shared network
+block feed with the node's per-block publication as fallback. Height changes
+leave the quote times and both conversion series intact. Earlier ranges and
+playback retain published data.
+
 ## Cuban peso refresh
 
 CUP uses informal daily medians from elTOQUE TRMI via CUP=X. Hourly refreshes

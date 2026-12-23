@@ -135,6 +135,9 @@
     return Number.isFinite(parsed) ? parsed : NaN;
   }
 
+  const presentHeight = window.WSBPreviewShared.createBlockHeight(
+    document.getElementById("historyChart"), "node_count.png");
+
   function render() {
     const chart = document.getElementById('historyChart');
     if (!chart) return;
@@ -189,6 +192,7 @@
 
     chart.innerHTML = `<svg viewBox="0 0 ${width} ${height}" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Node Count Over Time preview chart">${paths}</svg>`;
     chart.dataset.previewState = 'ready';
+    presentHeight();
     return true;
   }
 

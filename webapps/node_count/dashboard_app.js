@@ -671,7 +671,6 @@
       preResetStateSnapshot: null,
       suppressResetSnapshotClear: false,
       refreshedAtText: '',
-      updateBlockHeightText: '',
       timeZone: DASHBOARD_TIME?.getPreferredTimeZone?.() || 'UTC',
       panelsSwapped: false,
       historyPanelPercent: 61.54,
@@ -850,23 +849,7 @@
       throw lastError || new Error('Could not load a complete Node Count generation.');
     }
 
-    async function loadGlobalUpdateBlockHeight(cacheBust = null) {
-      try {
-        const url = cacheBust == null
-          ? '../../assets/top_kpis.json'
-          : `../../assets/top_kpis.json?_${encodeURIComponent(cacheBust)}`;
-        const response = await fetch(url, { cache: FETCH_CACHE_MODE });
-        if (!response.ok) throw new Error(`Failed to load ${url} (${response.status})`);
-        const data = await response.json();
-        const height = Number(data?.block_height);
-        if (Number.isFinite(height) && height > 0) {
-          state.updateBlockHeightText = height.toLocaleString('en-US');
-          setLastUpdated();
-        }
-      } catch (_) {
-        // The timestamp can stand on its own if the shared top KPI file is unavailable.
-      }
-    }
+    const currentBlock = window.WSBBitcoinChainTip.observeHeight(setLastUpdated);
 
     function nodeRefreshInteractionActive() {
       if (document.body.classList.contains('resizing-panels')
@@ -886,7 +869,6 @@
           setPanelLoaderVisible('software', true);
           completeNodeInteractiveInitialization();
           state.refreshPresentationPending = false;
-          void loadGlobalUpdateBlockHeight(Date.now());
           return true;
         }
         const pageScroll = { x: window.scrollX, y: window.scrollY };
@@ -900,7 +882,6 @@
         setPanelLoaderVisible('software', false);
         hideError();
         setControlsEnabled(true);
-        void loadGlobalUpdateBlockHeight(Date.now());
         return true;
       } catch (error) {
         console.warn('Node Count refresh presentation deferred:', error);
@@ -2482,15 +2463,18 @@
       if (!updatedValue) return;
       const updatedRaw = getUpdatedRawValue();
       if (!updatedRaw) return;
+      const tip = currentBlock();
+      const heightText = tip?.label || '';
+      updatedChip.title = tip ? `Node data time shown separately. ${tip.description}` : '';
       if (updatedTimeZoneChip) {
         updatedTimeZoneChip.setUpdated(updatedRaw, {
-          includeHeight: !!state.updateBlockHeightText,
-          height: state.updateBlockHeightText,
+          includeHeight: !!heightText,
+          height: heightText,
         });
       } else {
         const updatedText = formatUpdatedForSelectedTimeZone(updatedRaw);
-        updatedValue.textContent = updatedText && state.updateBlockHeightText
-          ? `${updatedText} | ${state.updateBlockHeightText}`
+        updatedValue.textContent = updatedText && heightText
+          ? `${updatedText} | ${heightText}`
           : updatedText;
       }
     }
@@ -2944,7 +2928,6 @@
         state.refreshedAtText = data.refreshedAtText;
         state.dataSignature = data.signature;
         state.lastSuccessfulRefreshAt = Date.now();
-        await loadGlobalUpdateBlockHeight();
 
         if (!state.history.length) {
           throw new Error('No history rows found in node count dataset.');

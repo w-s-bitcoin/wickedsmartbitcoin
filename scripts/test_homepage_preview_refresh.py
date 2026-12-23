@@ -324,6 +324,8 @@ FETCH_HARNESS_TEMPLATE = r"""
   // browser regressions and must not repaint during marker assertions.
   const hasLiveFeed = ['/webapps/dca_comparison/preview.html',
     '/webapps/dca_cost_basis/preview.html',
+    '/webapps/uoa/preview.html',
+    '/webapps/node_count/preview.html',
     '/webapps/moving_average/preview.html',
     '/webapps/eoe_growth/preview.html',
     '/webapps/issuance_rate/preview.html',
@@ -1366,11 +1368,12 @@ def test_homepage_integration(cdp: CdpSocket, server_port: int):
     )
     wait_for(
         lambda: cdp.evaluate("""
-          ['price_distribution.png', 'moving_average.png'].every(filename => {
+          ['price_distribution.png', 'moving_average.png', 'dca_cost_basis.png', 'dca_comparison.png',
+           'uoa.png', 'node_count.png', 'bitcoin_dominance.png'].every(filename => {
             const frame = document.querySelector(`iframe[data-filename="${filename}"]`);
             const link = frame.closest('.chart-container');
-            const canvas = frame.contentDocument.querySelector('canvas');
-            const height = Number(canvas?.dataset.height);
+            const chart = frame.contentDocument.querySelector('[data-block-source]');
+            const height = Number(chart?.dataset.height);
             return height > 0 && link.title.includes(height.toLocaleString('en-US'))
               && link.getAttribute('aria-description') === link.title;
           })

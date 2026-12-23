@@ -64,8 +64,7 @@ newer hourly publication replaces it. A green dot means a quote arrived within
 60 seconds; a gray dot marks a retained or published price. Published hourly data supplies historical
 playback and animation frames; an export ending at the latest published date
 captures the newest available quote for its final frame and hold. The DCA
-"Updated" follows the accepted quote and displays the published snapshot's
-block height alongside it.
+"Updated" pairs the price time with an independently refreshed block height.
 Days Since ATH uses the same BTC/USD feed on its dashboard and home card.
 The latest height follows new blocks independently of price, with the node's
 published height as a fallback. The home card's price axis and latest-date
@@ -75,11 +74,15 @@ can raise today's provisional high or set a new ATH, while the latest spot price
 drives the current drawdown and chart guide.
 Historical playback remains published, and an export ending at the latest day
 captures one quote and block height for its final frame and hold.
-Price Distribution and Moving Average pair the price timestamp with the
-latest block in Updated. Hover over either homepage chart to see the height,
-also available to screen readers. A new block never adds a day or a close.
-The shared network feed and the node's per-block publication update the
-height independently of the hourly daily history.
+DCA Cost Basis, DCA Comparison, Unit of Account, Price Distribution,
+Moving Average, Node Count and Bitcoin Dominance show the latest block
+alongside the data timestamp in Updated. Hover over the homepage charts to
+see the height, also available to screen readers. New blocks leave the
+price observations, node measurements and market data unchanged.
+The shared block feed reconnects on resume and checks the node's per-block
+publication every minute while visible. After a node restart the existing
+watchdog republishes the recovered tip. Each open view can jump directly
+to it without waiting for another hourly dataset.
 
 Moving Average uses the shared BTC/USD feed on its dashboard and home card to update the
 current Bitcoin price and the selected moving average endpoints. Each line can

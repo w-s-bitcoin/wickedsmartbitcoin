@@ -38,6 +38,8 @@ FEED_SHIM = r"""
   const nativeFetch = window.fetch.bind(window);
   window.fetch = (input, options) => {
     const url = String(typeof input === 'string' ? input : input?.url || '');
+    // Exercise the price snapshot fallback independently of the live block tests.
+    if (url.includes('top_kpis.json')) return Promise.resolve(new Response('', { status: 503 }));
     if (url === 'https://2140data.io/price') {
       return Promise.reject(new TypeError('2140data REST intentionally offline in this fixture'));
     }

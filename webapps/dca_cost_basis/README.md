@@ -39,7 +39,10 @@ use that quote even when the date is pinned or playback is paused there; earlier
 dates stay historical. Video and its estimate end at the visible date. Historical
 frames use published data; a video ending at the latest published day captures
 one current quote when its final motion frame begins and retains its price,
-cost basis, timestamp, and published block height through the ending hold.
+cost basis, timestamp and captured block height through the ending hold.
+The latest Updated chip, PNG and homepage card use the shared network block
+feed with the node's per-block publication as fallback. Historical purchases
+keep their recorded heights.
 The final quote is captured after the opening hold even for a one-date video.
 The shared encoder chooses H.264 MP4 or a genuine WebM capability fallback.
 Asset or encoding failures restore the controls and report an error; PNG does

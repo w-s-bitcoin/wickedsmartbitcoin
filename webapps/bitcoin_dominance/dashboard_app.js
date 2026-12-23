@@ -503,7 +503,6 @@
       historyUserXAxisRange: null,
       sharedHistoryViewport: null,
       refreshedAtText: '',
-      updateBlockHeightText: '',
       timeZone: DASHBOARD_TIME?.getPreferredTimeZone?.() || 'UTC',
       preResetStateSnapshot: null,
       suppressResetSnapshotClear: false,
@@ -1531,19 +1530,7 @@
       };
     }
 
-    async function loadGlobalUpdateBlockHeight(cacheBust = null) {
-      try {
-        const raw = await fetchTextWithCacheBust('../../assets/top_kpis.json', cacheBust);
-        const data = JSON.parse(raw);
-        const height = Number(data?.block_height);
-        if (Number.isFinite(height) && height > 0) {
-          state.updateBlockHeightText = height.toLocaleString('en-US');
-          setLastUpdated();
-        }
-      } catch (_) {
-        // The dashboard can still render with its timestamp if the shared KPI file is unavailable.
-      }
-    }
+    const currentBlock = window.WSBBitcoinChainTip.observeHeight(setLastUpdated);
 
     function isChronologicalDominanceHistory(rows, expectedCount, latestDate) {
       if (!Array.isArray(rows) || rows.length !== expectedCount || rows.length < 3650) return false;
@@ -1671,7 +1658,6 @@
           setPanelLoaderVisible('snapshot', true);
           completeDominanceInteractiveInitialization();
           state.refreshPresentationPending = false;
-          void loadGlobalUpdateBlockHeight(Date.now());
           return true;
         }
         const pageScroll = { x: window.scrollX, y: window.scrollY };
@@ -1691,7 +1677,6 @@
         setPanelLoaderVisible('snapshot', false);
         hideError();
         setControlsEnabled(true);
-        void loadGlobalUpdateBlockHeight(Date.now());
         return true;
       } catch (error) {
         console.warn('Bitcoin Dominance refresh presentation deferred:', error);
@@ -1956,6 +1941,9 @@
       const source = live
         ? new Date(live.fetchedAt).toISOString()
         : String(state.refreshedAtText || state.staticMeta?.generated_at_utc || '').trim();
+      const tip = currentBlock();
+      const heightText = tip?.label || '';
+      display.title = tip ? `Market data time shown separately. ${tip.description}` : '';
       const withParenthesizedZone = (text) => {
         const normalized = String(text || '').trim();
         if (!normalized) return normalized;
@@ -1968,8 +1956,8 @@
       };
       const withUpdateBlockHeight = (text) => {
         const normalized = String(text || '').trim();
-        if (!normalized || !state.updateBlockHeightText) return normalized;
-        return `${normalized} | ${state.updateBlockHeightText}`;
+        if (!normalized || !heightText) return normalized;
+        return `${normalized} | ${heightText}`;
       };
       if (!source) {
         valueEl.textContent = 'n/a';
@@ -1977,8 +1965,8 @@
       }
       if (updatedTimeZoneChip) {
         updatedTimeZoneChip.setUpdated(source, {
-          includeHeight: !!state.updateBlockHeightText,
-          height: state.updateBlockHeightText,
+          includeHeight: !!heightText,
+          height: heightText,
         });
         return;
       }
@@ -3206,7 +3194,6 @@
         state.refreshedAtText = data.refreshedAtText;
         state.dataSignature = data.signature;
         state.lastSuccessfulRefreshAt = Date.now();
-        await loadGlobalUpdateBlockHeight();
 
         if (!state.datasets.excl.history.length) {
           throw new Error('No rows found in btcd_timeseries.csv.');

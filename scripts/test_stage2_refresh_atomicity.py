@@ -158,6 +158,8 @@ DASHBOARDS = {
 FETCH_HARNESS = r"""
   (() => {
     const nativeFetch = window.fetch.bind(window);
+    // Block arrivals are isolated in test_dashboard_chain_live_browser.
+    if (/^\/webapps\/(uoa|dca_cost_basis|dca_comparison)\//.test(location.pathname)) window.WebSocket = undefined;
     const signaturePaths = {
       '/webapps/uoa/dashboard.html': '/webapps/uoa/webapp_data/last_updated.txt',
       '/webapps/dca_comparison/dashboard.html': '/webapps/dca_comparison/webapp_data/last_updated.txt',
@@ -319,6 +321,7 @@ FETCH_HARNESS = r"""
     window.fetch = async (input, init) => {
       const raw = typeof input === 'string' ? input : input?.url;
       const url = new URL(raw, window.location.href);
+      if (url.hostname === 'mempool.space') throw new TypeError('Block fixture offline');
       const refreshValue = url.searchParams.get('wsb_refresh') || '';
       const phase = signaturePhase(refreshValue);
 

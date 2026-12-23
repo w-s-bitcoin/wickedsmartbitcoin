@@ -48,6 +48,7 @@ def freeze_data():
             return {
                 "height": max(source["latest_block_height"], price["latest_block_height"]),
                 "at": source["latest_block_time_utc"],
+                "priceAt": price["latest_timestamp"].replace(" ", "T") + "Z",
             }
     raise AssertionError("Published generation did not settle for the read-only fixture")
 
@@ -56,7 +57,8 @@ SHIM = r"""
 (() => {
   const source=__SOURCE__, NativeDate=Date;
   const f=window.__chainFixture={source,sockets:[],feeds:[],controllers:{},requests:[],errors:[],
-    now:Date.parse(source.at)+120000,height:source.height+2,version:0,apiFail:false,socketFail:false,
+    // The hourly price publication can be newer than the last mined block.
+    now:Math.max(Date.parse(source.at),Date.parse(source.priceAt))+120000,height:source.height+2,version:0,apiFail:false,socketFail:false,
     changes:0,panels:[],paints:[],publicationReads:0,exportFrames:[],exports:0,releaseExport:null};
   localStorage.clear();
   window.Date=class extends NativeDate {constructor(...args){super(...(args.length?args:[f.now]));}static now(){return f.now;}};
@@ -142,7 +144,7 @@ SHIM = r"""
     let price=100000;
     const quote=()=>({price,at:f.quoteTime??f.now,receivedAt:f.quoteTime??f.now,source:'Isolated quote'});
     f.deliverQuote=value=>{price=value;f.now++;onQuote?.(quote());};
-    return {start(){onQuote?.(quote());},stop(){},newerThan(at){return f.now>(typeof at==='number'?at:Date.parse(at))?quote():null;},
+    return {start(){onQuote?.(quote());},stop(){},newerThan(at){return quote().at>(typeof at==='number'?at:Date.parse(at))?quote():null;},
       isLive(){return true;},current:quote,last:quote};
   }}));
   for(const [name,key] of [['WSBEOEGrowthLive','eoe'],['WSBIssuanceLive','issuance']])intercept(name,api=>({...api,
@@ -364,6 +366,48 @@ def check_days(cdp, preview):
     source = ("document.querySelector('#daysSinceAthPreview').dataset.blockSource" if preview else
               "document.querySelector('#chipUpdated').title")
     assert evaluate(cdp, "return " + source + ".includes('Published block');")
+    assert evaluate(cdp, "return f.errors;") == []
+
+
+def check_height_overlay(cdp, preview):
+    evaluate(cdp, """
+      f.label=()=>document.querySelector('#chipUpdated,#updatedKpiChip,#updatedChip,#updatedTimeZoneDisplay');
+      f.heightElement=()=>document.querySelector('[data-block-source]');
+      f.displayHeight=()=>Number(f.heightElement()?.dataset.height ||
+        f.label()?.querySelector('.chip-value')?.textContent.split('|').at(-1).replaceAll(',',''));
+      f.priceTime=()=>f.label()?.querySelector('.chip-value')?.textContent.split('|')[0];
+      f.quoteTime=f.now;
+    """)
+    value = "return f.displayHeight()"
+    wait_expr(cdp, value + "===f.height && f.sockets.some(s=>s.readyState===1);", "live height")
+    height = evaluate(cdp, "return f.height;")
+    before = evaluate(cdp, "return f.priceTime() || '';")
+    pushed(cdp, height + 1)
+    wait_expr(cdp, value + "===f.height;", "block without a new publication")
+    assert evaluate(cdp, "return f.priceTime() || '';") == before
+    if preview:
+        assert evaluate(cdp, """return f.heightElement().getAttribute('aria-label')
+            .includes(f.height.toLocaleString('en-US'));""")
+    else:
+        assert evaluate(cdp, "return f.label().title.includes('Live network block');")
+        if evaluate(cdp, "return !!document.getElementById('dateRangePlayBtn');"):
+            evaluate(cdp, """document.getElementById('dateRangePlayBtn').click();
+              document.getElementById('dateRangePauseBtn').click();""")
+            wait_expr(cdp, value + "!==f.height;", "published height during historical playback")
+            paused = evaluate(cdp, value + ";")
+            pushed(cdp, height + 2)
+            assert evaluate(cdp, value + ";") == paused
+            evaluate(cdp, "document.getElementById('dateRangeStopBtn').click();")
+            wait_expr(cdp, value + "===f.height;", "current block on return from playback")
+    pushed(cdp, height + 1008)
+    wait_expr(cdp, value + "===f.height;", "week of missed blocks")
+    pushed(cdp, height + 1007, authoritative=True, reorg=True)
+    wait_expr(cdp, value + "===f.height;", "shorter replacement chain")
+    check_lifecycle(cdp, "height", value + ";", height + 1007)
+    publish_recovered_height(cdp)
+    wait_expr(cdp, value + "===f.height+144;", "published node catch-up while public feed offline")
+    assert evaluate(cdp, """return (f.heightElement()?.dataset.blockSource || f.label().title)
+        .includes('Published block');""")
     assert evaluate(cdp, "return f.errors;") == []
 
 
@@ -602,6 +646,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     checks = {"eoe_growth": check_eoe, "issuance_rate": check_issuance, "mined_supply_price": check_mined,
               "days_since_ath": check_days, "price_distribution": check_daily_chart, "moving_average": check_daily_chart}
+    for slug in ("dca_cost_basis", "dca_comparison", "uoa", "node_count", "bitcoin_dominance"):
+        checks[slug] = check_height_overlay
     parser.add_argument("targets", nargs="*", choices=list(checks))
     parser.add_argument("--preview-only", action="store_true")
     args = parser.parse_args()

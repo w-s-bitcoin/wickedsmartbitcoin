@@ -91,6 +91,7 @@ function fixture() {
       requestDateRangeExportCancel,
       get exporting() { return isDateRangeExporting; },
       setDraw(fn) { drawExportFrame = fn; },
+      setBlock(height) { readDcaBlock = () => ({ height }); },
       setQuote(quote) { dcaSpotFeed = { current: () => quote, newerThan: () => quote }; },
     };
   `), sandbox);
@@ -200,17 +201,19 @@ test("PNG freezes selection while assets load, then captures the newest quote", 
   assert.equal(f.controls.get("downloadImageBtn").getAttribute("aria-busy"), "false");
 });
 
-test("pinned or paused latest-date PNGs still use the newest quote", async () => {
+test("pinned or paused latest-date PNGs still use the newest quote and block", async () => {
   const f = fixture();
   Object.assign(f.api.state.dateRange, { rangeTracksLatestEnd: false, isPaused: true });
   f.api.setQuote({ price: 800, at: Date.parse(`${day}T20:00:00Z`) });
+  f.api.setBlock(940700);
   await f.api.downloadDateRangeImage();
+  assert.equal(f.renders.at(-1)[6].height, 940700);
   assert.equal(f.renders.at(-1)[5][0].currentPrice, 800);
   assert.equal(f.api.state.dateRange.isPaused, true);
   assert.equal(f.api.state.dateRange.rangeTracksLatestEnd, false);
 });
 
-test("video captures one final quote and preserves its rows and timestamp through the hold", async () => {
+test("video freezes the final quote, height and rows through the hold", async () => {
   const f = fixture();
   const openingQuote = { price: 800, at: Date.parse(`${day}T20:00:00Z`) };
   const finalQuote = { price: 1600, at: Date.parse(`${day}T20:01:00Z`) };
@@ -221,13 +224,17 @@ test("video captures one final quote and preserves its rows and timestamp throug
       await options.renderFrame(options.frames[index], options.canvas, index);
       if (index === 1) {
         f.api.setQuote(finalQuote);
+        f.api.setBlock(940700);
         f.api.state.cadence = "monthly_dca";
         f.api.state.metadata = { source: { latest_block_height: 999999 } };
         f.api.state.priceRows = [];
         f.api.state.cadenceCaches = {};
         f.api.state.dateRange.startIso = day;
       }
-      if (index === 2) f.api.setQuote({ price: 3200, at: finalQuote.at + 60_000 });
+      if (index === 2) {
+        f.api.setQuote({ price: 3200, at: finalQuote.at + 60_000 });
+        f.api.setBlock(940701);
+      }
     }
   };
   await f.api.encodeDateRangeAnimationVideo({ canvas: { width: 1280, height: 720 }, ctx: {},
@@ -243,7 +250,7 @@ test("video captures one final quote and preserves its rows and timestamp throug
     assert.equal(record[6].timestamp, finalQuote.at);
     assert.equal(record[6].dateOnly, true);
     assert.equal(record[6].date, finalQuote.at);
-    assert.equal(record[6].height, 940548);
+    assert.equal(record[6].height, 940700);
     assert.equal(record[6].cadence, "daily_dca");
   }
 });

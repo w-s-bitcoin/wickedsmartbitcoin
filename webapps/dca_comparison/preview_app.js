@@ -242,6 +242,9 @@
     ctx.restore();
   }
 
+  const presentHeight = window.WSBPreviewShared.createBlockHeight(
+    document.getElementById("comparisonPreview"), "dca_comparison.png");
+
   function render() {
     const canvas = document.getElementById("comparisonPreview");
     if (!canvas) return;
@@ -291,6 +294,7 @@
     drawLine(ctx, points, "invested", mapX, mapY, colors.savings, lineWidth);
     drawLine(ctx, points, "valueA", mapX, mapY, colors.assetA, lineWidth);
     drawLine(ctx, points, "valueB", mapX, mapY, colors.assetB, lineWidth);
+    presentHeight();
   }
 
   async function prepareCandidate(context) {

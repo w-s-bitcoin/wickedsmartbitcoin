@@ -5534,21 +5534,23 @@
     return withParenthesizedZone(formatted?.text || cleaned);
   }
 
-  function getUpdatedKpiBlockHeightText() {
-    const latestRow = allRows[allRows.length - 1] || rows[rows.length - 1] || null;
-    const height = Number(latestRow?.blockHeight);
-    return Number.isFinite(height) && height > 0 ? height.toLocaleString("en-US") : "";
-  }
+  let displayedUpdate = null;
+  const readBlock = window.WSBBitcoinChainTip.observeHeight(() => {
+    if (displayedUpdate && !isDateRangeExporting && !dateRangePlaybackState.hasSession) {
+      setUpdatedKpiValue(...displayedUpdate);
+    }
+  });
 
-  function withUpdatedKpiBlockHeight(text) {
-    const normalized = String(text || "").trim();
-    const heightText = getUpdatedKpiBlockHeightText();
-    return normalized && heightText ? `${normalized} | ${heightText}` : normalized;
-  }
-
-  function setUpdatedKpiValue(rawText, fallbackDate = null) {
+  function setUpdatedKpiValue(rawText, fallbackDate = null, priceSource = "") {
+    if (isRenderingDateRangeExportFrame) return;
+    displayedUpdate = [rawText, fallbackDate, priceSource];
     const cleaned = String(rawText || "").trim();
-    const heightText = getUpdatedKpiBlockHeightText();
+    const latest = allRows.at(-1);
+    const tip = latest && rows.at(-1) === latest && !dateRangePlaybackState.hasSession
+      ? readBlock(latest.blockHeight, allRows.at(-2)?.blockHeight) : null;
+    const heightText = tip?.label || latest?.blockHeight?.toLocaleString("en-US") || "";
+    const chip = document.getElementById("updatedKpiChip");
+    if (chip) chip.title = `${priceSource} ${tip?.description || "Block height is from the published snapshot."}`.trim();
     if (updatedTimeZoneChip) {
       let value = cleaned;
       if (!value && fallbackDate instanceof Date && !Number.isNaN(fallbackDate.getTime())) {
@@ -5564,7 +5566,7 @@
     const updatedText = cleaned
       ? formatUpdatedDisplayText(cleaned)
       : formatUpdatedKpiTimestamp(fallbackDate);
-    el.updatedKpiValue.textContent = withUpdatedKpiBlockHeight(updatedText);
+    el.updatedKpiValue.textContent = heightText ? `${updatedText} | ${heightText}` : updatedText;
   }
 
   function syncUpdatedTimeZonePreference(nextTimeZone) {
@@ -7810,17 +7812,17 @@
     if (el.rightAsOf) el.rightAsOf.textContent = fmtDate(latestOriginal.date);
     const liveTimes = Object.values(liveProjection.used).map((quote) => quote.at);
     const latestLiveAt = liveTimes.length ? Math.max(...liveTimes) : 0;
-    setUpdatedKpiValue(latestLiveAt ? new Date(latestLiveAt).toISOString() : refreshedAtText, latestOriginal.date);
     if (pairChip || updatedChip) {
       const liveLegs = Object.entries(liveProjection.used).map(([code, quote]) =>
         `${code}: ${quote.source} (${quote.delay || "indicative"}${quote.live ? "" : ", connection stale"})`);
       const snapshotLegs = [primaryCurrency, secondaryCurrency]
         .filter((code) => code !== "USD" && !liveProjection.used[code]);
       const sourceText = liveLegs.length
-        ? `Latest point: ${liveLegs.join("; ")}${snapshotLegs.length ? `; published snapshot: ${snapshotLegs.join(", ")}` : ""}. Block height is from the published snapshot.`
-        : "Latest point and block height are from the published snapshot.";
+        ? `Latest point: ${liveLegs.join("; ")}${snapshotLegs.length ? `; published snapshot: ${snapshotLegs.join(", ")}` : ""}.`
+        : "Latest point is from the published snapshot.";
       if (pairChip) pairChip.title = sourceText;
-      if (updatedChip) updatedChip.title = sourceText;
+      setUpdatedKpiValue(latestLiveAt ? new Date(latestLiveAt).toISOString() : refreshedAtText,
+        latestOriginal.date, sourceText);
     }
     if (liveProjection.provisional) {
       const endText = formatDateEdgeText(toIsoDate(latestOriginal.date));

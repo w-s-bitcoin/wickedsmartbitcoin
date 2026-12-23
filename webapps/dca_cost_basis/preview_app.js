@@ -309,12 +309,16 @@
     return displayRows;
   }
 
+  const presentHeight = window.WSBPreviewShared.createBlockHeight(
+    document.getElementById("costBasisChart"), "dca_cost_basis.png", "blockHeight");
+
   function render() {
     if (!cachedRows.length) return;
     const quote = spotFeed?.newerThan ? spotFeed.newerThan(publishedAt) : spotFeed?.current();
     renderCardPreviewFromRows(rowsWithSpotPrice(cachedRows, quote));
     document.getElementById("costBasisChart")?.setAttribute("data-price-source",
       quote ? (spotFeed?.isLive?.(quote) ? "live" : "retained") : "published");
+    presentHeight(cachedRows);
   }
 
   async function prepareCandidate(context) {

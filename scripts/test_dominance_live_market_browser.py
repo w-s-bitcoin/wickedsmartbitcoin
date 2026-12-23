@@ -55,10 +55,12 @@ def main():
         constructor(...args) { super(...(args.length ? args : [now])); }
         static now() { return now; }
       };
+      window.WebSocket = undefined;
       const nativeFetch = window.fetch.bind(window);
       window.__marketCalls = 0;
       window.__marketQuotes = __QUOTES__;
       window.fetch = (input, options) => {
+        if (String(input).includes('mempool.space')) return Promise.resolve(new Response('', {status:503}));
         if (String(input).startsWith('https://api.coingecko.com/api/v3/coins/markets')) {
           window.__marketCalls += 1;
           return Promise.resolve(new Response(JSON.stringify(window.__marketQuotes), {

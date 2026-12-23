@@ -8,7 +8,7 @@ const DASHBOARD_CARD_PREVIEW_SPECS = Object.freeze({
     height: 720,
   },
   'dca_cost_basis.png': {
-    url: 'webapps/dca_cost_basis/preview.html?v=20261028-card-top',
+    url: 'webapps/dca_cost_basis/preview.html?v=20261223-five-heights',
     width: 1280,
     height: 720,
   },
@@ -48,7 +48,7 @@ const DASHBOARD_CARD_PREVIEW_SPECS = Object.freeze({
     height: 720,
   },
   'dca_comparison.png': {
-    url: 'webapps/dca_comparison/preview.html?v=20261028-card-bottom',
+    url: 'webapps/dca_comparison/preview.html?v=20261223-five-heights',
     width: 1280,
     height: 720,
   },
@@ -63,17 +63,17 @@ const DASHBOARD_CARD_PREVIEW_SPECS = Object.freeze({
     height: 720,
   },
   'bitcoin_dominance.png': {
-    url: 'webapps/bitcoin_dominance/preview.html?v=20261028-card-bottom',
+    url: 'webapps/bitcoin_dominance/preview.html?v=20261223-five-heights',
     width: 1280,
     height: 720,
   },
   'uoa.png': {
-    url: 'webapps/uoa/preview.html?v=20261028-card-bottom',
+    url: 'webapps/uoa/preview.html?v=20261223-five-heights',
     width: 1280,
     height: 720,
   },
   'node_count.png': {
-    url: 'webapps/node_count/preview.html?v=20261028-card-bottom',
+    url: 'webapps/node_count/preview.html?v=20261223-five-heights',
     width: 1280,
     height: 720,
   },
@@ -868,7 +868,8 @@ function setupDashboardPreviewReadyListener() {
       if (filename && String(preview.filename || '').trim().toLowerCase() !== filename) continue;
       if (isHeight) {
         const { height, source } = event.data;
-        if (!['price_distribution.png', 'moving_average.png'].includes(filename)) return;
+        if (!['price_distribution.png', 'moving_average.png', 'dca_cost_basis.png', 'dca_comparison.png',
+          'uoa.png', 'node_count.png', 'bitcoin_dominance.png'].includes(filename)) return;
         if (!Number.isSafeInteger(height) || height <= 0 || typeof source !== 'string') return;
         preview.blockLabel = `${source} ${height.toLocaleString('en-US')}`;
         syncDashboardPreviewHeight(card);

@@ -567,14 +567,17 @@
   }
 
   // Date-based charts keep the same pixels when only the block changes.
-  function createBlockHeight(canvas, filename) {
+  function createBlockHeight(canvas, filename, heightKey = "height") {
     const label = canvas.getAttribute("aria-label");
     let rows;
     const feed = window.WSBBitcoinChainTip.createWithPublication({ onChange: present });
     function present() {
-      if (!rows?.length || document.hidden) return;
-      const tip = feed.current(rows.at(-1).height, rows.at(-2)?.height);
-      const height = tip?.height ?? rows.at(-1).height;
+      if (!rows || document.hidden) return;
+      // Market and node previews have no embedded height. Wait for a validated tip.
+      const latest = rows.at(-1)?.[heightKey];
+      const tip = feed.current(latest ?? 0, rows.at(-2)?.[heightKey]);
+      const height = tip?.height ?? latest;
+      if (!Number.isSafeInteger(height) || height <= 0) return;
       const source = tip?.source || "Daily publication";
       if (Number(canvas.dataset.height) === height && canvas.dataset.blockSource === source) return;
       canvas.dataset.height = height;
@@ -589,7 +592,7 @@
     window.addEventListener("pagehide", () => feed.stop());
     window.addEventListener("pageshow", () => { feed.start(); present(); });
     feed.start();
-    return (publishedRows) => { rows = publishedRows; present(); };
+    return (publishedRows = []) => { rows = publishedRows; present(); };
   }
 
   window.WSBPreviewShared = {
