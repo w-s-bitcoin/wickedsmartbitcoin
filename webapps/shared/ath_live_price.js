@@ -46,5 +46,18 @@
     return gapDays === 0 ? [...rows.slice(0, -1), liveRow] : [...rows, liveRow];
   }
 
-  window.WSBAthLivePrice = Object.freeze({ observeHigh, withQuote });
+  // A quote can add a provisional UTC day before its first published row.
+  // Give only the endpoint the latest known height, even without a quote.
+  function withBlock(priced, published, blocks) {
+    const latest = published.at(-1);
+    if (!latest) return priced;
+    const tip = blocks?.current(latest.height, priced.at(-2)?.height);
+    if (!tip && priced.at(-1).height != null) return priced;
+    const rows = priced.slice();
+    rows[rows.length - 1] = { ...priced.at(-1), height: tip?.height ?? latest.height,
+      blockSource: tip?.source, minedAt: tip?.minedAt };
+    return rows;
+  }
+
+  window.WSBAthLivePrice = Object.freeze({ observeHigh, withQuote, withBlock });
 }());

@@ -13,7 +13,8 @@
   <script src="../shared/dashboard_mp4.js?v=20261024-mp4"></script>
   <script src="../shared/dashboard_export_branding.js?v=20261024-compact-footer"></script>
   <script src="../shared/bitcoin_spot_price.js"></script>
-  <script src="../shared/ath_live_price.js"></script>
+  <script src="../shared/bitcoin_chain_tip.js?v=20261223-height"></script>
+  <script src="../shared/ath_live_price.js?v=20261223-height"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
@@ -29,7 +30,7 @@
         <div class="info-wrap">
           <button type="button" class="info-btn" aria-label="About this dashboard" aria-describedby="daysInfoPopover">?</button>
           <div class="info-popover" id="daysInfoPopover" role="tooltip">
-            Tracks Bitcoin daily highs, all-time-high price, drawdown from ATH, and the number of days since the most recent ATH.
+            Tracks Bitcoin daily highs, all-time-high price, drawdown from ATH, and the number of days since the most recent ATH. Updated shows the price timestamp alongside the latest available block height. Hover over it for the block source and mining time.
           </div>
         </div>
       </div>
@@ -243,6 +244,6 @@
     window.WSBWebappDataAutoRefresh = { urls: ["../../assets/daily_price_metadata.json"] };
   </script>
   <script src="../shared/webapp_data_auto_refresh.js?v=20260825-stage4"></script>
-  <script src="dashboard_app.js?v=20261025-png"></script>
+  <script src="dashboard_app.js?v=20261223-height"></script>
 </body>
 </html>

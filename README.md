@@ -66,12 +66,15 @@ playback and animation frames; an export ending at the latest published date
 captures the newest available quote for its final frame and hold. The DCA
 "Updated" follows the accepted quote and displays the published snapshot's
 block height alongside it.
-Days Since ATH uses the same BTC/USD feed on its dashboard and home card. Its
-daily-high history stays published; the highest quote observed in the open tab
+Days Since ATH uses the same BTC/USD feed on its dashboard and home card.
+The latest height follows new blocks independently of price, with the node's
+published height as a fallback. The home card's price axis and latest-date
+exports use this height. The daily-high history stays published.
+The highest quote observed in the open tab
 can raise today's provisional high or set a new ATH, while the latest spot price
 drives the current drawdown and chart guide.
 Historical playback remains published, and an export ending at the latest day
-captures one quote for its final frame and hold.
+captures one quote and block height for its final frame and hold.
 Moving Average uses the same feed on its dashboard and home card to update the
 current Bitcoin price and the selected moving average endpoints. Each line can
 use a simple (SMA) or exponential (EMA) average of daily, Sunday, or calendar

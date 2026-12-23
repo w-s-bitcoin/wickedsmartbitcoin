@@ -155,6 +155,8 @@ def main():
             ]:
                 cdp.command('Page.navigate', {'url':f'http://127.0.0.1:{port}/webapps/{slug}/dashboard.html'})
                 wait_for(lambda: cdp.evaluate(ready + ' && __scaleTest.samples.length > 0'), timeout=65, description=slug)
+                # Font swaps can resize the chart while measuring baseline stability.
+                cdp.evaluate("document.fonts.ready.then(() => new Promise(resolve => requestAnimationFrame(() => resolve(true))))")
                 for key, selector, state_key in groups:
                     for half in (1, 2):
                         button = f'{selector}:nth-child({half})'

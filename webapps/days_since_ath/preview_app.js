@@ -8,6 +8,7 @@
   let installedPublicationSignature = "";
   let previewRefresher = null;
   let spotFeed = null;
+  let blocks = null;
   let observedSpotHigh = null;
   let lastSpotPrice = null;
   let lastSpotDay = "";
@@ -188,7 +189,11 @@
       ? Math.max(minY + 1e-9, Math.log10(Math.max(PRICE_FALLBACK * 10, maxRaw)))
       : Math.max(1e-9, maxRaw);
     const spanY = Math.max(1e-9, maxY - minY);
-    const xFor = (index) => plotX + (index / Math.max(1, rows.length - 1)) * plotW;
+    const span = options.byHeight ? rows.at(-1).height - rows[0].height : rows.length - 1;
+    const xFor = (index) => {
+      const offset = options.byHeight ? rows[index].height - rows[0].height : index;
+      return plotX + (offset / Math.max(1, span)) * plotW;
+    };
     const yFor = (value) => {
       const mapped = useLog ? Math.log10(Math.max(PRICE_FALLBACK, value)) : value;
       return plotY + (1 - ((mapped - minY) / spanY)) * plotH;
@@ -245,11 +250,16 @@
 
     const quote = spotFeed?.newerThan
       ? spotFeed.newerThan(cachedRows[cachedRows.length - 1]?.timestamp) : spotFeed?.current();
-    const rows = window.WSBAthLivePrice?.withQuote(cachedRows, quote, Date.now(), observedSpotHigh) || cachedRows;
-    canvas.dataset.priceSource = rows !== cachedRows
+    const priced = window.WSBAthLivePrice.withQuote(cachedRows, quote, Date.now(), observedSpotHigh);
+    const rows = window.WSBAthLivePrice.withBlock(priced, cachedRows, blocks);
+    const latest = rows.at(-1);
+    canvas.dataset.height = latest.height;
+    canvas.dataset.blockSource = latest.blockSource || "Daily publication";
+    canvas.setAttribute("aria-label", `Bitcoin price at block ${latest.height}. ${latest.daysSinceAth} days since the all-time high.`);
+    canvas.dataset.priceSource = priced !== cachedRows
       ? (spotFeed?.isLive?.(quote) ? "live" : "retained") : "published";
     drawPanel(ctx, leftX, panelY, panelW, panelH, rows, (row) => row.price,
-      { log: true, skipZero: true });
+      { log: true, skipZero: true, byHeight: true });
     drawPanel(ctx, rightX, panelY, panelW, panelH, rows, (row) => row.daysSinceAth, { log: false });
   }
 
@@ -303,9 +313,22 @@
         }
       },
     });
-    spotFeed?.start();
-    window.addEventListener("pagehide", () => spotFeed?.stop());
-    window.addEventListener("pageshow", () => spotFeed?.start());
+    blocks = window.WSBBitcoinChainTip.createWithPublication({
+      onChange() {
+        if (!cachedRows.length) return;
+        // Socket status changes on hide/wake even when the endpoint is identical.
+        const tip = blocks.current(cachedRows.at(-1).height, cachedRows.at(-2)?.height);
+        if (!tip) return;
+        const shown = document.getElementById("daysSinceAthPreview").dataset;
+        if (Number(shown.height) !== tip.height || shown.blockSource !== tip.source) {
+          previewRefresher.requestPresent("block");
+        }
+      },
+    });
+    function start() { blocks.start(); spotFeed?.start(); }
+    window.addEventListener("pagehide", () => { blocks.stop(); spotFeed?.stop(); });
+    window.addEventListener("pageshow", start);
+    start();
   }
 
   try {

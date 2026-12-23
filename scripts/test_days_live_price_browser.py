@@ -19,6 +19,26 @@ ROOT = Path(__file__).resolve().parents[1]
 CHROME = os.environ.get("CHROME_BIN", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
 
 
+BLOCK_SHIM = r"""
+(() => {
+  const PriceSocket = window.WebSocket;
+  window.WebSocket = class extends PriceSocket {
+    constructor(url) {
+      super(url);
+      if (!String(url).includes("mempool.space")) return;
+      this.readyState = 1;
+      window.__advanceBlock = height => this.onmessage({data:JSON.stringify({block:{
+        height, timestamp:Math.floor(Date.now()/1000), id:height.toString(16).padStart(64,'0')
+      }})});
+    }
+  };
+  const nativeFetch = window.fetch.bind(window);
+  window.fetch = (url, ...args) => String(url).includes('top_kpis.json')
+    ? Promise.resolve(new Response('',{status:503})) : nativeFetch(url,...args);
+})();
+"""
+
+
 def check(cdp, expression):
     result = cdp.evaluate(expression)
     if result:
@@ -31,6 +51,8 @@ def check_live_exports(cdp):
       const f=window.__daysExportFixture={errors:[],pngs:[],frames:[]};
       f.unit=Math.max(1000000,Math.ceil(Number(document.querySelector('#athKpi').textContent.replace(/[^0-9.]/g,''))*2));
       f.base=f.unit*2;
+      f.height=Number(document.querySelector('#updatedKpi').textContent.split('|').at(-1).replaceAll(',',''));
+      f.mine=()=>window.__advanceBlock(++f.height);
       window.alert=message=>f.errors.push(message);
       const now=Date.now;Date.now=()=>now()+10000;
       f.emit=price=>window.__dcaTestSocket.emit(price,'BTC-USD',new Date(Date.now()).toISOString());
@@ -57,10 +79,10 @@ def check_live_exports(cdp):
         options.frames.forEach((index,position)=>{if(index!==options.frames.at(-1))finalStart=position+1;});
         f.finalStart=finalStart;
         const blob=await encode({...options,renderFrame:async(index,canvas,position)=>{
-          if(position===finalStart)f.emit(f.finalPrice);
+          if(position===finalStart){f.mine();f.emit(f.finalPrice);}
           f.text=[];await options.renderFrame(index,canvas,position);
           f.frames.push({index,text:f.text.slice()});
-          if(position===finalStart)f.emit(f.finalPrice+f.unit);
+          if(position===finalStart){f.mine();f.emit(f.finalPrice+f.unit);}
         }});
         f.bytes=blob?.size||0;f.done=true;return blob;
       };
@@ -69,12 +91,15 @@ def check_live_exports(cdp):
       f.emit(f.unit/2);f.text=[];document.querySelector('#downloadImageBtn').click();
     })()""")
     wait_for(lambda: cdp.evaluate("!!window.__daysExportFixture.release"), description="Days PNG asset readiness gate")
-    cdp.evaluate("window.__daysExportFixture.emit(window.__daysExportFixture.unit);window.__daysExportFixture.release();WSBDashboardExportBranding.ready=window.__daysExportFixture.ready")
+    cdp.evaluate("window.__daysExportFixture.mine();window.__daysExportFixture.emit(window.__daysExportFixture.unit);window.__daysExportFixture.release();WSBDashboardExportBranding.ready=window.__daysExportFixture.ready")
     wait_for(lambda: cdp.evaluate("!document.querySelector('#downloadImageBtn').disabled"), timeout=45, description="Days live PNG")
     png=cdp.evaluate("window.__daysExportFixture.pngs.at(-1)")
     unit=cdp.evaluate("__daysExportFixture.unit")
     price=lambda multiple: f"${unit*multiple:,.2f}"
     assert [png["width"],png["height"]]==[3840,2160] and price(1) in png["text"], png
+
+    height = cdp.evaluate("__daysExportFixture.height")
+    assert f"BLOCK HEIGHT: {height}" in png["text"], png
 
     def video():
         cdp.evaluate("window.__daysExportFixture.done=false;document.querySelector('#dateRangeDownloadBtn').click()")
@@ -85,6 +110,8 @@ def check_live_exports(cdp):
 
     single=video()
     assert len(single["frames"])==121, len(single["frames"])
+    assert all(f"BLOCK HEIGHT: {height+1}" in frame["text"] for frame in single["frames"][30:]), single["frames"][-1]
+    assert cdp.evaluate("Number(document.querySelector('#updatedKpi').textContent.split('|').at(-1).replaceAll(',',''))") == height + 2
     assert all(price(2) not in frame["text"] for frame in single["frames"][:30]), single["frames"][0]
     assert all(price(2) in frame["text"] and price(3) not in frame["text"] for frame in single["frames"][30:]), single["frames"][-1]
     cdp.evaluate("__daysExportFixture.set('startDateInput',new Date(Date.parse(__daysExportFixture.end+'T00:00:00Z')-2*86400000).toISOString().slice(0,10));document.querySelector('#downloadEndFrameHoldToggle').click()")
@@ -95,6 +122,7 @@ def check_live_exports(cdp):
     wait_for(lambda: cdp.evaluate("!document.querySelector('#downloadImageBtn').disabled"), timeout=45, description="Days paused historical PNG")
     paused_png=cdp.evaluate("__daysExportFixture.pngs.at(-1)")
     assert price(5) not in paused_png["text"], paused_png
+    assert any(t.startswith("BLOCK HEIGHT: ") and 0 < int(t.split()[-1]) < height for t in paused_png["text"]), paused_png
     assert cdp.evaluate("document.querySelector('#endDateInput').value") in paused_png["filename"], paused_png
     paused=video()
     assert len(paused["frames"])==1 and price(6) not in paused["frames"][0]["text"], paused
@@ -125,7 +153,7 @@ def main():
             cdp = CdpSocket(target["webSocketDebuggerUrl"])
             cdp.command("Page.enable")
             cdp.command("Runtime.enable")
-            cdp.command("Page.addScriptToEvaluateOnNewDocument", {"source": FEED_SHIM})
+            cdp.command("Page.addScriptToEvaluateOnNewDocument", {"source": FEED_SHIM + BLOCK_SHIM})
             cdp.command("Page.navigate", {"url": f"http://127.0.0.1:{server_port}/webapps/days_since_ath/dashboard.html"})
             wait_for(lambda: cdp.evaluate("""
               document.querySelector('#priceChartLoader')?.classList.contains('hidden')

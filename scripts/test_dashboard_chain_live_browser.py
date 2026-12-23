@@ -318,6 +318,55 @@ def check_lifecycle(cdp, key, expression, expected):
     assert evaluate(cdp, "return f.errors;") == [], evaluate(cdp, "return f.errors;")
 
 
+def publish_recovered_height(cdp):
+    evaluate(cdp, """f.apiFail=true; f.socketFail=true; f.sockets.forEach(s=>s.disconnect());
+      f.publicationPayloads=new Map([['/assets/top_kpis.json',JSON.stringify({
+        block_height:f.height+144,block_time_utc:'2026-12-22 03:22:22 UTC',subsidy_sats:312500000,supply_btc:1})]]);
+      window.dispatchEvent(new Event('online'));""")
+
+
+def check_days(cdp, preview):
+    height = evaluate(cdp, "return f.height;")
+    getter = ("Number(document.querySelector('#daysSinceAthPreview')?.dataset.height)" if preview else
+              "Number(document.querySelector('#updatedKpi')?.textContent.split('|').at(-1).replaceAll(',',''))")
+    value = "return " + getter
+    wait_expr(cdp, value + "===f.height && f.sockets.some(s=>s.readyState===1);", "initial Days block")
+    # A block and a quote arrive independently. No artificial price tick or new
+    # UTC day should be inferred from a miner's timestamp.
+    evaluate(cdp, """f.nextBlock=(height, options={})=>{
+      const now=f.now; f.push(height,options); f.now=now;
+    };
+    f.metrics=()=>['dailyHighKpi','athKpi','drawdownKpi','daysKpi'].map(id=>document.getElementById(id)?.textContent);
+    f.csvCount=()=>f.requests.filter(url=>url.includes('daily_price.csv')).length;""")
+    before = evaluate(cdp, "return [f.metrics(),f.csvCount()];")
+    if preview:
+        evaluate(cdp, "f.initial=document.getElementById('daysSinceAthPreview').toDataURL();")
+    evaluate(cdp, "f.nextBlock(f.height+1);")
+    wait_expr(cdp, value + "===f.height;", "block-only update")
+    assert evaluate(cdp, "return [f.metrics(),f.csvCount()];") == before
+    if preview:
+        assert evaluate(cdp, "return document.getElementById('daysSinceAthPreview').toDataURL()!==f.initial;")
+    else:
+        assert evaluate(cdp, "return document.querySelector('#chipUpdated').title.includes('Live network block');")
+        evaluate(cdp, "document.querySelector('#playBtn').click();document.querySelector('#pauseBtn').click();")
+        paused = evaluate(cdp, "return [f.metrics(),document.querySelector('#priceCanvas').toDataURL()];")
+        evaluate(cdp, "f.nextBlock(f.height+1);")
+        assert evaluate(cdp, "return [f.metrics(),document.querySelector('#priceCanvas').toDataURL()];") == paused
+        evaluate(cdp, "document.querySelector('#stopBtn').click();")
+        wait_expr(cdp, value + "===f.height;", "Days latest height after playback")
+    evaluate(cdp, f"f.nextBlock({height+1008});")
+    wait_expr(cdp, value + "===f.height;", "Days post-outage height")
+    evaluate(cdp, "f.nextBlock(f.height-1,{authoritative:true,reorg:true});")
+    wait_expr(cdp, value + "===f.height;", "Days shorter branch")
+    check_lifecycle(cdp, "days", value + ";", height + 1007)
+    publish_recovered_height(cdp)
+    wait_expr(cdp, value + "===f.height+144;", "Days catch-up from published node with public feed offline")
+    source = ("document.querySelector('#daysSinceAthPreview').dataset.blockSource" if preview else
+              "document.querySelector('#chipUpdated').title")
+    assert evaluate(cdp, "return " + source + ".includes('Published block');")
+    assert evaluate(cdp, "return f.errors;") == []
+
+
 def check_mined(cdp, preview):
     wait_expr(cdp, "return f.mined?.height===f.height && f.sockets.some(s=>s.readyState===1);", "initial mined supply")
     height = evaluate(cdp, "return f.height;")
@@ -351,10 +400,7 @@ def check_mined(cdp, preview):
     pushed(cdp, height + 1007, authoritative=True, reorg=True)
     wait_expr(cdp, "return f.mined.height===f.height;", "shorter replacement branch")
     check_lifecycle(cdp, "mined", expression, height + 1007)
-    evaluate(cdp, """f.apiFail=true; f.socketFail=true; f.sockets.forEach(s=>s.disconnect());
-      f.publicationPayloads=new Map([['/assets/top_kpis.json',JSON.stringify({
-        block_height:f.height+144,block_time_utc:'2026-12-22 03:22:22 UTC',subsidy_sats:312500000,supply_btc:1})]]);
-      window.dispatchEvent(new Event('online'));""")
+    publish_recovered_height(cdp)
     wait_expr(cdp, "return f.mined.height===f.height+144;", "published node recovery without a live feed")
     assert evaluate(cdp,"return f.mined.supply;") == expected + (1007+144)*3.125
     assert evaluate(cdp,"return f.mined.blockSource;") == "Published block"
@@ -497,7 +543,8 @@ def check_issuance_export(cdp, chart_height, next_height):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    checks = {"eoe_growth": check_eoe, "issuance_rate": check_issuance, "mined_supply_price": check_mined}
+    checks = {"eoe_growth": check_eoe, "issuance_rate": check_issuance, "mined_supply_price": check_mined,
+              "days_since_ath": check_days}
     parser.add_argument("targets", nargs="*", choices=list(checks))
     parser.add_argument("--preview-only", action="store_true")
     args = parser.parse_args()

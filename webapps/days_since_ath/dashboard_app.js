@@ -192,6 +192,7 @@
   let activeExportFrameIso = "";
   let activeExportLiveRows = null;
   let spotFeed = null;
+  let blocks = null;
   let observedSpotHigh = null;
   let daysSpotPresentationPending = false;
   let lastSpotPrice = null;
@@ -206,6 +207,12 @@
   const scaleTransitions = CHARTING.createScaleTransitionController({
     render: () => {
       if (!state.rows.length || isDateRangeExporting) return;
+      if (document.visibilityState !== "visible") {
+        scaleTransitions.finish();
+        return;
+      }
+      // On wake the publication controller paints the installed generation once.
+      if (daysRefreshPresentationPending) return;
       if (state.chartMode !== "days") drawPriceChart();
       if (state.chartMode !== "price") drawDaysChart();
     },
@@ -741,6 +748,11 @@
     return spotFeed?.newerThan ? spotFeed.newerThan(publishedAt) : spotFeed?.current();
   }
 
+  function latestRows(rows, quote = selectedDaysSpotQuote(rows.at(-1)?.timestamp)) {
+    const priced = ATH_LIVE.withQuote(rows, quote, Date.now(), observedSpotHigh);
+    return ATH_LIVE.withBlock(priced, rows, blocks);
+  }
+
   function currentLiveRows() {
     const quote = selectedDaysSpotQuote();
     const today = new Date().toISOString().slice(0, 10);
@@ -752,7 +764,7 @@
     cachedLiveAt = quote?.at ?? null;
     cachedLivePrice = quote?.price ?? null;
     cachedLiveDay = today;
-    cachedLiveRows = ATH_LIVE?.withQuote(state.rows, quote, Date.now(), observedSpotHigh) || state.rows;
+    cachedLiveRows = latestRows(state.rows, quote);
     return cachedLiveRows;
   }
 
@@ -1549,7 +1561,8 @@
   function updateLivePriceChips() {
     const published = state.rows[state.rows.length - 1];
     const quote = selectedDaysSpotQuote();
-    const height = Number(published?.height);
+    const endpoint = liveViewAllowed() ? currentLiveRows().at(-1) : published;
+    const height = Number(endpoint?.height);
     const hasHeight = Number.isFinite(height) && height > 0;
     const heightText = hasHeight ? height.toLocaleString("en-US") : "-";
     const spotPrice = quote?.price || published?.snapshotPrice || published?.price;
@@ -1580,9 +1593,13 @@
       el.updatedKpi.textContent = published?.timestamp || "-";
     }
     const updated = document.getElementById("chipUpdated");
-    if (updated) updated.title = quote
-      ? `BTC/USD quote received at ${new Date(quote.at).toISOString()}. Block ${heightText} is from the published snapshot at ${published?.timestamp || "an unknown time"}.`
-      : `Published price snapshot at ${published?.timestamp || "an unknown time"}, block ${heightText}.`;
+    if (updated) {
+      const priceTime = quote ? `BTC/USD quote received at ${new Date(quote.at).toISOString()}.`
+        : `Published price snapshot at ${published?.timestamp || "an unknown time"} UTC.`;
+      updated.title = endpoint?.blockSource
+        ? `${priceTime} ${endpoint.blockSource} ${heightText} mined at ${new Date(endpoint.minedAt).toISOString()}.`
+        : `${priceTime} Block ${heightText} from the daily price publication.`;
+    }
   }
 
   function syncControls() {
@@ -2019,8 +2036,8 @@
       renderFrame: (index, _canvas, frame) => {
         if (liveFinalStart >= 0 && frame >= liveFinalStart) {
           if (!finalLiveRows) {
-            // Hold one quote generation through the final motion frame and pause.
-            finalLiveRows = ATH_LIVE?.withQuote(snapshot.rows, selectedDaysSpotQuote(snapshot.rows.at(-1)?.timestamp), Date.now(), observedSpotHigh) || snapshot.rows;
+            // Hold the same quote, high and block through the final motion frame and pause.
+            finalLiveRows = latestRows(snapshot.rows);
           }
           drawExportFrame(index, settings, exportCanvas, { liveRows: finalLiveRows, snapshot });
         } else {
@@ -2058,7 +2075,7 @@
       await waitForExportFonts();
       const canvas = document.createElement("canvas");
       const liveRows = index === snapshot.rows.length - 1
-        ? ATH_LIVE?.withQuote(snapshot.rows, selectedDaysSpotQuote(snapshot.rows.at(-1)?.timestamp), Date.now(), observedSpotHigh) || snapshot.rows
+        ? latestRows(snapshot.rows)
         : null;
       drawExportFrame(index, settings, canvas, { liveRows, snapshot });
       const charts = settings.chartMode === "both" ? "both" : settings.chartMode === "left" ? "price" : "days";
@@ -2111,6 +2128,8 @@
       broadcastExportActive(false);
       resetDateRangeDownloadButton();
       updateDownloadEstimates();
+      presentPendingDaysSpot();
+      presentBlockHeight();
     }
   }
 
@@ -2877,10 +2896,17 @@
     render();
   }
 
-  function registerDaysSpotFeed() {
-    const spot = window.WSBBitcoinSpotPrice;
-    if (!spot?.create) return;
-    spotFeed = spot.create({
+  function presentBlockHeight() {
+    // The interactive axes are dates. A block alone changes only the chip.
+    cachedLiveRows = null;
+    if (daysInitializationComplete && liveViewAllowed() && document.visibilityState === "visible") {
+      updateLivePriceChips();
+    }
+  }
+
+  function registerDaysFeeds() {
+    blocks = window.WSBBitcoinChainTip.createWithPublication({ onChange: presentBlockHeight });
+    spotFeed = window.WSBBitcoinSpotPrice?.create({
       onQuote: (quote) => {
         observedSpotHigh = ATH_LIVE?.observeHigh(observedSpotHigh, quote) || observedSpotHigh;
         updateLivePriceChips();
@@ -2895,12 +2921,14 @@
         }
       },
     });
-    spotFeed.start();
+    blocks.start();
+    spotFeed?.start();
     document.addEventListener("visibilitychange", presentPendingDaysSpot);
+    document.addEventListener("visibilitychange", presentBlockHeight);
     document.addEventListener("focusout", () => window.setTimeout(presentPendingDaysSpot, 0));
     window.addEventListener("pointerup", () => window.setTimeout(presentPendingDaysSpot, 0));
-    window.addEventListener("pagehide", () => spotFeed.stop());
-    window.addEventListener("pageshow", () => spotFeed.start());
+    window.addEventListener("pagehide", () => { blocks.stop(); spotFeed?.stop(); });
+    window.addEventListener("pageshow", () => { blocks.start(); spotFeed?.start(); });
   }
 
   function presentPendingDaysRefresh() {
@@ -2994,7 +3022,7 @@
 
   async function init() {
     bindEvents();
-    registerDaysSpotFeed();
+    registerDaysFeeds();
     try {
       const candidate = await loadInitialDaysCandidate();
       installDaysCandidate(candidate, { preserveSelection: false });

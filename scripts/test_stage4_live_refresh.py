@@ -924,7 +924,6 @@ def test_dashboard(cdp: CdpSocket, server_port: int, slug: str, spec: dict):
           (() => {
             const test = window.__wsbStage4RefreshTest;
             test.startMonitor();
-            test.resetPresentation();
             return {
               loadCount: test.loadCount,
               storedLoadCount: Number(sessionStorage.getItem(`wsb-stage4-load-count:${location.pathname}`) || '0'),
@@ -939,6 +938,9 @@ def test_dashboard(cdp: CdpSocket, server_port: int, slug: str, spec: dict):
         """
           (() => {
             try {
+              // Count hidden paints from the hide event itself. A scale transition
+              // can draw a legitimate visible frame between separate CDP calls.
+              window.__wsbStage4RefreshTest.resetPresentation();
               window.__wsbStage4Visibility = 'hidden';
               Object.defineProperty(document, 'visibilityState', {
                 configurable: true,

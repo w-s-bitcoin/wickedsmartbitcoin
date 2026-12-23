@@ -299,5 +299,88 @@
     return { start, stop, refresh, last, isLive };
   }
 
-  window.WSBBitcoinChainTip = { create, subsidySats, scheduledSupplySats };
+  // Daily dashboards can follow the network independently of price history.
+  // The per-block site publication also catches up during a socket/REST outage.
+  const validHeight = height => Number.isSafeInteger(height) && height >= 0 && height <= 0xffffffff;
+
+  function publishedTip(data) {
+    const height = data?.block_height, time = data?.block_time_utc;
+    if (!validHeight(height) || data.subsidy_sats !== subsidySats(height)
+        || !/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d UTC$/.test(time)) return null;
+    const utc = time.slice(0, 19).replace(" ", "T"), minedAt = Date.parse(utc + "Z");
+    if (!(minedAt > 0) || new Date(minedAt).toISOString().slice(0, 19) !== utc) return null;
+    // top_kpis.supply_btc measures claimed rewards. Only use the block here.
+    return { height, minedAt, source: "Published block" };
+  }
+
+  function createWithPublication({ onChange }) {
+    let network = null, published = null, reorgCeiling = -1;
+    let active = false, timer, pending;
+    const feed = window.WSBBitcoinChainTip.create({
+      onTip(tip) {
+        if (!validHeight(tip.height)) return;
+        // A confirmed shorter branch wins over cached pre-reorg publications.
+        if (tip.reorg) reorgCeiling = Math.max(reorgCeiling, network?.height ?? -1, published?.height ?? -1);
+        if (tip.height >= reorgCeiling) reorgCeiling = -1;
+        network = tip;
+        onChange();
+      },
+      onStatus: () => onChange(),
+    });
+
+    function current(height, previousHeight = 0) {
+      const floor = Math.max(height, published?.height ?? -1);
+      let tip = published;
+      if (network && (network.height >= floor || floor <= reorgCeiling)) {
+        tip = { ...network, source: feed.isLive() ? "Live network block" : "Last network block" };
+      } else if (!published || published.height < height) return null;
+      return tip.height >= previousHeight ? tip : null;
+    }
+
+    async function checkPublication() {
+      if (!active || document.visibilityState === "hidden" || pending) return;
+      const request = new AbortController();
+      pending = request;
+      const timeout = setTimeout(() => request.abort(), 8000);
+      try {
+        const response = await fetch("../../assets/top_kpis.json", { cache: "no-store", signal: request.signal });
+        if (!response.ok) return;
+        const tip = publishedTip(await response.json());
+        if (!tip || request.signal.aborted || tip.height < (published?.height ?? -1)
+            || (tip.height === published?.height && tip.minedAt === published.minedAt)) return;
+        published = tip;
+        onChange();
+      } catch (_) {
+        // Keep the last validated height through a failed or interrupted deployment.
+      } finally {
+        clearTimeout(timeout);
+        if (pending === request) pending = null;
+      }
+    }
+
+    function start() {
+      if (active) return;
+      active = true;
+      feed.start();
+      checkPublication();
+      timer = setInterval(checkPublication, 60000);
+      document.addEventListener("visibilitychange", checkPublication);
+      window.addEventListener("online", checkPublication);
+    }
+    function stop() {
+      active = false;
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", checkPublication);
+      window.removeEventListener("online", checkPublication);
+      pending?.abort();
+      pending = null;
+      feed.stop();
+    }
+    async function refresh() {
+      await Promise.all([feed.refresh(), feed.isLive() ? null : checkPublication()]);
+    }
+    return { start, stop, current, refresh };
+  }
+
+  window.WSBBitcoinChainTip = { create, createWithPublication, subsidySats, scheduledSupplySats };
 }());
