@@ -151,12 +151,51 @@ assert.equal(unavailable.current().LBP, undefined, 'missing USDLBP must not fall
 unavailable.stop();
 console.log('UoA LBP quote direction regression passed');
 
-const beforeCrypto = requests.length;
-const cryptoSource = window.WSBUoaLiveQuotes.create({ isSnapshotOnly: code => ['ETH', 'HYPE'].includes(code) });
-cryptoSource.setSelection(['ETH', 'HYPE']);
+const events = {};
+window.addEventListener = (name, callback) => { events[name] = callback; };
+const cryptoSource = window.WSBUoaLiveQuotes.create({ isCrypto: code => ['ETH', 'XMR', 'HYPE'].includes(code) });
+const cryptoCalls = [];
+let late;
+const reply = data => ({ ok: true, json: async () => data });
+const ethereum = amount => reply({ data: { base: 'ETH', currency: 'USD', amount } });
+context.fetch = async (url, options) => {
+  cryptoCalls.push(url);
+  if (url.includes('forex/scan')) {
+    requests.push(JSON.parse(options.body).symbols.tickers);
+    return reply({ data: [] });
+  }
+  if (url.includes('XMRUSD')) return reply({ result: { XXMRZUSD: { c: ['400'] } } });
+  if (url.includes('ETHUSD')) return reply({ result: { XETHZUSD: { c: ['2000'] } } });
+  return reply({ data: { base: 'WRONG', currency: 'USD', amount: '1000' } });
+};
+const runPoll = () => [...timers.values()].filter(timer => timer.delay === 0).at(-1).callback();
+cryptoSource.setSelection(['ETH', 'XMR']);
 cryptoSource.start();
-assert.equal(requests.length, beforeCrypto, 'alternative cryptocurrencies must not be sent to the FX scanner');
+await runPoll();
+assert.equal(cryptoSource.current().ETH.usd, 2000, 'incorrect symbol triggers fallback');
+assert.equal(cryptoSource.current().XMR.usd, 400);
+assert.equal(cryptoCalls.some(url => url.includes('forex') || url.includes('XMR-USD')), false);
 cryptoSource.setSelection(['ETH', 'JPY']);
-await [...timers.values()].filter(timer => timer.delay === 0).at(-1).callback();
-assert.deepEqual(requests.at(-1), ['FX_IDC:JPYUSD', 'FX_IDC:USDJPY'], 'only the fiat leg is requested for a mixed pair');
+await runPoll();
+assert.deepEqual(requests.at(-1), ['FX_IDC:JPYUSD', 'FX_IDC:USDJPY'], 'only the fiat leg reaches FX');
+context.fetch = async () => new Promise(resolve => { late = resolve; });
+cryptoSource.setSelection(['ETH']);
+const oldPoll = runPoll();
+context.fetch = async () => ethereum('2300');
+events.online();
+await runPoll();
+late(ethereum('100'));
+await oldPoll;
+assert.equal(cryptoSource.current().ETH.usd, 2300, 'recovery ignores an older outstanding request');
+context.fetch = async () => { throw new Error('offline'); };
+events.online();
+await runPoll();
+assert.equal(cryptoSource.current().ETH.live, false);
+assert.equal(cryptoSource.current().ETH.usd, 2300, 'last accepted price retained');
+context.fetch = async () => ethereum('2400');
+events.pagehide();
+events.pageshow();
+await runPoll();
+assert.equal(cryptoSource.current().ETH.usd, 2400, 'resumes after page restore');
 cryptoSource.stop();
+console.log('UoA selected crypto sources, recovery and late response regression passed');

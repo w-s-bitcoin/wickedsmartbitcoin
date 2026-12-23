@@ -44,6 +44,14 @@ QUOTE_SHIM = r"""
   window.fetch = (input, options = {}) => {
     const url = String(typeof input === 'string' ? input : input?.url || '');
     const fixture = window.__uoaQuoteFixture;
+    if (/^https:\/\/api\.coinbase\.com\/v2\/prices\/ETH-USD/.test(url)) {
+      return Promise.resolve(new Response(JSON.stringify({data:{base:'ETH',currency:'USD',
+        amount:fixture.cryptoOffline ? '0' : fixture.ether || '2000'}})));
+    }
+    if (url.includes('api.kraken.com/0/public/Ticker?pair=')) {
+      if (fixture.cryptoOffline) return Promise.reject(new TypeError('offline'));
+      return Promise.resolve(new Response(JSON.stringify({error:[],result:{XXMRZUSD:{c:['400']}}})));
+    }
     if (url === 'https://scanner.tradingview.com/forex/scan') {
       const tickers = JSON.parse(options.body).symbols.tickers;
       fixture.calls.push(tickers);
@@ -72,6 +80,45 @@ def assert_browser(cdp, expression):
     result = cdp.evaluate(expression)
     if result:
         raise AssertionError(result)
+
+
+def check_live_crypto(cdp):
+    cdp.evaluate("""(() => {
+      const f = window.__uoaQuoteFixture;
+      f.set = (id, value) => {
+        const input = document.getElementById(id); input.value = value;
+        input.dispatchEvent(new Event(input.type === 'range' ? 'input' : 'change', { bubbles: true }));
+      };
+      document.querySelector('#showAlternativeCryptocurrenciesToggle').click();
+      f.set('primaryUoaSelect', 'ETH');
+      f.set('secondaryUoaSelect', 'XMR');
+      f.value = () => document.querySelector('#btcUsdBig').textContent;
+      f.kind = () => document.querySelector('.pair-primary .pair-status').dataset.kind;
+    })()""")
+    def wait(expression, label):
+        wait_for(lambda: cdp.evaluate("(() => {const f=window.__uoaQuoteFixture;return " + expression + "})()"),
+                 timeout=10, description=label)
+
+    wait("f.kind()==='live' && document.querySelector('#pairKpiChip').title.includes('XMR: Kraken')",
+         "crypto cross via Coinbase and Kraken")
+    assert cdp.evaluate("!window.__uoaQuoteFixture.calls.flat().some(k=>/FX_IDC:.*(ETH|XMR)/.test(k))")
+    value = cdp.evaluate("window.__uoaQuoteFixture.value()")
+    assert '5' in value and 'XMR' in value, value
+    cdp.evaluate("window.__uoaQuoteFixture.cryptoOffline=true;window.dispatchEvent(new Event('online'));true")
+    wait("f.kind()==='stale'", "retain crypto through outage")
+    assert cdp.evaluate("window.__uoaQuoteFixture.value()") == value
+    cdp.evaluate("""Object.assign(window.__uoaQuoteFixture,{cryptoOffline:false,ether:'3200'});
+      window.dispatchEvent(new Event('online'));true""")
+    wait("f.kind()==='live' && f.value().includes('8')", "crypto quote recovery")
+    cdp.evaluate("""(() => {
+      const f=window.__uoaQuoteFixture, end=document.getElementById('dateRangeEndSlider');
+      f.set(end.id, Number(end.max)-5); f.history=f.value();
+      f.ether='4000';window.dispatchEvent(new Event('online'));
+    })()""")
+    wait("f.kind()==='published' && f.history===f.value()", "historical crypto view")
+    cdp.evaluate("""window.__uoaQuoteFixture.set('dateRangeEndSlider', document.querySelector('#dateRangeEndSlider').max);true""")
+    wait("f.kind()==='live' && f.value().includes('10')", "newest price on returning to today")
+    print("Live crypto cross, outage, recovery and history passed")
 
 
 def check_live_exports(cdp, next_day):
@@ -526,6 +573,7 @@ def main():
               return '';
             })()""")
             print("UoA selected live quotes browser regression passed")
+            check_live_crypto(cdp)
             check_live_exports(cdp, next_day)
             check_export_visual_consistency(cdp)
         finally:

@@ -54,15 +54,27 @@ SHIM = r"""
     const raw = String(typeof input === 'string' ? input : input?.url || '');
     const url = new URL(raw, location.href);
     const fixture = window.__netWorthFixture;
+    if (url.pathname.endsWith('/uoa/webapp_data/last_updated.txt')) {
+      return Promise.resolve(new Response(fixture.fxMarker || '2024-01-01 15:00:00 UTC'));
+    }
     if (url.pathname.endsWith('/daily_fx_rates.csv')) {
-      return Promise.resolve(new Response('date,eurusd,jpyusd,gbpusd,xauusd\n2024-01-01,1.25,0.005,1.5,2000\n', {
+      if (fixture.fxCsv) return Promise.resolve(new Response(fixture.fxCsv));
+      return Promise.resolve(new Response('date,eurusd,jpyusd,gbpusd,xauusd,ethusd,xmrusd\n2024-01-01,1.25,0.005,1.5,2000,,\n', {
         status: 200, headers: { 'Content-Type': 'text/csv' }
       }));
+    }
+    if (url.hostname === 'api.gold-api.com') {
+      fixture.requests.push({ url: raw });
+      if (!fixture.liveFx || fixture.offline) return Promise.reject(new TypeError('fixture offline'));
+      return jsonResponse({ symbol: 'XAU', price: 3100, currency: 'USD', updatedAt: new Date().toISOString() });
     }
     if (url.hostname === 'scanner.tradingview.com') {
       fixture.requests.push({ url: raw, body: options?.body || '' });
       if (fixture.offline) return Promise.reject(new TypeError('fixture market offline'));
       const body = JSON.parse(options?.body || '{}');
+      if (url.pathname === '/forex/scan') {
+        return jsonResponse({ data: fixture.liveFx ? [{ s: 'FX_IDC:EURUSD', d: [fixture.liveFx, 'streaming'] }] : [] });
+      }
       return jsonResponse({ data: (body.symbols?.tickers || [])
         .filter((ticker) => ['MSTR', 'IBIT', 'VOO'].includes(ticker.split(':')[1]))
         .map((ticker) => ({ s: ticker, d: [{ MSTR: 320, IBIT: 50, VOO: 600 }[ticker.split(':')[1]], 'delayed_streaming_900'] })) });
@@ -221,7 +233,7 @@ def check_top_panel(browser, entrypoint):
                       return `${prefix} dropdown did not open`;
                     if (!menu.querySelector('[data-value]')) return `${prefix} dropdown has no options`;
                     if (box.left < -1 || box.right > document.documentElement.clientWidth + 1)
-                      return `${prefix} dropdown escaped the viewport horizontally`;
+                      return `${prefix} dropdown escaped the viewport horizontally ${JSON.stringify([box,innerWidth, document.documentElement.clientWidth, menu.style.cssText])}`;
                     document.querySelector(`#${prefix}UoaValue`).dispatchEvent(new KeyboardEvent('keydown', {
                       key: 'Escape', bubbles: true
                     }));
@@ -510,6 +522,76 @@ def check_btcfx(browser):
         renderAll();
       }
     """)
+
+
+def check_live_fx(browser):
+    browser.check("FX, metal, retention, recovery and history", r"""
+      const fixture = window.__netWorthFixture;
+      const prior = { formState, snapshots, editingSnapshotDate, uoaSelections };
+      const status = () => document.querySelector('#marketQuoteStatus').textContent;
+      const until = async test => {
+        for (let i=0; i<150; i++) {
+          if (test()) return;
+          await new Promise(resolve => setTimeout(resolve, 30));
+        }
+        throw new Error('FX update timed out ' + status());
+      };
+      try {
+        fixture.liveFx = 1.5;
+        fixture.offline = false;
+        editingSnapshotDate = mmddyy();
+        uoaSelections = { primary: 'BTC', secondary: 'USD' };
+        formState = { ...formState, assets: [
+          { name: 'Cash fixture', amount: 100, unit:'EUR' },
+          { name: 'Gold fixture', amount: 1, unit:'XAU' }
+        ], liabilities: [{ name:'Debt fixture', amount:20, unit:'EUR' }] };
+        snapshots = [];
+        renderAll();
+        await until(() => status().includes('Gold API') && status().includes('TradingView FX')
+          && document.querySelector('#assetsMetricUsd').textContent.includes('3,250.00'));
+        const snap = normalizedSnapshot();
+        if (snap.totals.net_usd !== 3220 || snap.unit_prices.EUR || snap.unit_prices.XAU)
+          return 'incorrect live net worth or a live rate was persisted';
+        if (usdPerUnit('XAU', 100000, '010124') !== 2000 || usdPerUnit('EUR', 100000, '010124') !== 1.25)
+          return 'live price leaked into the past';
+        const req = fixture.requests.filter(r => r.url.includes('/forex/scan')).at(-1);
+        if (JSON.stringify(JSON.parse(req.body).symbols.tickers) !== '["FX_IDC:EURUSD","FX_IDC:USDEUR"]')
+          return 'requested unselected currency or a holding';
+        fixture.offline = true;
+        window.dispatchEvent(new Event('online'));
+        await until(() => status().includes('retained'));
+        if (normalizedSnapshot().totals.net_usd !== 3220) return 'outage lost last good quote';
+        fixture.offline = false;
+        fixture.liveFx = 2;
+        window.dispatchEvent(new Event('online'));
+        await until(() => normalizedSnapshot().totals.net_usd === 3260 && !status().includes('retained'));
+        editingSnapshotDate = '010124';
+        updateKPIs();
+        if (normalizedSnapshot().totals.net_usd !== 2100 || !status().includes('Published 2024-01-01'))
+          return 'historical valuation changed';
+        editingSnapshotDate = mmddyy();
+        fixture.fxMarker = new Date(Date.now() + 1000).toISOString();
+        fixture.fxCsv = 'date,eurusd,xauusd\n2024-01-01,1.25\n';
+        try {
+          await ensureFxRatesLoaded(true);
+          return 'accepted truncated FX publication';
+        } catch {}
+        if (normalizedSnapshot().totals.net_usd !== 3260) return 'failed publication lost current rates';
+        fixture.fxCsv = 'date,eurusd,xauusd,jpyusd,gbpusd\n2024-01-01,1.25,2000,0.005,1.5\n'
+          + mmddyyToIsoOrToday(editingSnapshotDate) + ',1.75,3000,0.005,1.5\n';
+        await ensureFxRatesLoaded(true);
+        if (normalizedSnapshot().totals.net_usd !== 3140 || usdPerUnit('EUR', 100000, '010124') !== 1.25)
+          return 'new published values did not supersede the quote or changed history';
+      } finally {
+        fixture.offline = false;
+        fixture.liveFx = null;
+        delete fixture.fxCsv;
+        delete fixture.fxMarker;
+        ({formState, snapshots, editingSnapshotDate, uoaSelections} = prior);
+        renderAll();
+      }
+    """)
+    print("Net Worth live FX, metals, outage recovery and historical values passed")
 
 
 def check_existing_conversions(browser):
@@ -998,6 +1080,7 @@ def main():
             check_etfs(browser)
             check_btcfx(browser)
             check_existing_conversions(browser)
+            check_live_fx(browser)
             check_dated_crypto_prices(browser)
             check_historical_chart_manual_override(browser)
             check_manual_bitcoin_estimates(browser)

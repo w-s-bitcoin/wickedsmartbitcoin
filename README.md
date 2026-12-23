@@ -110,7 +110,8 @@ dot until a newer published generation replaces it. Published daily prices
 remain the historical source and the fallback on a fresh visit.
 Unit of Account fetches USD quotes only for its selected pair. BTC uses the
 shared spot feed, monetary metals use Gold API, and available fiat pairs use
-indicative TradingView FX quotes. It calculates cross rates through USD and
+indicative TradingView FX quotes. For alternative cryptocurrencies the dashboard
+uses Coinbase spot with Kraken as a fallback. Monero uses Kraken directly. It calculates cross rates through USD and
 updates the latest point in the open dashboard. Selected legs keep their
 published value until a usable quote arrives; unsupported symbols stay on the
 published snapshot. The Pair KPI shows each leg's quote status with a colored
@@ -300,6 +301,13 @@ can be enabled individually. Stock and ETF amounts are share counts (including
 fractional shares). Hiding a unit leaves existing holdings unchanged. These
 controls also appear in the standalone `/bitcoin_net_worth` app. ETF choices cover
 broad US/international equities, bonds, precious metals, and Bitcoin funds.
+
+Net Worth updates today's fiat and precious metal valuations using the shared
+Unit of Account feeds. It requests symbols for the displayed units and holdings
+without sending amounts, asset names or saved records. Historical conversions
+use dated published rates. A missed quote leaves the last accepted rate visible
+until a newer publication or a successful retry replaces it. The quote status
+identifies the source and any delay.
 
 Crypto spot quotes use Coinbase and stock quotes use TradingView's public
 scanner, with delays and retained prices labeled beside the dashboard. Only

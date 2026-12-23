@@ -81,9 +81,13 @@ the network launch. Remaining source gaps are counted in `uoa_pairs.json`.
 | XLM | 2014-08-06 | 1 |
 
 The initial import contains 60905 observations through October 28, 2026.
-Cryptocurrency prices use published observations and are not sent to the fiat
-quote scanner. BTC's existing live feed remains available. Current-day records
-are not fabricated when the daily source has not reported them.
+The live dashboard requests spot prices for selected alternative cryptocurrencies
+from Coinbase. Monero uses Kraken directly. Other symbols can fall back to
+Kraken when the Coinbase response is missing or invalid. The fiat scanner
+receives only fiat symbols. When today's crypto observation is still missing,
+the dashboard adds a single provisional point after the latest published pair
+date. Earlier views, playback and exports with an earlier End date use the
+published history. No live ticks are written to the daily files.
 
 The normal UOA producer refreshes a 35-day revision window and retains earlier
 history. Crypto series bypass FX forward-filling and spike cleanup. A failed
@@ -101,7 +105,9 @@ python3 scripts/test_uoa_crypto_browser.py --data-dir /tmp/uoa-crypto-review
 
 `../shared/uoa_live_quotes.js` requests only the selected legs. BTC uses the
 shared spot feed, metals use Gold API, and supported fiat uses indicative
-TradingView FX quotes. Newer quotes overlay the latest published row, or append
+TradingView FX quotes. The shared feed retries each minute while visible and
+resumes on reconnect or tab return. It discards responses from an earlier
+selection or connection. Newer quotes overlay the latest published row, or append
 one provisional row dated to the quote when publication is behind. Missing
 legs retain their published value; accepted quotes survive outages until a
 newer publication supersedes them. CUP keeps its informal-market published rate.

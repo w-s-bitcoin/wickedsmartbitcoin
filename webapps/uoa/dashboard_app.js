@@ -1119,14 +1119,15 @@
       startIso: toIsoDate(allRows[startIndex]?.date),
       endIso: toIsoDate(allRows[endIndex]?.date),
       publishedRows: allRows.slice(),
+      latestPairIndex: latestPairIndex(el.primaryUoaSelect.value, el.secondaryUoaSelect.value),
       publishedAt: refreshedAtText,
     };
   }
 
   function captureExportLiveProjection(snapshot, startIndex, endIndex) {
     const sourceRows = snapshot.publishedRows;
-    if (!liveQuotes || endIndex !== sourceRows.length - 1) return null;
-    return projectLivePair(sourceRows.slice(startIndex, endIndex + 1), sourceRows,
+    if (!liveQuotes || endIndex !== snapshot.latestPairIndex) return null;
+    return projectLivePair(sourceRows.slice(startIndex, endIndex + 1), sourceRows.slice(0, endIndex + 1),
       snapshot.primaryCurrency, snapshot.secondaryCurrency, liveQuotes.current(), snapshot.publishedAt);
   }
 
@@ -4811,13 +4812,26 @@
     ]);
   }
 
+  // A daily crypto observation can trail the last Bitcoin row. The live
+  // endpoint belongs after the last published pair observation in that case.
+  function latestPairIndex(primary, secondary) {
+    let i = allRows.length - 1;
+    if (isAlternativeCryptocurrency(primary) || isAlternativeCryptocurrency(secondary)) {
+      while (i >= 0 && (!rowSupportsCurrency(allRows[i], primary)
+          || !rowSupportsCurrency(allRows[i], secondary))) i--;
+    }
+    return i;
+  }
+
   function getLivePairProjection(primaryCurrency, secondaryCurrency) {
     const unchanged = { rows, allRows, used: {}, provisional: false };
     if (isRenderingDateRangeExportFrame) return activeDateRangeExportProjection || unchanged;
     if (!liveQuotes || isDateRangeExporting
-        || dateRangePlaybackState.isPlaying || !rows.length || !allRows.length
-        || rows[rows.length - 1] !== allRows[allRows.length - 1]) return unchanged;
-    return projectLivePair(rows, allRows, primaryCurrency, secondaryCurrency,
+        || dateRangePlaybackState.isPlaying || !rows.length || !allRows.length) return unchanged;
+    const end = latestPairIndex(primaryCurrency, secondaryCurrency);
+    if (rows.at(-1) !== allRows[end]) return unchanged;
+    const source = end === allRows.length - 1 ? allRows : allRows.slice(0, end + 1);
+    return projectLivePair(rows, source, primaryCurrency, secondaryCurrency,
       liveQuotes.current(), refreshedAtText);
   }
 
@@ -5546,7 +5560,8 @@
     displayedUpdate = [rawText, fallbackDate, priceSource];
     const cleaned = String(rawText || "").trim();
     const latest = allRows.at(-1);
-    const tip = latest && rows.at(-1) === latest && !dateRangePlaybackState.hasSession
+    const tip = latest && rows.at(-1) === allRows[latestPairIndex(el.primaryUoaSelect.value, el.secondaryUoaSelect.value)]
+      && !dateRangePlaybackState.hasSession
       ? readBlock(latest.blockHeight, allRows.at(-2)?.blockHeight) : null;
     const heightText = tip?.label || latest?.blockHeight?.toLocaleString("en-US") || "";
     const chip = document.getElementById("updatedKpiChip");
@@ -6765,7 +6780,7 @@
         ? "CUP: published informal-market rate; indicative FX quotes use a different market"
         : kind === "reference" ? `${code}: fixed USD reference; no live quote needed`
         : kind === "published" ? `${code}: published snapshot; live quote pending or unavailable`
-        : kind === "stale" ? `${code}: last ${quote.source} quote retained; no fresh update in 60 seconds`
+        : kind === "stale" ? `${code}: last ${quote.source} quote retained while awaiting a fresh update`
         : kind === "delayed" ? `${code}: ${quote.delay} quote from ${quote.source}`
         : `${code}: fresh quote from ${quote.source}`;
       dot.dataset.kind = kind;
@@ -7582,8 +7597,9 @@
     const rightScaleMode = normalizeScaleMode(activeDateRangeExportScaleModes?.right, dashboardScaleModes.right);
     const primaryCurrency = el.primaryUoaSelect?.value || "BTC";
     const secondaryCurrency = el.secondaryUoaSelect?.value || "USD";
-    const pairChip = document.getElementById("pairKpiChip");
-    const updatedChip = document.getElementById("updatedKpiChip");
+    // Offscreen export estimates must not overwrite the visible quote source.
+    const pairChip = isRenderingDateRangeExportFrame ? null : document.getElementById("pairKpiChip");
+    const updatedChip = isRenderingDateRangeExportFrame ? null : document.getElementById("updatedKpiChip");
     if (pairChip) pairChip.title = "";
     if (updatedChip) updatedChip.title = "";
     
@@ -8723,7 +8739,7 @@
     applyFilters();
     restorePausedPlaybackSession(saved);
     document.body.classList.remove("uoa-loading");
-    liveQuotes = window.WSBUoaLiveQuotes?.create({ isSnapshotOnly: isAlternativeCryptocurrency, onQuote: () => {
+    liveQuotes = window.WSBUoaLiveQuotes?.create({ isCrypto: isAlternativeCryptocurrency, onQuote: () => {
       if (document.visibilityState !== "hidden" && !isDateRangeExporting
           && !dateRangePlaybackState.isPlaying) renderAll();
     } });

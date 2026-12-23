@@ -1,4 +1,4 @@
-/* Selected USD legs for the Unit of Account dashboard. Published rows stay immutable. */
+/* Selected USD quotes for Unit of Account and Bitcoin Net Worth. Published rows stay immutable. */
 (function () {
   "use strict";
 
@@ -57,7 +57,7 @@
     };
   }
 
-  function create({ onQuote, isSnapshotOnly = () => false } = {}) {
+  function create({ onQuote, isCrypto = () => false } = {}) {
     const quotes = {};
     let selected = [];
     let started = false;
@@ -75,7 +75,7 @@
     function current() {
       const now = Date.now();
       return Object.fromEntries(Object.entries(quotes).map(([code, quote]) => [code, {
-        ...quote, live: now - quote.at < FRESH_MS,
+        ...quote, live: quote.connected && now - quote.at < FRESH_MS,
       }]));
     }
 
@@ -95,7 +95,7 @@
     }
 
     function publish(code, usd, at, source, delay) {
-      if (!selected.includes(code) || !Number.isFinite(Number(usd)) || !(Number(usd) > 0) || !Number.isFinite(at)
+      if (!started || !selected.includes(code) || !Number.isFinite(Number(usd)) || !(Number(usd) > 0) || !Number.isFinite(at)
           || at < (quotes[code]?.at || 0)) return;
       quotes[code] = { usd: Number(usd), at, source, delay, connected: true };
       scheduleStatus();
@@ -109,26 +109,54 @@
       try {
         const response = await fetch(url, { ...options, cache: "no-store", signal: controller.signal });
         if (!response.ok) throw new Error(`Quote feed returned ${response.status}`);
-        return response.json();
+        return await response.json();
       } finally {
         clearTimeout(timeout);
         controllers.delete(controller);
       }
     }
 
-    async function pollMetal(code) {
+    async function pollCrypto(code, version) {
+      // Coinbase spot has no XMR/USD. Kraken uses legacy IDs for some USD markets.
+      if (code !== "XMR") {
+        try {
+          const { data } = await fetchJson(`https://api.coinbase.com/v2/prices/${code}-USD/spot`);
+          if (version !== pollVersion) return;
+          if (data?.base === code && data.currency === "USD" && Number.isFinite(+data.amount) && +data.amount > 0) {
+            publish(code, data.amount, Date.now(), "Coinbase", "Spot");
+            return;
+          }
+        } catch (_) {
+          if (version !== pollVersion) return;
+        }
+      }
       try {
-        const data = await fetchJson(`https://api.gold-api.com/price/${code}`);
-        const at = Date.parse(data?.updatedAt);
-        if (data?.symbol !== code || data.currency !== "USD"
-            || !Number.isFinite(at) || Math.abs(Date.now() - at) > 180000) throw new Error("Stale metal quote");
-        publish(code, data.price, at, "Gold API", "Live");
+        const pair = `${code}USD`;
+        const data = await fetchJson(`https://api.kraken.com/0/public/Ticker?pair=${pair}`);
+        if (version !== pollVersion) return;
+        const ticker = data?.result?.[pair] ?? data?.result?.[`X${code}ZUSD`];
+        const price = Number(ticker?.c?.[0]);
+        if (data?.error?.length || !Number.isFinite(price) || price <= 0) throw new Error("Invalid USD ticker");
+        publish(code, price, Date.now(), "Kraken", "Spot");
       } catch (_) {
-        if (quotes[code]) quotes[code].connected = false;
+        if (version === pollVersion && quotes[code]) quotes[code].connected = false;
       }
     }
 
-    async function pollFiat(codes) {
+    async function pollMetal(code, version) {
+      try {
+        const data = await fetchJson(`https://api.gold-api.com/price/${code}`);
+        if (version !== pollVersion) return;
+        const at = Date.parse(data?.updatedAt);
+        if (data?.symbol !== code || data.currency !== "USD" || !(Number(data.price) > 0) || !Number.isFinite(+data.price)
+            || !Number.isFinite(at) || Math.abs(Date.now() - at) > 180000) throw new Error("Stale metal quote");
+        publish(code, data.price, Math.min(at, Date.now()), "Gold API", "Live");
+      } catch (_) {
+        if (version === pollVersion && quotes[code]) quotes[code].connected = false;
+      }
+    }
+
+    async function pollFiat(codes, version) {
       if (!codes.length) return;
       const tickers = codes.flatMap((code) => INVERSE_ONLY.has(code)
         ? [`FX_IDC:USD${code}`] : [`FX_IDC:${code}USD`, `FX_IDC:USD${code}`]);
@@ -138,13 +166,14 @@
           headers: { "Content-Type": "text/plain" },
           body: JSON.stringify({ symbols: { tickers }, columns: ["close", "update_mode"] }),
         });
+        if (version !== pollVersion) return;
         const receivedAt = Date.now();
         for (const code of codes) {
           const direct = !INVERSE_ONLY.has(code) && data?.data?.find((item) => item.s === `FX_IDC:${code}USD`);
           const inverse = data?.data?.find((item) => item.s === `FX_IDC:USD${code}`);
           const item = direct?.d?.[0] > 0 ? direct : inverse?.d?.[0] > 0 ? inverse : null;
           const mode = String(item?.d?.[1] || "");
-          if (!item || !mode.includes("streaming")) {
+          if (!item || !Number.isFinite(Number(item.d[0])) || !mode.includes("streaming")) {
             if (quotes[code]) quotes[code].connected = false;
             continue;
           }
@@ -154,6 +183,7 @@
             ? `${Math.round(delaySeconds / 60)}m delayed` : "Indicative");
         }
       } catch (_) {
+        if (version !== pollVersion) return;
         for (const code of codes) if (quotes[code]) quotes[code].connected = false;
       }
     }
@@ -173,10 +203,11 @@
       const wanted = selected.filter((code) => code !== "USD" && code !== "BTC");
       try {
         await Promise.allSettled([
-          pollFiat(wanted.filter((code) => !METALS.has(code))),
-          ...wanted.filter((code) => METALS.has(code)).map(pollMetal),
+          pollFiat(wanted.filter((code) => !METALS.has(code) && !isCrypto(code)), version),
+          ...wanted.filter((code) => METALS.has(code)).map((code) => pollMetal(code, version)),
+          ...wanted.filter(isCrypto).map((code) => pollCrypto(code, version)),
         ]);
-        onQuote?.(current());
+        if (version === pollVersion) onQuote?.(current());
       } finally {
         if (version === pollVersion) {
           polling = false;
@@ -186,14 +217,14 @@
     }
 
     function setSelection(codes) {
-      const next = [...new Set(codes.filter((code) => code && code !== "USD" && !SNAPSHOT_ONLY.has(code) && !isSnapshotOnly(code)))];
+      const next = [...new Set(codes.filter((code) => code && code !== "USD" && !SNAPSHOT_ONLY.has(code)))];
       if (next.join("|") === selected.join("|")) return;
       selected = next;
       pollVersion += 1;
       polling = false;
       for (const controller of controllers) controller.abort();
       scheduleStatus();
-      if (selected.includes("BTC")) btc?.start();
+      if (started && selected.includes("BTC")) btc?.start();
       else btc?.stop();
       schedule(0);
     }
@@ -216,17 +247,21 @@
       btc?.stop();
     }
 
-    document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "hidden") {
-        clearTimeout(timer);
-        clearTimeout(statusTimer);
-        for (const controller of controllers) controller.abort();
-      } else if (started) {
-        onQuote?.(current());
-        scheduleStatus();
-        schedule(0);
-      }
-    });
+    function resume() {
+      if (!started) return;
+      pollVersion += 1;
+      polling = false;
+      clearTimeout(timer);
+      clearTimeout(statusTimer);
+      for (const controller of controllers) controller.abort();
+      if (document.visibilityState === "hidden") return;
+      onQuote?.(current());
+      scheduleStatus();
+      schedule(0);
+    }
+
+    document.addEventListener("visibilitychange", resume);
+    window.addEventListener("online", resume);
     window.addEventListener("pagehide", stop);
     window.addEventListener("pageshow", start);
     return { start, stop, setSelection, current };

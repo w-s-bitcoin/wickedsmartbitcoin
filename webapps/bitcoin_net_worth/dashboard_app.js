@@ -146,6 +146,10 @@ let historicalPrices = {}; // MMDDYY -> USD price, loaded from remote CSV on ini
 let fxRatesByDate = new Map();
 let fxRateDates = [];
 let fxRatesLoaded = false;
+let fxPublishedAt = 0;
+let fxFeed = null;
+let fxQuotes = {};
+let fxPaintFrame = 0;
 let fxRatesLoadingPromise = null;
 let uoaSelections = loadUoaSelections();
 let enabledUnitCodes = loadEnabledUnits();
@@ -250,26 +254,50 @@ function unitNeedsFx(unit) {
   return ["fiat", "metal"].includes(uoaUnitMeta(normalized).kind) && normalized !== "USD";
 }
 
-function currentUoaNeedsFx() {
-  return unitNeedsFx(uoaSelections.primary) || unitNeedsFx(uoaSelections.secondary);
-}
-
-function currentRowsNeedFx() {
-  const rows = [...(formState.assets || []), ...(formState.liabilities || [])];
-  return rows.some((row) => unitNeedsFx(row?.unit));
-}
-
 function currentSnapshotsNeedFx() {
   return (snapshots || []).some((snap) =>
     [...(snap.assets || []), ...(snap.liabilities || [])].some((row) => unitNeedsFx(row?.unit))
   );
 }
 
-function scheduleFxLoadIfNeeded() {
-  if (fxRatesLoaded || fxRatesLoadingPromise) return;
-  if (!currentUoaNeedsFx() && !currentRowsNeedFx() && !currentSnapshotsNeedFx()) return;
-  ensureFxRatesLoaded().then(() => {
-    renderAll();
+// Live FX is a display overlay. It never enters saved unit prices or the dated FX map.
+function currentFxQuote(code, iso) {
+  const quote = fxQuotes[code];
+  if (!quote || quote.at <= fxPublishedAt || iso !== mmddyyToIsoOrToday(mmddyy())) return null;
+  return quote;
+}
+
+function presentFxQuotes() {
+  if (fxPaintFrame || document.visibilityState === "hidden") return;
+  fxPaintFrame = requestAnimationFrame(() => {
+    fxPaintFrame = 0;
+    if (document.visibilityState === "hidden") return;
+    if (isAssetLiabilityEditorFocused()) {
+      pendingQuoteUiUpdate = true;
+      updateKPIs();
+    } else {
+      applyBackgroundQuoteUiRefresh();
+    }
+  });
+}
+
+function scheduleFxLoadIfNeeded(checkPublication = false) {
+  const codes = liveAccessLocked ? [] : [...new Set([uoaSelections.primary, uoaSelections.secondary,
+    ...[...(formState.assets || []), ...(formState.liabilities || [])].map(row => normalizeUnit(row.unit))
+  ].filter(unitNeedsFx))].sort();
+  if (!fxFeed && codes.length) {
+    fxFeed = window.WSBUoaLiveQuotes.create({ onQuote(quotes) {
+      fxQuotes = quotes;
+      presentFxQuotes();
+    } });
+    fxFeed.start();
+  }
+  fxFeed?.setSelection(codes);
+  if (fxRatesLoadingPromise || (fxRatesLoaded && !checkPublication)
+      || (!codes.length && !currentSnapshotsNeedFx()) || document.visibilityState === "hidden") return;
+  const prior = fxPublishedAt;
+  ensureFxRatesLoaded(checkPublication).then(() => {
+    if (fxPublishedAt !== prior) presentFxQuotes();
   }).catch((err) => {
     console.warn("Could not load UoA FX rates:", err);
   });
@@ -1306,7 +1334,8 @@ function renderMarketQuoteStatus(snap, dateKey) {
       .filter((row) => Number(row.value ?? row.amount) !== 0).map((row) => normalizeUnit(row.unit))]);
   const missing = [...codes].filter((code) => usdPerUnit(code, snap.btcusd, dateKey) === null);
   const marketCodes = [...codes].filter(unitNeedsMarket);
-  status.hidden = marketQuoteStatusDismissed || (!missing.length && !marketCodes.length);
+  const fxCodes = [...codes].filter(unitNeedsFx);
+  status.hidden = marketQuoteStatusDismissed || (!missing.length && !marketCodes.length && !fxCodes.length);
   status.replaceChildren();
   if (status.hidden) return;
   const description = document.createElement("span");
@@ -1325,6 +1354,15 @@ function renderMarketQuoteStatus(snap, dateKey) {
       ? `Estimated · BTC ${adjustment >= 0 ? "+" : ""}${Number(adjustment.toFixed(2))}% · ` : "";
     return `${code}: ${formatUsd(price)}${uoaUnitMeta(code).kind === "stock" ? "/share" : ""} (${estimate}${source})`;
   });
+  for (const code of fxCodes) {
+    const price = usdPerUnit(code, snap.btcusd, dateKey);
+    if (price === null) continue;
+    const quote = currentFxQuote(code, iso);
+    const source = quote ? `${quote.source} · ${quote.delay}${quote.live ? "" : " · retained"}`
+      : `Published ${fxDateOnOrBefore(iso)}`;
+    summaries.push(`${code}: ${price.toLocaleString("en-US", { style: "currency", currency: "USD",
+      maximumSignificantDigits: 7 })} (${source})`);
+  }
   description.textContent = [missing.length ? `Missing prices: ${missing.join(", ")}. Affected totals show —.` : "",
     ...summaries, marketCodes.length ? "History uses dated or last saved prices; dates without a price are omitted from charts." : ""].filter(Boolean).join(" ");
   status.append(description);
@@ -2049,7 +2087,13 @@ function resumeAutoQuoteRefresh() {
   startAutoQuoteRefresh();
 }
 
+window.addEventListener("online", () => scheduleFxLoadIfNeeded(true));
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") scheduleFxLoadIfNeeded(true);
+});
+
 function requestBackgroundQuoteRefresh() {
+  scheduleFxLoadIfNeeded(true);
   if (isManualOverrideActive()) return;
   if (isAssetLiabilityEditorFocused()) {
     pendingBackgroundQuoteRefresh = true;
@@ -3322,6 +3366,8 @@ function usdPerUnit(unitRaw, btcusdRaw, dateKey, unitPrices = null) {
     const rate = Number(unitPrices?.[unit]);
     return rate > 0 && Number.isFinite(rate) ? rate : marketUsdPrice(unit, iso);
   }
+  const quote = currentFxQuote(unit, iso);
+  if (quote) return quote.usd;
   const row = fxRatesByDate.get(iso) || fxRatesByDate.get(fxDateOnOrBefore(iso));
   const value = Number(row?.[unit]);
   return Number.isFinite(value) && value > 0 ? value : null;
@@ -5857,6 +5903,8 @@ function parseCsvRow(line) {
       }
     }
   }
+  // Unreported crypto observations leave trailing empty columns in the FX file.
+  if (line.endsWith(",")) fields.push("");
   return fields;
 }
 
@@ -5873,16 +5921,27 @@ function parseCsv(text) {
   });
 }
 
-async function ensureFxRatesLoaded() {
-  if (fxRatesLoaded) return true;
+async function fxPublicationTime() {
+  const res = await fetch("../uoa/webapp_data/last_updated.txt", {
+    cache: "no-store", signal: AbortSignal.timeout(12000)
+  });
+  const at = res.ok && window.WSBUoaLiveQuotes.publishedInstant(await res.text());
+  if (!at) throw new Error("Invalid UoA publication marker");
+  return at;
+}
+
+async function ensureFxRatesLoaded(checkPublication = false) {
+  if (fxRatesLoaded && !checkPublication) return true;
   if (fxRatesLoadingPromise) return fxRatesLoadingPromise;
 
   fxRatesLoadingPromise = (async () => {
+    const publication = await fxPublicationTime();
+    if (publication <= fxPublishedAt) return true;
     let text = "";
     let loaded = false;
     for (const url of FX_RATE_URLS) {
       try {
-        const res = await fetch(url, { cache: "no-cache" });
+        const res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(30000) });
         if (!res.ok) continue;
         text = await res.text();
         loaded = true;
@@ -5900,7 +5959,7 @@ async function ensureFxRatesLoaded() {
     const dateIndex = headers.indexOf("date");
     const codeIndex = new Map();
     UOA_UNITS.forEach((unit) => {
-      if (unit.code === "BTC" || unit.code === "USD") return;
+      if (!unitNeedsFx(unit.code)) return;
       const idx = headers.indexOf(`${unit.code.toLowerCase()}usd`);
       if (idx >= 0) codeIndex.set(unit.code, idx);
     });
@@ -5910,7 +5969,9 @@ async function ensureFxRatesLoaded() {
     for (let i = 1; i < lines.length; i++) {
       const parts = parseCsvRow(lines[i]);
       const iso = String(parts[dateIndex] || "").trim();
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) continue;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(iso) || parts.length !== headers.length) {
+        throw new Error("Malformed UoA daily rate row");
+      }
       const row = {};
       codeIndex.forEach((idx, code) => {
         const value = Number(parts[idx]);
@@ -5922,8 +5983,17 @@ async function ensureFxRatesLoaded() {
       }
     }
 
+    dates.sort();
+    const latest = byDate.get(dates.at(-1));
+    const previous = fxRatesByDate.get(fxRateDates.at(-1));
+    if (!latest || fxRateDates.some(day => !byDate.has(day))
+        || Object.keys(previous || {}).some(code => !latest[code])
+        || new Set(dates).size !== dates.length || await fxPublicationTime() !== publication) {
+      throw new Error("Incomplete or changing UoA rate publication");
+    }
+    fxPublishedAt = publication;
     fxRatesByDate = byDate;
-    fxRateDates = dates.sort();
+    fxRateDates = dates;
     fxRatesLoaded = true;
     return true;
   })().finally(() => {

@@ -1,5 +1,5 @@
 /* Optional Net Worth units. Personal holdings never leave the dashboard.
- * BTC, fiat and metals retain the dashboard's existing published rate sources.
+ * The dashboard handles BTC, fiat and metal feeds separately from this catalogue.
  * Coinbase spot/date API: https://docs.cdp.coinbase.com/coinbase-app/track-apis/prices
  * Stocks and ETFs use the public, delayed TradingView scanner used by DCA Comparison.
  * BTCFX uses CNBC's public daily NAV quote, with its pricing date kept intact.

@@ -764,7 +764,8 @@
     menu.style.setProperty(shiftProperty, "0px");
     const rect = menu.getBoundingClientRect();
     const margin = 8;
-    const viewportWidth = window.innerWidth || document.documentElement.clientWidth || rect.right;
+    // The root client width excludes the scrollbar that can overlap the last option.
+    const viewportWidth = document.documentElement.clientWidth || window.innerWidth || rect.right;
     let shiftX = 0;
     if (rect.left < margin) shiftX = margin - rect.left;
     else if (rect.right > viewportWidth - margin) shiftX = (viewportWidth - margin) - rect.right;
