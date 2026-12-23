@@ -75,7 +75,13 @@ can raise today's provisional high or set a new ATH, while the latest spot price
 drives the current drawdown and chart guide.
 Historical playback remains published, and an export ending at the latest day
 captures one quote and block height for its final frame and hold.
-Moving Average uses the same feed on its dashboard and home card to update the
+Price Distribution and Moving Average pair the price timestamp with the
+latest block in Updated. Hover over either homepage chart to see the height,
+also available to screen readers. A new block never adds a day or a close.
+The shared network feed and the node's per-block publication update the
+height independently of the hourly daily history.
+
+Moving Average uses the shared BTC/USD feed on its dashboard and home card to update the
 current Bitcoin price and the selected moving average endpoints. Each line can
 use a simple (SMA) or exponential (EMA) average of daily, Sunday, or calendar
 month-end closes. Current SMA uses the current price and N−1 prior closes;

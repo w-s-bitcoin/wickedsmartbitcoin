@@ -32,6 +32,10 @@ class Handler(QuietHandler):
 def check(cdp: CdpSocket, origin: str, artifact_dir: Path | None = None) -> None:
     # Replace the shared feed at its script boundary; no live endpoints are used.
     cdp.command("Page.addScriptToEvaluateOnNewDocument", {"source": """
+      window.WebSocket = undefined;
+      const readFile = window.fetch.bind(window);
+      window.fetch = (url, ...args) => String(url).includes('mempool.space') || String(url).includes('top_kpis.json')
+        ? Promise.resolve(new Response('', { status: 503 })) : readFile(url, ...args);
       Object.defineProperty(window, 'WSBBitcoinSpotPrice', { configurable: true,
         set(api) {
           let quote = null, live = false, callback, quoteAt;

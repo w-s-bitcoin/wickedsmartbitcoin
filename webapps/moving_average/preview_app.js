@@ -2,6 +2,8 @@
   "use strict";
   const M = window.WSBMovingAverageModel, G = window.WSBMovingAverageCharts;
   const lines = [{ period: 200, unit: "day", type: "sma" }, { period: 200, unit: "week", type: "sma" }];
+  const canvas = document.getElementById("movingAveragePreview");
+  const presentHeight = window.WSBPreviewShared.createBlockHeight(canvas, "moving_average.png");
   let installed = null, displayModel = null, series = [], refresher = null;
   const spotFeed = window.WSBBitcoinSpotPrice?.create({
     onQuote: () => refresher?.requestPresent("spot-quote"),
@@ -17,7 +19,7 @@
       const nextSeries = lines.map((line) => M.calculateCurrent(nextModel, line));
       displayModel = nextModel; series = nextSeries;
     }
-    const canvas = document.getElementById("movingAveragePreview"), { ctx, width, height } = G.setup(canvas);
+    const { ctx, width, height } = G.setup(canvas);
     canvas.dataset.priceSource = displayModel.liveQuote ? (spotFeed?.isLive?.(displayModel.liveQuote) ? "live" : "retained") : "published";
     canvas.dataset.endDate = displayModel.rows.at(-1).date;
     G.composite(ctx, width, height, { model: displayModel, series, lines, endIndex: displayModel.rows.length - 1,
@@ -26,6 +28,7 @@
       priceLineWidths: [1.3, 2.2, 1.3],
       previewInsets: window.WSBPreviewShared.chartInsets(width, height),
       scales: ["log", "linear", "linear"], theme: document.documentElement.dataset.theme, compact: true });
+    presentHeight(installed.model.rows);
   }
   window.WSBPreviewShared?.initThemeSync({ onThemeChanged: () => refresher?.requestPresent("theme") });
   refresher = window.WSBPreviewShared.createDataRefresher({ filename: "moving_average.png", urls: [M.MARKER_URL],

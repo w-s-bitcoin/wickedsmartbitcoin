@@ -25,11 +25,15 @@ The latest day's unfinished observation is provisional. The shared BTC/USD feed
 updates its price and moves that one observation between bands when needed.
 Completed days never change with a quote. A green dot means a recent quote;
 gray identifies retained or published values, with accessible source text.
-Updated follows the accepted quote, alongside the published block height.
+Updated pairs the price timestamp with the latest block from the shared
+network feed or the node's per-block publication. The daily snapshot supplies
+the initial height if both are offline. Hover over the homepage chart to
+read the block height, also exposed to screen readers. A new block never
+adds a day or moves a price between bands.
 Historical and paused interactive views use published prices. Exports ending at
-the latest date refresh and capture a quote just before the PNG or final video
+the latest date refresh and capture a quote and height before the PNG or final video
 frame is drawn, including explicitly selected or paused latest dates. The final
-frame and ending hold share that captured quote; earlier dates remain published.
+frame and ending hold share both values. Earlier dates remain published.
 
 The shell uses the same shared end-date calendar, timeline, playback,
 export settings, timezone, Copy Link, and reset/undo components as the other
@@ -71,6 +75,7 @@ Validation from the repository root:
 
 ```bash
 bash scripts/check_all_dashboards.sh
+python3 scripts/test_dashboard_chain_live_browser.py price_distribution
 python3 scripts/test_price_distribution_browser.py --artifacts /private/tmp/price-distribution-exports
 python3 scripts/test_mined_supply_price_browser.py
 python3 scripts/test_pages_build.py

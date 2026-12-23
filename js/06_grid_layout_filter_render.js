@@ -13,7 +13,7 @@ const DASHBOARD_CARD_PREVIEW_SPECS = Object.freeze({
     height: 720,
   },
   'moving_average.png': {
-    url: 'webapps/moving_average/preview.html?v=20261028-card-bottom',
+    url: 'webapps/moving_average/preview.html?v=20261223-daily-blocks',
     width: 1280,
     height: 720,
   },
@@ -38,7 +38,7 @@ const DASHBOARD_CARD_PREVIEW_SPECS = Object.freeze({
     height: 360,
   },
   'price_distribution.png': {
-    url: 'webapps/price_distribution/preview.html?v=20261028-card-bottom',
+    url: 'webapps/price_distribution/preview.html?v=20261223-daily-blocks',
     width: 1280,
     height: 720,
   },
@@ -833,10 +833,24 @@ function startDashboardPreviewReadyPolling(card) {
   window.setTimeout(poll, 0);
 }
 
+function syncDashboardPreviewHeight(card) {
+  if (!card.preview.blockLabel) return;
+  const link = card.wrapper.closest('.chart-container');
+  if (!link) return;
+  if (card.preview.available) {
+    link.title = card.preview.blockLabel;
+    link.setAttribute('aria-description', card.preview.blockLabel);
+  } else {
+    link.removeAttribute('title');
+    link.removeAttribute('aria-description');
+  }
+}
+
 function setDashboardPreviewAvailability(card, available) {
   if (!card?.preview || !card.wrapper) return;
   card.preview.available = available === true;
   card.wrapper.classList.toggle('preview-live', card.preview.available);
+  syncDashboardPreviewHeight(card);
   if (card.preview.available) markGridCardReady(card);
 }
 
@@ -845,12 +859,21 @@ function setupDashboardPreviewReadyListener() {
   setupDashboardPreviewReadyListener.bound = true;
   window.addEventListener('message', (event) => {
     if (window.location.protocol !== 'file:' && event.origin !== window.location.origin) return;
-    if (event.data?.type !== 'wsb-preview-ready') return;
+    const isHeight = event.data?.type === 'wsb-preview-height';
+    if (!isHeight && event.data?.type !== 'wsb-preview-ready') return;
     const filename = String(event.data.filename || '').trim().toLowerCase();
     for (const card of cardByFilename.values()) {
       const preview = card?.preview;
       if (!preview?.iframe || preview.iframe.contentWindow !== event.source) continue;
       if (filename && String(preview.filename || '').trim().toLowerCase() !== filename) continue;
+      if (isHeight) {
+        const { height, source } = event.data;
+        if (!['price_distribution.png', 'moving_average.png'].includes(filename)) return;
+        if (!Number.isSafeInteger(height) || height <= 0 || typeof source !== 'string') return;
+        preview.blockLabel = `${source} ${height.toLocaleString('en-US')}`;
+        syncDashboardPreviewHeight(card);
+        return;
+      }
       setDashboardPreviewAvailability(card, event.data.available === true);
       return;
     }

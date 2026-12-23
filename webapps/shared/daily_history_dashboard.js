@@ -125,7 +125,7 @@ window.WSBDailyHistoryDashboard = function (config) {
       $("priceChip").title = sourceDescription;
     }
     $("chipUpdated").title = row.blockSource
-      ? `${sourceDescription} ${row.blockSource} ${s.height} mined at ${new Date(row.minedAt).toISOString()}. Supply includes all scheduled subsidies.`
+      ? `${sourceDescription} ${row.blockSource} ${s.height} mined at ${new Date(row.minedAt).toISOString()}.${config.blockNote ? " " + config.blockNote : ""}`
       : `${sourceDescription} Block height and historical observations are from the publication at ${row.timestamp} UTC.`;
     for (const [id, value] of config.kpis(s)) $(id).textContent = value;
     if (config.blockSearch) {

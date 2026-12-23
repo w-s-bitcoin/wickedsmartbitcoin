@@ -215,6 +215,14 @@ less, range presets scroll horizontally so every button remains reachable.
 Data installation is deferred during a slider drag or video export and rechecked
 after release; ordinary playback can continue through complete data refreshes.
 
+In the latest view, Updated pairs the price timestamp with the current block.
+The shared network feed and the node's per-block publication update the height
+independently. The daily publication supplies a fallback when both are offline.
+Hover over the homepage chart to read the height, also exposed to screen readers.
+Blocks never count as new closes or trigger an average recalculation. Latest
+PNGs and final video frames capture the height alongside the price, with the
+same values held through the last frame. Historical exports use daily heights.
+
 `prepareCandidate()` reads the publication marker, checks the SHA-256 hash of
 the exact CSV bytes, verifies row count, first/latest dates, latest timestamp,
 and block height, and constructs a detached model. Initial loads reread the
@@ -268,6 +276,7 @@ Run the focused calculation and publication checks from the repository root:
 node --test scripts/test_moving_average_model.mjs
 node --test scripts/test_calendar_ticks.mjs
 node --test scripts/test_export_branding.mjs
+python3 scripts/test_dashboard_chain_live_browser.py moving_average
 python3 scripts/test_moving_average_browser.py
 python3 scripts/test_moving_average_export_browser.py
 ```

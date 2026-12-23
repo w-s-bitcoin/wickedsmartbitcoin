@@ -158,6 +158,15 @@
       ctx.fillStyle = colors.fg; ctx.fillText(statistic(series[i]?.[endIndex]), valueX, y);
     });
     B.drawWordmark(ctx, l.logo, { theme });
+    const heightAtFrame = options.blockHeight ?? row.height;
+    if (Number.isSafeInteger(heightAtFrame)) {
+      ctx.save();
+      font(ctx, 64 / 3);
+      ctx.textAlign = "center";
+      ctx.fillStyle = colors.fg;
+      ctx.fillText(`Block ${heightAtFrame.toLocaleString("en-US")}`, l.logo.x + l.logo.width / 2, l.logo.y + 74);
+      ctx.restore();
+    }
     // Fixed right-hand gutters fit the axis text without shifting plots as
     // prices change or the selected scale switches between linear and log.
     l.plots.slice(0, 1 + active.length).forEach((rect, i) => plot(ctx, rect, options, i, active, colors));

@@ -2,6 +2,7 @@
   "use strict";
   const P = window.WSBPreviewShared, Chart = window.WSBPriceDistributionChart;
   const canvas = document.getElementById("previewCanvas");
+  const presentHeight = P.createBlockHeight(canvas, "price_distribution.png");
   let installed = null, refresher;
   const spotFeed = window.WSBBitcoinSpotPrice?.create({ onQuote: () => refresher?.requestPresent("live-price") });
   function render() {
@@ -14,6 +15,7 @@
     Chart.render(ctx, width, height, visibleRows, visibleRows.length - 1,
       { theme: document.documentElement.dataset.theme === "light" ? "light" : "dark", preview: true, previewInsets: P.chartInsets(width, height) });
     canvas.dataset.endDate = installed.rows.at(-1).iso;
+    presentHeight(installed.rows);
     return true;
   }
   P.initThemeSync({ onThemeChanged: () => refresher?.requestPresent("theme") });

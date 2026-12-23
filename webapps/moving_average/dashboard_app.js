@@ -86,6 +86,17 @@
     return usesLivePrice() ? viewWithQuote(model, state.lines, idx(state.currentIso), installed.publishedAt, selectedQuote())
       : { model, series, endIndex: idx(state.currentIso), current: false };
   }
+  const blocks = window.WSBBitcoinChainTip.createWithPublication({
+    onChange() {
+      if (!model || !display?.current || !usesLivePrice()) return;
+      if (document.hidden || exporting || rangeDrag || endScrub.active || chartDragging) { needsPaint = true; return; }
+      // A block never counts as a new close or invalidates the average cache.
+      syncPriceSource(display);
+    },
+  });
+  function currentTip(rows) {
+    return blocks.current(rows.at(-1).height, rows.at(-2)?.height);
+  }
   function syncPriceSource(view) {
     const quote = view.model.liveQuote, live = !!quote && !!spotFeed?.isLive(quote);
     const chip = $("priceChip"), source = quote ? (live ? "live" : "retained") : "published";
@@ -94,16 +105,19 @@
     chip.title = quote
       ? `${live ? "Green" : "Gray"} dot: ${quote.source} BTC/USD quote at ${new Date(quote.at).toISOString()}${live ? "" : "; no quote arrived in the last 60 seconds"}. Current moving averages include this unfinished period and prior completed closes. Published history runs through ${model.rows.at(-1).date}.`
       : `Gray dot: published BTC/USD price for ${view.model.rows[view.endIndex].date}. ${view.current ? "Current moving averages include this price as the unfinished period." : "Historical moving averages use prior completed closes."}`;
-    const height = installed.latestHeight;
+    const tip = view.current ? currentTip(model.rows) : null;
+    const height = tip?.height ?? installed.latestHeight;
     if (quote) {
       const parts = new Intl.DateTimeFormat("en-CA", { timeZone: state.timeZone, year: "numeric", month: "2-digit", day: "2-digit",
         hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false, timeZoneName: "short" }).formatToParts(new Date(quote.at));
       const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
       updated.setText(`${values.year}-${values.month}-${values.day} ${values.hour}:${values.minute}:${values.second} (${values.timeZoneName || state.timeZone}) | ${height.toLocaleString("en-US")}`);
     } else updated.setUpdated(installed.publishedAt, { includeHeight: true, height });
-    $("chipUpdated").title = quote
-      ? `BTC/USD quote at ${new Date(quote.at).toISOString()}. Block ${height.toLocaleString("en-US")} is from the published snapshot at ${installed.publishedAt}.`
-      : `Published price snapshot at ${installed.publishedAt}, block ${height.toLocaleString("en-US")}.`;
+    const timestamp = quote ? `BTC/USD quote at ${new Date(quote.at).toISOString()}.`
+      : `Published price snapshot at ${installed.publishedAt}.`;
+    $("chipUpdated").title = tip
+      ? `${timestamp} ${tip.source} ${height.toLocaleString("en-US")} mined at ${new Date(tip.minedAt).toISOString()}.`
+      : `${timestamp} Block ${height.toLocaleString("en-US")} from the daily price publication.`;
   }
   function presentLivePrice() {
     if (!model) return;
@@ -587,6 +601,7 @@
     const reference = E.getDimensions({ ...outputSettings, quality: "720" });
     ctx.scale(dimensions.width / reference.width, dimensions.height / reference.height);
     G.composite(ctx, reference.width, reference.height, { model: snapshot.model, series: snapshot.series, lines: snapshot.lines, scales: snapshot.scales,
+      blockHeight: snapshot.blockHeight ?? snapshot.model.rows[endIndex].height,
       startIndex: snapshot.startIndex, endIndex, theme: outputSettings.theme || snapshot.theme });
   }
   function exportSnapshot() { return { ...capture(), model, series: series.slice(), startIndex: idx(state.startIso), currentIndex: idx(state.currentIso),
@@ -594,7 +609,8 @@
   function liveExportSnapshot(snapshot) {
     if (!snapshot.useLivePrice) return snapshot;
     const view = viewWithQuote(snapshot.model, snapshot.lines, snapshot.currentIndex, snapshot.publishedAt, selectedQuote(snapshot.publishedAt));
-    return { ...snapshot, model: view.model, series: view.series, currentIndex: view.endIndex, currentIso: view.model.rows[view.endIndex].date };
+    const blockHeight = currentTip(snapshot.model.rows)?.height ?? snapshot.model.rows.at(-1).height;
+    return { ...snapshot, blockHeight, model: view.model, series: view.series, currentIndex: view.endIndex, currentIso: view.model.rows[view.endIndex].date };
   }
   async function imageExport() {
     if (!model || exporting) return;
@@ -842,9 +858,10 @@
   refresh.register({ getInstalledSignature: () => installed?.signature || "",
     prepare: (context) => M.prepareCandidate(context), validate: (candidate) => M.validateCandidate(candidate, installed), commit: install });
   spotFeed = window.WSBBitcoinSpotPrice?.create({ onQuote: presentLivePrice }) || null;
+  blocks.start();
   spotFeed?.start();
-  window.addEventListener("pagehide", () => { spotFeed?.stop(); finishScaleTransitions(); needsPaint = true; });
-  window.addEventListener("pageshow", () => { spotFeed?.start(); if (needsPaint) render(); presentLivePrice(); });
+  window.addEventListener("pagehide", () => { blocks.stop(); spotFeed?.stop(); finishScaleTransitions(); needsPaint = true; });
+  window.addEventListener("pageshow", () => { blocks.start(); spotFeed?.start(); if (needsPaint) render(); presentLivePrice(); });
   // Read-only state is useful to diagnostics and browser contract tests.
   window.WSBMovingAverageDashboard = { getState: capture, getModel: () => model, getSeries: () => series,
     getDisplayModel: () => display?.model || model, getDisplaySeries: () => display?.series || series,

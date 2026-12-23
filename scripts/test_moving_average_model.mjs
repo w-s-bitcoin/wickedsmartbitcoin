@@ -365,6 +365,11 @@ test("preview live quotes respect hidden presentation, publication supersession,
       },
     },
     WSBPreviewShared: {
+      createBlockHeight: (element, filename) => {
+        assert.equal(element, canvas);
+        assert.equal(filename, "moving_average.png");
+        return (publishedRows) => { canvas.blockRows = publishedRows; };
+      },
       initThemeSync: () => {},
       chartInsets: () => ({ top: 16, bottom: 16, left: 16, right: 16 }),
       createDataRefresher: (options) => {
@@ -388,6 +393,7 @@ test("preview live quotes respect hidden presentation, publication supersession,
   onQuote(selectedQuote);
   assert.equal(frames.at(-1).model.rows.at(-1).price, 9999);
   assert.equal(canvas.dataset.priceSource, "live");
+  assert.equal(canvas.blockRows, model.rows, "block fallback uses the validated daily model");
   assert.equal(canvas.dataset.endDate, model.rows.at(-1).date);
   for (const [index, values] of frames.at(-1).series.entries()) {
     assert.deepEqual(values.slice(0, -1), published.series[index].slice(0, -1));

@@ -566,7 +566,34 @@
     requestAnimationFrame(waitForPaint);
   }
 
+  // Date-based charts keep the same pixels when only the block changes.
+  function createBlockHeight(canvas, filename) {
+    const label = canvas.getAttribute("aria-label");
+    let rows;
+    const feed = window.WSBBitcoinChainTip.createWithPublication({ onChange: present });
+    function present() {
+      if (!rows?.length || document.hidden) return;
+      const tip = feed.current(rows.at(-1).height, rows.at(-2)?.height);
+      const height = tip?.height ?? rows.at(-1).height;
+      const source = tip?.source || "Daily publication";
+      if (Number(canvas.dataset.height) === height && canvas.dataset.blockSource === source) return;
+      canvas.dataset.height = height;
+      canvas.dataset.blockSource = source;
+      canvas.setAttribute("aria-label", `${label}. ${source} ${height.toLocaleString("en-US")}`);
+      if (window.parent !== window) {
+        window.parent.postMessage({ type: "wsb-preview-height", filename, height, source },
+          location.protocol === "file:" ? "*" : location.origin);
+      }
+    }
+    document.addEventListener("visibilitychange", present);
+    window.addEventListener("pagehide", () => feed.stop());
+    window.addEventListener("pageshow", () => { feed.start(); present(); });
+    feed.start();
+    return (publishedRows) => { rows = publishedRows; present(); };
+  }
+
   window.WSBPreviewShared = {
+    createBlockHeight,
     chartInsets,
     SIGNATURE_SEPARATOR,
     createDataRefresher,

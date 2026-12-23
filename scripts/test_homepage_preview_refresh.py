@@ -313,6 +313,12 @@ FETCH_HARNESS_TEMPLATE = r"""
     } catch (_) {}
   }
 
+  if (pathname === '/webapps/price_distribution/preview.html') {
+    window.WebSocket = undefined;
+    const readFile = window.fetch.bind(window);
+    window.fetch = (input, ...args) => new URL(input.url || input, location.href).origin === location.origin
+      ? readFile(input, ...args) : Promise.resolve(new Response('', {status:503}));
+  }
   if (!spec) return;
   // Publication fixtures isolate live quotes and blocks, which have separate
   // browser regressions and must not repaint during marker assertions.
@@ -1357,6 +1363,20 @@ def test_homepage_integration(cdp: CdpSocket, server_port: int):
         ),
         timeout=90,
         description="all homepage previews ready",
+    )
+    wait_for(
+        lambda: cdp.evaluate("""
+          ['price_distribution.png', 'moving_average.png'].every(filename => {
+            const frame = document.querySelector(`iframe[data-filename="${filename}"]`);
+            const link = frame.closest('.chart-container');
+            const canvas = frame.contentDocument.querySelector('canvas');
+            const height = Number(canvas?.dataset.height);
+            return height > 0 && link.title.includes(height.toLocaleString('en-US'))
+              && link.getAttribute('aria-description') === link.title;
+          })
+        """),
+        timeout=15,
+        description="block heights on homepage links",
     )
     if not cdp.evaluate(
         f"Array.from(document.querySelectorAll('.dashboard-preview-poster')).length === {len(ALL_FILENAMES)} "

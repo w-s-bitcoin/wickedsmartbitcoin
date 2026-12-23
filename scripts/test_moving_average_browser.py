@@ -57,6 +57,7 @@ FIXTURE = r"""
   window.fetch = async (input, options) => {
     const url = new URL(typeof input === 'string' ? input : input.url, location.href);
     if (url.origin !== location.origin) throw new Error('External feeds disabled in fixture');
+    if (url.pathname.endsWith('/top_kpis.json')) return new Response('', {status:503});
     if (url.pathname === '/assets/daily_price_metadata.json') {
       fixture.markers++;
       const marker = fixture.publication ? {...fixture.publication.marker} : await (await originalFetch(input, options)).json();
@@ -1256,7 +1257,7 @@ def check_live_price(cdp, direct):
         assert live["averageLabels"][i] == live["expectedAverageLabels"][i], live
     assert live["panelPrices"] == [quoted]*3, live
     # Same-date quote timestamps can differ only by milliseconds at a day end;
-    # Updated must still retain the published block height.
+    # With both block sources unavailable, Updated retains the daily publication height.
     assert live["updated"].endswith(f"{baseline['marker']['latest_block_height']:,}"), live
     dashboard(cdp, "const canvas=d.querySelector('#historyChart'),r=canvas.getBoundingClientRect(),p=w.__maFixture.livePanels.historyChart.geometry.plot;canvas.dispatchEvent(new w.PointerEvent('pointermove',{clientX:r.left+p.right,clientY:r.top+p.top+p.height/2,bubbles:true}));")
     assert dashboard(cdp, f"return !d.querySelector('#chartTooltip').hidden && d.querySelector('#chartTooltip').textContent.includes(w.WSBMovingAverageCharts.money({quoted}));")

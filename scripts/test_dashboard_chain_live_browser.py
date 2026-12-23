@@ -140,7 +140,7 @@ SHIM = r"""
   intercept('WSBBitcoinChainTip',api=>({...api,create(options){const feed=api.create(options);f.feeds.push(feed);return feed;}}));
   intercept('WSBBitcoinSpotPrice',api=>({...api,create({onQuote}){
     let price=100000;
-    const quote=()=>({price,at:f.now,receivedAt:f.now,source:'Isolated quote'});
+    const quote=()=>({price,at:f.quoteTime??f.now,receivedAt:f.quoteTime??f.now,source:'Isolated quote'});
     f.deliverQuote=value=>{price=value;f.now++;onQuote?.(quote());};
     return {start(){onQuote?.(quote());},stop(){},newerThan(at){return f.now>(typeof at==='number'?at:Date.parse(at))?quote():null;},
       isLive(){return true;},current:quote,last:quote};
@@ -367,6 +367,63 @@ def check_days(cdp, preview):
     assert evaluate(cdp, "return f.errors;") == []
 
 
+def check_daily_chart(cdp, preview):
+    getter = ("Number(document.querySelector('canvas')?.dataset.height)" if preview else
+              "Number(document.querySelector('#updatedKpi')?.textContent.split('|').at(-1).replaceAll(',',''))")
+    value = "return " + getter
+    wait_expr(cdp, value + "===f.height && f.sockets.some(s=>s.readyState===1);", "initial daily chart block")
+    # Price Distribution registers a second startup check after its initial load.
+    if evaluate(cdp, "return !!window.WSBPriceDistributionDashboard;"):
+        wait_expr(cdp, "return f.requests.some(url=>url.includes('-verify-'));", "initial publication check")
+    height = evaluate(cdp, "return f.height;")
+    evaluate(cdp, """f.metrics=()=>{
+      const app=window.WSBMovingAverageDashboard;
+      const text=id=>document.getElementById(id)?.textContent;
+      return [text('updatedKpi')?.split('|')[0],text('kpiAge'),text('kpiPrice'),text('priceChip'),
+        app?.getDisplayModel().rows.at(-1),app?.getDisplaySeries().map(line=>line.at(-1)),
+        f.requests.filter(url=>url.includes('daily_price.csv')).length];
+    };""")
+    before = evaluate(cdp, "return f.metrics();")
+    if preview:
+        evaluate(cdp, "f.initial=document.querySelector('canvas').toDataURL();")
+    evaluate(cdp, "f.quoteTime=f.now; f.push(f.height+1);")
+    wait_expr(cdp, value + "===f.height;", "block without price or history changes")
+    assert evaluate(cdp, "return f.metrics();") == before, before
+    if preview:
+        assert evaluate(cdp, """const c=document.querySelector('canvas');
+          return c.toDataURL()===f.initial && c.getAttribute('aria-label').includes(f.height.toLocaleString('en-US'));""")
+    else:
+        assert evaluate(cdp, "return document.querySelector('#chipUpdated').title.includes('Live network block');")
+        evaluate(cdp, """
+          const draw=CanvasRenderingContext2D.prototype.fillText;
+          CanvasRenderingContext2D.prototype.fillText=function(text,...args){
+            if(!this.canvas.isConnected && String(text).includes(f.height.toLocaleString('en-US'))) f.pngBlock=text;
+            return draw.call(this,text,...args);
+          };
+          document.querySelector('#downloadImage,#downloadImageBtn').click();
+        """)
+        wait_expr(cdp, "return f.exports===1;", "latest PNG")
+        assert f"{height+1:,}" in evaluate(cdp, "return f.pngBlock||'';")
+        evaluate(cdp, """document.querySelector('#playPause,#playBtn').click();
+          document.querySelector('#pausePlayback,#pauseBtn').click();""")
+        paused = evaluate(cdp, "return [f.metrics(),document.getElementById('updatedKpi').textContent];")
+        pushed(cdp, height + 2)
+        assert evaluate(cdp, "return [f.metrics(),document.getElementById('updatedKpi').textContent];") == paused
+        evaluate(cdp, "document.querySelector('#stopPlayback,#stopBtn').click();")
+        wait_expr(cdp, value + "===f.height;", "latest height after playback")
+    pushed(cdp, height + 1008)
+    wait_expr(cdp, value + "===f.height;", "week-long gap")
+    pushed(cdp, height + 1007, authoritative=True, reorg=True)
+    wait_expr(cdp, value + "===f.height;", "shorter replacement branch")
+    check_lifecycle(cdp, "daily", value + ";", height + 1007)
+    publish_recovered_height(cdp)
+    wait_expr(cdp, value + "===f.height+144;", "node publication with public feed offline")
+    source = ("document.querySelector('canvas').dataset.blockSource" if preview else
+              "document.querySelector('#chipUpdated').title")
+    assert evaluate(cdp, "return " + source + ".includes('Published block');")
+    assert evaluate(cdp, "return f.errors;") == []
+
+
 def check_mined(cdp, preview):
     wait_expr(cdp, "return f.mined?.height===f.height && f.sockets.some(s=>s.readyState===1);", "initial mined supply")
     height = evaluate(cdp, "return f.height;")
@@ -544,7 +601,7 @@ def check_issuance_export(cdp, chart_height, next_height):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     checks = {"eoe_growth": check_eoe, "issuance_rate": check_issuance, "mined_supply_price": check_mined,
-              "days_since_ath": check_days}
+              "days_since_ath": check_days, "price_distribution": check_daily_chart, "moving_average": check_daily_chart}
     parser.add_argument("targets", nargs="*", choices=list(checks))
     parser.add_argument("--preview-only", action="store_true")
     args = parser.parse_args()
