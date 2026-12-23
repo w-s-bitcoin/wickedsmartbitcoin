@@ -1,10 +1,10 @@
 {
   "affected_address_count": 0,
   "changed_row_count": 0,
-  "last_checked_block_time": 1797984310,
-  "last_checked_hash": "000000000000000000016e62c010c0d605ff5e41a640ee0abd6e50544e10cf3e",
-  "last_checked_height": 981246,
-  "previous_checked_height": 981245,
+  "last_checked_block_time": 1797988304,
+  "last_checked_hash": "000000000000000000007fcf81bdd19368026b5f31ad560dd211f4acc9cbccd4",
+  "last_checked_height": 981256,
+  "previous_checked_height": 981255,
   "rollback": [
     {
       "hash": "000000000000000000003e38385d30b9cb68d5d167336bb73a6328989acb35b2",
@@ -24,6 +24,56 @@
     {
       "hash": "0000000000000000000152427c0c7c4e2ed62f256b6234db47d4fd5552dc573f",
       "height": 981245,
+      "undo": []
+    },
+    {
+      "hash": "000000000000000000016e62c010c0d605ff5e41a640ee0abd6e50544e10cf3e",
+      "height": 981246,
+      "undo": []
+    },
+    {
+      "hash": "000000000000000000020aed03706153d0ed09f10163f8c44554c4d1909ff43b",
+      "height": 981247,
+      "undo": []
+    },
+    {
+      "hash": "00000000000000000001fa818509aa8ba5721f635fccd2fd67716f3148a0fe60",
+      "height": 981248,
+      "undo": []
+    },
+    {
+      "hash": "000000000000000000019ba26736584d3726f1d9fb7c4ffd79357e7ac6b8fc35",
+      "height": 981249,
+      "undo": []
+    },
+    {
+      "hash": "0000000000000000000037e0d04dbba3ccccd52084c4c11c0315769a61535677",
+      "height": 981250,
+      "undo": []
+    },
+    {
+      "hash": "00000000000000000000bf909ec726014b2331ca474148ea3c50c5d5114ed160",
+      "height": 981251,
+      "undo": []
+    },
+    {
+      "hash": "00000000000000000000691018ce3d3d4695ac2c7708d27d4c983c8de8111c0f",
+      "height": 981252,
+      "undo": []
+    },
+    {
+      "hash": "0000000000000000000060132877cfcbf5934025dcd986398c200c8856ab6e79",
+      "height": 981253,
+      "undo": []
+    },
+    {
+      "hash": "00000000000000000000a6d924f854e325abebcc5d385f6a949522079ebac2d3",
+      "height": 981254,
+      "undo": []
+    },
+    {
+      "hash": "00000000000000000000c13c1f5f1ab807c1a716344fc3d1d1d8040f0fbfc081",
+      "height": 981255,
       "undo": []
     }
   ],
