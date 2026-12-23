@@ -441,7 +441,7 @@ FETCH_HARNESS_TEMPLATE = r"""
     const raw = typeof input === 'string' ? input : input?.url;
     const url = new URL(raw, document.baseURI);
     if (hasLiveFeed &&
-        /^(2140data\.io|api\.exchange\.coinbase\.com|api\.coinbase\.com|api\.kraken\.com|mempool\.space|api\.gold-api\.com|scanner\.tradingview\.com|api\.coingecko\.com)$/.test(url.hostname)) {
+        /^(luke\.dashjr\.org|2140data\.io|api\.exchange\.coinbase\.com|api\.coinbase\.com|api\.kraken\.com|mempool\.space|api\.gold-api\.com|scanner\.tradingview\.com|api\.coingecko\.com)$/.test(url.hostname)) {
       throw new TypeError('Live provider intentionally offline in publication fixture');
     }
     const target = url.pathname;

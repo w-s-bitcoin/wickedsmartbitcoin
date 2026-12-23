@@ -5,6 +5,13 @@ marker. Live quotes can project the current endpoint through the existing
 `../shared/ath_live_price.js` helper; historical observations remain published. Do not
 run producers or rewrite live data to test presentation changes.
 
+The dashboard and home card check the current UTC daily candle on load,
+reconnect, tab return and every five visible minutes. Coinbase is primary
+and Kraken is the fallback. The provisional high combines the published high,
+the candle high and observed spot quotes for that day. The daily high tooltip
+identifies the exchange. Only a spot quote can extend the timeline to a new
+day before publication. Historical views keep the published highs.
+
 ## Live height
 
 The latest view pairs the price timestamp in Updated with a height from

@@ -23,7 +23,7 @@ const DASHBOARD_CARD_PREVIEW_SPECS = Object.freeze({
     height: 720,
   },
   'days_since_ath.png': {
-    url: 'webapps/days_since_ath/preview.html?v=20261028-card-bottom',
+    url: 'webapps/days_since_ath/preview.html?v=20261223-live-feeds',
     width: 1280,
     height: 720,
   },
@@ -63,7 +63,7 @@ const DASHBOARD_CARD_PREVIEW_SPECS = Object.freeze({
     height: 720,
   },
   'bitcoin_dominance.png': {
-    url: 'webapps/bitcoin_dominance/preview.html?v=20261223-five-heights',
+    url: 'webapps/bitcoin_dominance/preview.html?v=20261223-live-feeds',
     width: 1280,
     height: 720,
   },
@@ -73,7 +73,7 @@ const DASHBOARD_CARD_PREVIEW_SPECS = Object.freeze({
     height: 720,
   },
   'node_count.png': {
-    url: 'webapps/node_count/preview.html?v=20261223-five-heights',
+    url: 'webapps/node_count/preview.html?v=20261223-live-feeds',
     width: 1280,
     height: 720,
   },

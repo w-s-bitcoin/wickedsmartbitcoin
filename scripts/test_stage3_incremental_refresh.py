@@ -450,7 +450,7 @@ FETCH_HARNESS = r"""
     window.fetch = async (input, init) => {
       const raw = typeof input === 'string' ? input : input?.url;
       const url = new URL(raw, location.href);
-      if (hasBlocks && url.hostname === 'mempool.space') {
+      if (hasBlocks && ['mempool.space', 'luke.dashjr.org'].includes(url.hostname)) {
         throw new TypeError('Live blocks intentionally offline in publication fixture');
       }
       const refreshValue = url.searchParams.get('wsb_refresh') || '';

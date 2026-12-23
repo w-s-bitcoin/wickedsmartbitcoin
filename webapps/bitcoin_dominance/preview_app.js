@@ -66,7 +66,7 @@
   function startLiveMarketFeed() {
     if (liveMarketFeed || !window.WSBDominanceLiveMarket) return;
     liveMarketFeed = window.WSBDominanceLiveMarket.createFeed({
-      getPublished: () => ({ incl: state.rows, excl: state.excludedRows }),
+      getPublished: () => ({ incl: state.rows, excl: state.excludedRows, universe: state.marker?.market_universe }),
       getPublishedAt: () => state.marker?.published_at_utc,
       onChange: (statusOnly) => {
         if (!statusOnly) dataRefresher?.requestPresent('live-market');
@@ -147,6 +147,8 @@
 
     chartEl.innerHTML = `<svg viewBox="0 0 ${VW} ${totalH}" width="100%" height="100%" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Top 10 Crypto by Market Cap"><defs></defs>${items}</svg>`;
     chartEl.dataset.previewState = 'ready';
+    chartEl.dataset.marketSource = rows === state.rows ? 'published' : 'live';
+    chartEl.dataset.symbols = rows.map(row => row.Symbol).join(',');
     presentHeight();
     return true;
   }

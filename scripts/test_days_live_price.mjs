@@ -20,6 +20,15 @@ const rows = [
     daysSinceAth: 2, isAth: false, height: 2, snapshotPrice: 95 },
 ];
 
+const candle = observeHigh(null, {price: 150, at: now, candle: 'Coinbase'});
+const recovered = withQuote(rows, null, now, candle).at(-1);
+assert.equal(recovered.price, 150);
+assert.equal(recovered.spotPrice, undefined);
+assert.equal(recovered.snapshotPrice, 95);
+assert.equal(observeHigh(candle, {price: 200, at: now - 86400000}), candle);
+assert.equal(observeHigh(candle, {price: 90, at: now}).price, 150);
+assert.equal(withQuote(rows, null, now, {day: yesterday, price: 300}), rows);
+
 let displayed = withQuote(rows, { price: 90, at: now }, now);
 assert.equal(displayed.at(-1).price, 100, 'a falling spot price does not lower the daily high');
 assert.equal(displayed.at(-1).spotPrice, 90);

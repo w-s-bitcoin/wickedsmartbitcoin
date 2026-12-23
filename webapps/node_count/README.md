@@ -1,6 +1,14 @@
 # Bitcoin Node Count
 
-The timestamp in Updated describes the node sample. The height follows the
+The dashboard and preview check the upstream [software counts](https://luke.dashjr.org/programs/bitcoin/files/charts/data/uainfo.json)
+on load, reconnect, tab return and every five visible minutes. The source may
+publish less frequently. A valid newer sample supplies the software panel,
+reachability KPIs and a separate preview estimate. Its UTC label comes from
+the source's Last-Modified header. The daily series uses different sampling
+and classification rules, so its last point can differ from the estimate.
+An incomplete or stale response leaves the last accepted data in place.
+
+Updated shows the later of the publication and software sample times. The height follows the
 shared network block feed and the node's per-block publication, including on
 the homepage preview. A new block never adds a node sample or resets zoom.
 

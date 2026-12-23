@@ -44,6 +44,12 @@ QUOTE_SHIM = r"""
   window.fetch = (input, options = {}) => {
     const url = String(typeof input === 'string' ? input : input?.url || '');
     const fixture = window.__uoaQuoteFixture;
+    if (url.includes("api.coinbase.com/v2/exchange-rates")) {
+      if (fixture.rankOffline) return Promise.resolve(new Response("", {status: 503}));
+      const rates = {BTC:1/90000, JPY:150, EUR:fixture.eur || .8};
+      for (let i=0;i<52;i++) rates["ZZ"+String.fromCharCode(65+(i>>1),65+i%2)] = 3;
+      return Promise.resolve(new Response(JSON.stringify({data:{currency:"USD",rates}})));
+    }
     if (/^https:\/\/api\.coinbase\.com\/v2\/prices\/ETH-USD/.test(url)) {
       return Promise.resolve(new Response(JSON.stringify({data:{base:'ETH',currency:'USD',
         amount:fixture.cryptoOffline ? '0' : fixture.ether || '2000'}})));
@@ -80,6 +86,27 @@ def assert_browser(cdp, expression):
     result = cdp.evaluate(expression)
     if result:
         raise AssertionError(result)
+
+
+def check_rank_order(cdp):
+    wait_for(lambda: cdp.evaluate("document.querySelector('#secondaryRankKpiChip').dataset.rankSource==='live'"))
+    cdp.evaluate("""(() => {
+      const f=window.__uoaQuoteFixture;
+      const order=document.querySelector('#orderBySelect');
+      f.order=value=>{order.value=value;order.dispatchEvent(new Event('change'));};
+      f.index=code=>Array.from(document.querySelector('#primaryUoaSelect').options,o=>o.value).indexOf(code);
+      f.rank=()=>document.querySelector('#secondaryRankKpiChip').textContent;
+      f.order('value-desc');f.initial=f.rank();
+      f.now=Date.now();Date.now=()=>f.now;
+      f.refresh=offline=>{f.now+=100;f.rankOffline=offline;f.eur=2;window.dispatchEvent(new Event('online'));};
+    })()""")
+    assert cdp.evaluate("__uoaQuoteFixture.index('EUR') < __uoaQuoteFixture.index('USD')")
+    cdp.evaluate("__uoaQuoteFixture.refresh(true)")
+    assert cdp.evaluate("__uoaQuoteFixture.rank()===__uoaQuoteFixture.initial")
+    cdp.evaluate("__uoaQuoteFixture.refresh(false)")
+    wait_for(lambda: cdp.evaluate("""__uoaQuoteFixture.index('EUR') > __uoaQuoteFixture.index('USD')
+      && __uoaQuoteFixture.rank()!==__uoaQuoteFixture.initial"""), timeout=8, description="live ranks and sorting")
+    cdp.evaluate("__uoaQuoteFixture.order('alpha-asc');Date.now=()=>new Date().getTime();true")
 
 
 def check_live_crypto(cdp):
@@ -429,6 +456,7 @@ def main():
               window.__uoaQuoteFixture.publishedHeight = document.querySelector('#updatedKpiValue').textContent.split(' | ').at(-1);
               return '';
             })()""")
+            check_rank_order(cdp)
             cdp.evaluate("window.__dcaTestSocket.emit(90000, 'BTC-USD', new Date().toISOString())")
             wait_for(lambda: cdp.evaluate("document.querySelector('#pairKpiChip')?.title.includes('BTC: Coinbase live')"),
                      description="live BTC quote")

@@ -303,6 +303,7 @@
   let globalTimeZoneSyncBound = false;
   let refreshedAtText = "";
   let liveQuotes = null;
+  let rankSnapshot = null;
   let uoaInstalledDataSignature = "";
   let uoaRefreshPresentationPending = false;
   const chartEventMarkersById = {
@@ -4179,11 +4180,19 @@
     return codes.sort((a, b) => a.localeCompare(b));
   }
 
-  function applyCurrencyOrdering() {
+  function currentRankValues(base, row) {
+    const { primary, secondary } = getSelectedPairCurrencies();
+    if (isRenderingDateRangeExportFrame || dateRangePlaybackState.hasSession || !rows.length
+        || rows.at(-1) !== allRows[latestPairIndex(primary, secondary)]) return base;
+    return window.WSBUoaRanks.project(base, availableCurrencies, rankSnapshot,
+      [primary, secondary], liveQuotes?.current(), refreshedAtText, row?.price);
+  }
+
+  function applyCurrencyOrdering(values) {
     if (!el.primaryUoaSelect || !el.secondaryUoaSelect) return;
     const primaryCurrent = el.primaryUoaSelect.value;
     const secondaryCurrent = el.secondaryUoaSelect.value;
-    const orderedCurrencies = sortCurrencies(getActiveOrderMode(), getLatestCurrencySatsValues());
+    const orderedCurrencies = sortCurrencies(getActiveOrderMode(), values || getLatestCurrencySatsValues());
 
     const optionsHtml = orderedCurrencies
       .map((code) => `<option value="${code}">${code}</option>`)
@@ -7072,7 +7081,8 @@
     if (el.orderBySelect) {
       el.orderBySelect.value = saved.orderMode;
       el.orderBySelect.addEventListener("change", () => {
-        applyCurrencyOrdering();
+        const row = getBtcRowOnOrBeforeIso(el.endDateInput?.value);
+        applyCurrencyOrdering(currentRankValues(getCurrencySatsValuesForRow(row), row));
         syncAllDropdowns();
         persistFilters();
         renderAll();
@@ -7590,7 +7600,6 @@
   function renderAll() {
     hideChartEventTooltip();
     hideChartHoverOverlays();
-    applyCurrencyOrdering();
 
     const dashboardScaleModes = getDashboardScaleModes();
     const leftScaleMode = normalizeScaleMode(activeDateRangeExportScaleModes?.left, dashboardScaleModes.left);
@@ -7620,7 +7629,22 @@
     const selectedEndBtcRow = getBtcRowOnOrBeforeIso(selectedEndIso);
     const selectedBlockHeight = selectedEndBtcRow?.blockHeight;
     const selectedBlockHeightText = Number.isFinite(selectedBlockHeight) ? selectedBlockHeight.toLocaleString("en-US") : "";
-    const ranksByCurrency = getCurrencyRanksFromSatsValues(getCurrencySatsValuesForRow(selectedEndBtcRow));
+    const publishedValues = getCurrencySatsValuesForRow(selectedEndBtcRow);
+    const rankValues = currentRankValues(publishedValues, selectedEndBtcRow);
+    applyCurrencyOrdering(rankValues);
+    const ranksByCurrency = getCurrencyRanksFromSatsValues(rankValues);
+    if (!isRenderingDateRangeExportFrame) {
+      const at = rankSnapshot?.at;
+      const hasSnapshot = rankValues !== publishedValues && at > window.WSBUoaLiveQuotes.publishedInstant(refreshedAtText);
+      for (const id of ["primaryRankKpiChip", "secondaryRankKpiChip"]) {
+        const chip = document.getElementById(id);
+        if (!chip) continue;
+        chip.dataset.rankSource = hasSnapshot ? (Date.now() - at < 360000 ? "live" : "retained") : "published";
+        chip.title = hasSnapshot
+          ? "Coinbase USD rates as of " + new Date(at).toISOString() + ". Selected quotes take priority. Other units use published rates."
+          : "Published ranking with available current pair quotes only on the latest date.";
+      }
+    }
     if (el.primaryRankKpiValue) el.primaryRankKpiValue.textContent = formatCurrencyRankValue(ranksByCurrency, primaryCurrency);
     if (el.secondaryRankKpiValue) el.secondaryRankKpiValue.textContent = formatCurrencyRankValue(ranksByCurrency, secondaryCurrency);
     if (el.blockHeightText) {
@@ -8745,6 +8769,11 @@
     } });
     syncLiveQuoteSelection();
     liveQuotes?.start();
+    window.WSBLiveSnapshot.start(window.WSBUoaRanks.load, snapshot => {
+      if (snapshot.at <= (rankSnapshot?.at || 0)) return;
+      rankSnapshot = snapshot;
+      if (!isDateRangeExporting && !dateRangePlaybackState.hasSession) renderAll();
+    });
     registerUoaDataRefreshAdapter();
     window.addEventListener("resize", () => {
       renderAll();

@@ -119,6 +119,7 @@
     rows: [],
   };
   let dataRefresher = null;
+  let nodeLive;
 
   async function sha256Text(text) {
     if (!window.crypto?.subtle || typeof TextEncoder !== 'function') {
@@ -167,6 +168,14 @@
 
     const height = Math.max(chart.clientHeight || 0, 220);
     const pad = window.WSBPreviewShared.chartInsets(width, height, { top: 12, right: 18, left: 18 });
+    const sample = nodeLive?.current();
+    // Keep the software estimate separate from the archived daily curves.
+    const label = sample ? `${sample.counts.total_count.toLocaleString("en-US")} nodes · est. ${new Date(sample.at).toISOString().slice(11, 16)} UTC` : "";
+    chart.dataset.sampleTime = sample ? new Date(sample.at).toISOString() : "";
+    chart.setAttribute("aria-description", label);
+    const size = Math.round(width / 28);
+    const badge = label ? `<text x="${pad.left}" y="${pad.top + size}" fill="${document.documentElement.dataset.theme === "light" ? "#374151" : "#d6e1e6"}" font-family="monospace" font-size="${size}">${label}</text>` : "";
+    if (label) pad.top += size * 1.45;
     const plotW = Math.max(1, width - pad.left - pad.right);
     const plotH = Math.max(1, height - pad.top - pad.bottom);
     const n = data.length;
@@ -190,7 +199,7 @@
       return `<path d="${buildSvgLinePath(points)}" fill="none" stroke="${color}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" />`;
     }).join('');
 
-    chart.innerHTML = `<svg viewBox="0 0 ${width} ${height}" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Node Count Over Time preview chart">${paths}</svg>`;
+    chart.innerHTML = `<svg viewBox="0 0 ${width} ${height}" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Node Count Over Time preview chart">${badge}${paths}</svg>`;
     chart.dataset.previewState = 'ready';
     presentHeight();
     return true;
@@ -275,6 +284,8 @@
       },
       commit: (candidate, context) => {
         state.marker = candidate.marker;
+        nodeLive ??= window.WSBNodeLive.create(() => state.rows, () => state.marker?.published_at_utc,
+          () => dataRefresher.requestPresent("node-sample"));
         state.rows = candidate.rows;
         state.installedSignature = context.signature;
         return true;

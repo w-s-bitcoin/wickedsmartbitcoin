@@ -81,6 +81,13 @@ SHIM = r"""
   window.fetch=async(input,options={})=>{
     const url=new URL(typeof input==='string'?input:input.url,location.href),path=url.pathname;
     f.requests.push(url.href);
+    if(url.hostname==='luke.dashjr.org'){
+      if(!f.nodeSample)return new Response('',{status:503});
+      const agents=Object.fromEntries(Array.from({length:40},(_,i)=>[
+        '/Satoshi:31.'+i+'.0/',{listening:100,est_unreachable:1900}]));
+      agents['/knots-crawler:0.1/']={listening:0,est_unreachable:f.nodeSample};
+      return new Response(JSON.stringify(agents),{headers:{'Last-Modified':new Date(f.now).toUTCString()}});
+    }
     if(url.hostname==='mempool.space'){
       if(f.apiFail)return new Response('Offline fixture',{status:503});
       if(path==='/api/blocks'||/^\/api\/(v1\/)?blocks\/\d+$/.test(path)){
@@ -369,6 +376,23 @@ def check_days(cdp, preview):
     assert evaluate(cdp, "return f.errors;") == []
 
 
+def check_node_sample(cdp, preview):
+    check_height_overlay(cdp, preview)
+    selector = "#historyChart" if preview else "#kpiTotal"
+    def expect(total):
+        wait_for(lambda: evaluate(cdp, f"return document.querySelector('{selector}').textContent.includes('{total:,}');"),
+                 timeout=10, description=f"software estimate {total}")
+    evaluate(cdp, """f.observe=n=>{f.nodeSample=n;f.now+=3600000;window.dispatchEvent(new Event('online'));};
+      f.observe(123);""")
+    expect(80123)
+    evaluate(cdp, "f.observe(-1);")
+    time.sleep(.2)
+    expect(80123)
+    evaluate(cdp, "f.observe(456);")
+    expect(80456)
+    assert evaluate(cdp, "return f.errors;") == []
+
+
 def check_height_overlay(cdp, preview):
     evaluate(cdp, """
       f.label=()=>document.querySelector('#chipUpdated,#updatedKpiChip,#updatedChip,#updatedTimeZoneDisplay');
@@ -648,6 +672,7 @@ def main():
               "days_since_ath": check_days, "price_distribution": check_daily_chart, "moving_average": check_daily_chart}
     for slug in ("dca_cost_basis", "dca_comparison", "uoa", "node_count", "bitcoin_dominance"):
         checks[slug] = check_height_overlay
+    checks["node_count"] = check_node_sample
     parser.add_argument("targets", nargs="*", choices=list(checks))
     parser.add_argument("--preview-only", action="store_true")
     args = parser.parse_args()

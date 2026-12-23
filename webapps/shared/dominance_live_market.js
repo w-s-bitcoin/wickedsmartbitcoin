@@ -14,8 +14,13 @@
     return `${String(coin?.symbol || '').toUpperCase().trim()}${String(coin?.name || '').trim()}`;
   }
 
-  // Use the same primary keys and stablecoin classifications as the published
-  // dataset. A new coin enters this universe at the next producer publication.
+  // Short compatibility list of CMC-eligible contenders for pre-universe markers.
+  // The hourly producer supplies the full historical allowlist and stable keys.
+  const contenders = [
+    'DOGEDogecoin', 'XMRMonero', 'LINKChainlink', 'ADACardano', 'DAIDai',
+    'XLMStellar', 'BCHBitcoin Cash', 'CCCanton', 'LTCLitecoin', 'NEARNEAR Protocol',
+    'UNIUniswap', 'AVAXAvalanche', 'SUISui', 'HBARHedera', 'SHIBShiba Inu',
+  ];
   function buildSnapshot(payload, published, fetchedAt = Date.now()) {
     if (!Array.isArray(payload) || !Array.isArray(published?.incl) || !Array.isArray(published?.excl)) return null;
     const known = new Map();
@@ -26,16 +31,26 @@
       }
     }
     if (known.size < 10 || !known.has('BTCBitcoin')) return null;
+    const eligible = new Set(published.universe?.eligible?.length ? published.universe.eligible : contenders);
+    const stables = new Set(published.universe?.stable || ['DAIDai', 'TUSDTrueUSD', 'USDCUSDC', 'USDTTether']);
     const quotes = new Map();
     for (const coin of payload) {
       const key = primaryKey(coin);
-      if (!known.has(key) || quotes.has(key)) continue;
+      if (!known.has(key) && !eligible.has(key)) continue;
+      const symbol = String(coin.symbol || '').trim().toUpperCase();
+      const name = String(coin.name || '').trim();
+      if (!symbol || !name || /[<>]/.test(key) || quotes.has(key)) return null;
       const price = positive(coin.current_price);
       const supply = positive(coin.circulating_supply);
       const cap = positive(coin.market_cap) || (price && supply ? price * supply : 0);
-      if (!cap) continue;
+      if (!Number.isFinite(cap) || !cap) return null;
+      const previous = known.get(key);
       quotes.set(key, {
-        ...known.get(key),
+        ...previous,
+        'Primary Key': key,
+        Symbol: symbol,
+        Name: name,
+        'Is Stable': stables.has(key) || String(previous?.['Is Stable']).toLowerCase() === 'true',
         Date: new Date(fetchedAt).toISOString().slice(0, 10),
         'Market Cap': cap,
         Price: price,
@@ -44,18 +59,16 @@
       });
     }
     // Never combine fresh quotes with old caps in the same top-10 denominator.
-    if (quotes.size !== known.size) return null;
+    if ([...known.keys()].some(key => !quotes.has(key))) return null;
     const snapshots = {};
     const history = {};
     for (const mode of ['incl', 'excl']) {
-      const keys = new Set(published[mode].map((row) => row['Primary Key']));
-      const rows = [...quotes.entries()]
-        .filter(([key]) => keys.has(key))
-        .map(([, row]) => row)
+      const rows = [...quotes.values()]
+        .filter(row => mode === 'incl' || !row['Is Stable'])
         .sort((a, b) => b['Market Cap'] - a['Market Cap'])
         .slice(0, 10)
         .map((row, index) => ({ ...row, Rank: index + 1 }));
-      if (rows.length !== 10 || !rows.some((row) => row['Primary Key'] === 'BTCBitcoin')) return null;
+      if (new Set(rows.map(row => row.Symbol)).size !== 10 || !rows.some((row) => row['Primary Key'] === 'BTCBitcoin')) return null;
       const total = rows.reduce((sum, row) => sum + row['Market Cap'], 0);
       const btc = rows.find((row) => row['Primary Key'] === 'BTCBitcoin')['Market Cap'];
       const stable = rows.reduce((sum, row) => sum + (String(row['Is Stable']).toLowerCase() === 'true' ? row['Market Cap'] : 0), 0);
@@ -106,10 +119,12 @@
       if (!published?.incl?.length || !published?.excl?.length) return;
       inFlight = true;
       try {
-        const response = await fetchImpl(URL, { cache: 'no-store' });
+        const generation = getPublishedAt?.();
+        const response = await fetchImpl(URL, { cache: 'no-store', signal: AbortSignal.timeout(15000) });
         if (!response.ok) throw new Error(`CoinGecko HTTP ${response.status}`);
         const fetchedAt = now();
-        const candidate = buildSnapshot(await response.json(), getPublished?.(), fetchedAt);
+        const candidate = buildSnapshot(await response.json(), published, fetchedAt);
+        if (generation !== getPublishedAt?.()) return;
         if (!candidate) throw new Error('Incomplete Bitcoin Dominance market snapshot');
         if (candidate.fetchedAt > (Date.parse(getPublishedAt?.() || '') || 0)) {
           latest = candidate;

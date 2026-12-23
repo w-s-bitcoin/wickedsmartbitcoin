@@ -41,6 +41,19 @@ assert.ok(snapshot.history.incl.stabled_top10 > 0);
 assert.equal(snapshot.history.excl.stabled_top10, 0);
 assert.equal(market.buildSnapshot(payload.slice(0, -1), published, fetchedAt), null);
 
+const eligible = { ...published, universe: {eligible: ['NEWNewcomer', 'FIXFixed'], stable: ['FIXFixed']} };
+const newcomers = [
+  {symbol:'new', name:'Newcomer', market_cap:950},
+  {symbol:'fix', name:'Fixed', market_cap:970},
+  {symbol:'fake', name:'Ineligible', market_cap:12000},
+];
+const revised = market.buildSnapshot([...payload, ...newcomers], eligible, fetchedAt);
+assert.deepEqual(revised.snapshots.incl.slice(3,5).map(row => row.Symbol), ['FIX','NEW']);
+assert.equal(revised.snapshots.excl[2].Symbol, 'NEW');
+assert.equal(revised.history.excl.stabled_top10, 0);
+assert.equal(market.buildSnapshot([...payload, ...newcomers, newcomers[0]], eligible, fetchedAt), null);
+assert.equal(market.buildSnapshot(payload, eligible, fetchedAt).snapshots.incl[9].Symbol, 'HYPE');
+
 const history = [{ Date: '2026-09-29', btcd_top10: 0.5 }, { Date: '2026-09-30', btcd_top10: 0.6 }];
 assert.equal(market.overlayHistory(history, snapshot.history.incl).length, 2);
 assert.equal(market.overlayHistory(history, snapshot.history.incl)[1].btcd_top10, snapshot.history.incl.btcd_top10);

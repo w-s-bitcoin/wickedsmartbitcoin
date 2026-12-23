@@ -19,7 +19,7 @@
       });
     }());
     document.addEventListener('dashboard-theme-change', function () {
-      if (state.datasets) renderAll();
+      if (state.interactiveInitialized) renderAll();
     });
     /* ────────────────────────────────────────────────────────────────── */
     const DASHBOARD_TIME = window.WSBDashboardTime || null;
@@ -584,6 +584,7 @@
       if (liveMarketFeed || !window.WSBDominanceLiveMarket) return;
       liveMarketFeed = window.WSBDominanceLiveMarket.createFeed({
         getPublished: () => ({
+          universe: state.marketUniverse,
           incl: state.datasets.incl.snapshot,
           excl: state.datasets.excl.snapshot,
         }),
@@ -1723,6 +1724,7 @@
       installChartResizeObservers();
       applyPanelOrder();
       state.interactiveInitialized = true;
+      startLiveMarketFeed();
       try {
         renderAll();
       } catch (error) {
@@ -1741,6 +1743,7 @@
     function commitDominanceRefresh(candidate) {
       state.staticMeta = candidate.staticMeta;
       state.datasets = candidate.datasets;
+      state.marketUniverse = candidate.manifest?.market_universe;
       state.priceHistory = candidate.priceHistory;
       state.refreshedAtText = candidate.refreshedAtText;
       state.dataSignature = candidate.signature;
@@ -3190,6 +3193,7 @@
         const data = await loadInitialDominanceGeneration();
         state.staticMeta = data.staticMeta;
         state.datasets = data.datasets;
+        state.marketUniverse = data.manifest?.market_universe;
         state.priceHistory = data.priceHistory;
         state.refreshedAtText = data.refreshedAtText;
         state.dataSignature = data.signature;
@@ -3203,7 +3207,6 @@
         }
 
         completeDominanceInteractiveInitialization();
-        startLiveMarketFeed();
       } catch (error) {
         console.error(error);
         if (!state.interactiveInitialized) state.dataSignature = '';

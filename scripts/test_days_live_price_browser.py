@@ -45,11 +45,29 @@ def check(cdp, expression):
         raise AssertionError(result)
 
 
+def check_recovered_high(cdp, preview):
+    cdp.evaluate("""(() => {
+      const original = window.fetch;
+      window.fetch = async (url, options) => {
+        if (String(url).includes('/candles')) return new Response('', {status:503});
+        if (!String(url).includes('/OHLC')) return original(url,options);
+        const start=Math.floor(Date.now()/86400000)*86400;
+        return new Response(JSON.stringify({result:{XXBTZUSD:[
+          [start-86400, 1, 99999999, 1, 1], [start, 1, 8765432, 1, 1]
+        ]}}));
+      };
+      window.dispatchEvent(new Event('online'));
+    })()""")
+    value = ("document.querySelector('#daysSinceAthPreview').dataset.dailyHigh" if preview
+             else "document.querySelector('#dailyHighKpi').textContent.replace(/[^0-9.]/g,'')")
+    wait_for(lambda: cdp.evaluate(f"Number({value})===8765432"), timeout=8, description="recovered UTC high")
+
+
 def check_live_exports(cdp):
     """Check real PNG/video snapshots while accepted quotes change during export."""
     cdp.evaluate(r"""(() => {
       const f=window.__daysExportFixture={errors:[],pngs:[],frames:[]};
-      f.unit=Math.max(1000000,Math.ceil(Number(document.querySelector('#athKpi').textContent.replace(/[^0-9.]/g,''))*2));
+      f.unit=Math.max(1000000,Math.ceil(Number(document.querySelector('#athKpi').textContent.split(' on ')[0].replace(/[^0-9.]/g,''))*2));
       f.base=f.unit*2;
       f.height=Number(document.querySelector('#updatedKpi').textContent.split('|').at(-1).replaceAll(',',''));
       f.mine=()=>window.__advanceBlock(++f.height);
@@ -200,7 +218,7 @@ def main():
                 if (document.querySelector('#updatedKpi').textContent === firstTime)
                   return 'fresh same-price quote did not advance Updated';
                 const daysImage = document.querySelector('#daysCanvas').toDataURL();
-                const newAth = dollars(document.querySelector('#athKpi').textContent) * 1.1;
+                const newAth = dollars(document.querySelector('#athKpi').textContent.split(' on ')[0]) * 1.1;
                 window.__dcaTestSocket.emit(newAth, 'BTC-USD', new Date(Date.now() + 4000).toISOString());
                 if (document.querySelector('#dailyHighKpi').textContent === high)
                   return 'new daily high missing from KPI';
@@ -219,6 +237,7 @@ def main():
                 return '';
               })()
             """)
+            check_recovered_high(cdp, False)
             check_live_exports(cdp)
             cdp.command("Page.navigate", {"url": f"http://127.0.0.1:{server_port}/webapps/days_since_ath/preview.html"})
             wait_for(lambda: cdp.evaluate("""
@@ -248,6 +267,7 @@ def main():
                 return '';
               })()
             """)
+            check_recovered_high(cdp, True)
             print("Days Since ATH dashboard and home card live price browser regression passed.")
         finally:
             chrome.terminate()

@@ -889,7 +889,12 @@
       }
     }
 
+    let nodeLive;
     function completeNodeInteractiveInitialization() {
+      nodeLive ??= window.WSBNodeLive.create(() => state.history, () => state.refreshedAtText, () => {
+        state.refreshPresentationPending = true;
+        presentPendingNodeRefresh();
+      });
       if (state.interactiveInitialized) return;
       bindSelectDropdowns();
       updatedTimeZoneChip?.populate?.();
@@ -1017,6 +1022,8 @@
     }
 
     function getUpdatedRawValue() {
+      const sample = nodeLive?.current();
+      if (sample && sample.at > Date.parse(state.refreshedAtText)) return new Date(sample.at).toISOString();
       if (state.refreshedAtText) return state.refreshedAtText;
       if (!state.history.length) return '';
       const latest = state.history
@@ -1879,7 +1886,14 @@
     }
 
     function updateKpis(filtered) {
-      const latest = filtered[filtered.length - 1] || {};
+      const sample = nodeLive?.current();
+      const latest = sample?.counts || filtered[filtered.length - 1] || {};
+      const status = document.getElementById("nodeSampleStatus");
+      status.hidden = !sample;
+      if (sample) {
+        status.textContent = "Software estimate · " + new Date(sample.at).toISOString().slice(0, 16).replace("T", " ") + " UTC";
+        status.title = "Provisional counts from reported software and reachability. The daily history uses separate measurements.";
+      }
       const total = num(latest.total_count);
       const unreachable = num(latest.est_unreachable);
       const listening = num(latest.listening);
@@ -2245,7 +2259,8 @@
         return s.toLowerCase() === 'other' ? 'Other' : s;
       };
 
-      const softwareRows = (state.softwareDetails.length ? state.softwareDetails : state.software).filter(
+      const softwareRows = (nodeLive?.current()?.details ||
+        (state.softwareDetails.length ? state.softwareDetails : state.software)).filter(
         (r) => !String(r.software || '').toLowerCase().includes('(excluded)')
       );
 

@@ -256,7 +256,9 @@
     canvas.dataset.height = latest.height;
     canvas.dataset.blockSource = latest.blockSource || "Daily publication";
     canvas.setAttribute("aria-label", `Bitcoin price at block ${latest.height}. ${latest.daysSinceAth} days since the all-time high.`);
-    canvas.dataset.priceSource = priced !== cachedRows
+    canvas.dataset.dailyHigh = latest.price;
+    canvas.dataset.candle = observedSpotHigh?.day === latest.date ? observedSpotHigh.candle || "" : "";
+    canvas.dataset.priceSource = quote && priced !== cachedRows
       ? (spotFeed?.isLive?.(quote) ? "live" : "retained") : "published";
     drawPanel(ctx, leftX, panelY, panelW, panelH, rows, (row) => row.price,
       { log: true, skipZero: true, byHeight: true });
@@ -324,6 +326,10 @@
           previewRefresher.requestPresent("block");
         }
       },
+    });
+    window.WSBLiveSnapshot.start(window.WSBAthLivePrice.fetchHigh, candle => {
+      observedSpotHigh = window.WSBAthLivePrice.observeHigh(observedSpotHigh, candle);
+      previewRefresher?.requestPresent("intraday-high");
     });
     function start() { blocks.start(); spotFeed?.start(); }
     window.addEventListener("pagehide", () => { blocks.stop(); spotFeed?.stop(); });

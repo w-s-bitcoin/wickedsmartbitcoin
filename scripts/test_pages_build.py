@@ -239,6 +239,9 @@ class PagesBuildTest(unittest.TestCase):
                     f"0,1231027200,{'0' * 63}1,1,{'0' * 8}ffff{'0' * 52}\n" +
                     f"1,1231027500,{'0' * 63}2,1,{'0' * 8}ffff{'0' * 52}\n",
                 "assets/btcusd_10m_prices.csv": "timestamp,price,price_height\n1231027200,1.5,0\n1231027800,2.5,1\n",
+                "webapps/node_count/node_live.js": "// node estimates",
+                "webapps/uoa/rank_live.js": "// currency ranks",
+                "webapps/shared/live_snapshot.js": "// reconnect",
                 "webapps/example/dashboard.html": (
                     '<script src="dashboard_manifest.js"></script>'
                     '<script src="dashboard_app.js"></script>'
@@ -324,6 +327,9 @@ class PagesBuildTest(unittest.TestCase):
                 "assets/qr_lightning.png",
                 "webapps/shared/dashboard_share.js",
                 "webapps/shared/bitcoin_chain_tip.js",
+                "webapps/node_count/node_live.js",
+                "webapps/uoa/rank_live.js",
+                "webapps/shared/live_snapshot.js",
                 "webapps/example/dashboard.html",
                 "webapps/example/dashboard_manifest.js",
                 "webapps/example/dashboard_app.js",

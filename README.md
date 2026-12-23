@@ -69,9 +69,9 @@ Days Since ATH uses the same BTC/USD feed on its dashboard and home card.
 The latest height follows new blocks independently of price, with the node's
 published height as a fallback. The home card's price axis and latest-date
 exports use this height. The daily-high history stays published.
-The highest quote observed in the open tab
-can raise today's provisional high or set a new ATH, while the latest spot price
-drives the current drawdown and chart guide.
+The tab combines observed quotes with today's UTC high from Coinbase or Kraken.
+This recovers highs missed before opening or reconnecting. The latest spot
+price drives the current drawdown and chart guide.
 Historical playback remains published, and an export ending at the latest day
 captures one quote and block height for its final frame and hold.
 DCA Cost Basis, DCA Comparison, Unit of Account, Price Distribution,
@@ -83,6 +83,12 @@ The shared block feed reconnects on resume and checks the node's per-block
 publication every minute while visible. After a node restart the existing
 watchdog republishes the recovered tip. Each open view can jump directly
 to it without waiting for another hourly dataset.
+
+Bitcoin Dominance re-ranks eligible assets every minute in the dashboard and
+home card. Node Count shows a timestamped software estimate separately from
+the daily archive in both views. Node Count, Unit of Account ranks and the
+Days Since ATH daily candle refresh on startup, reconnect, tab return and
+every five minutes while visible. Hourly reconciliation continues independently.
 
 Moving Average uses the shared BTC/USD feed on its dashboard and home card to update the
 current Bitcoin price and the selected moving average endpoints. Each line can
@@ -108,7 +114,8 @@ BTC/gold comparison. Equities are labeled with their feed delay (typically 15
 minutes). If a feed drops, the tab retains its last quote with a gray status
 dot until a newer published generation replaces it. Published daily prices
 remain the historical source and the fallback on a fresh visit.
-Unit of Account fetches USD quotes only for its selected pair. BTC uses the
+Unit of Account uses a broad Coinbase USD snapshot for current ranks and
+value-sorted menus. It fetches separate quotes for its selected pair. BTC uses the
 shared spot feed, monetary metals use Gold API, and available fiat pairs use
 indicative TradingView FX quotes. For alternative cryptocurrencies the dashboard
 uses Coinbase spot with Kraken as a fallback. Monero uses Kraken directly. It calculates cross rates through USD and
@@ -435,6 +442,8 @@ CHROME_BIN=/path/to/chromium python3 scripts/test_moving_average_export_browser.
 CHROME_BIN=/path/to/chromium python3 scripts/test_eoe_growth_browser.py
 CHROME_BIN=/path/to/chromium python3 scripts/test_eoe_growth_live_browser.py
 CHROME_BIN=/path/to/chromium python3 scripts/test_dashboard_control_parity.py
+node scripts/test_dominance_live_market.mjs
+CHROME_BIN=/path/to/chromium python3 scripts/test_dominance_live_market_browser.py
 node scripts/test_days_live_price.mjs
 CHROME_BIN=/path/to/chromium python3 scripts/test_days_live_price_browser.py
 node scripts/test_comparison_live_price.mjs

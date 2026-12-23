@@ -101,6 +101,17 @@ python3 -m unittest scripts.test_uoa_crypto_history
 python3 scripts/test_uoa_crypto_browser.py --data-dir /tmp/uoa-crypto-review
 ```
 
+## Rankings
+
+The current rank chips and value-sorted currency selectors use the same
+Coinbase USD exchange rates. One request covers the list on load, reconnect,
+tab return and every five visible minutes. Selected quotes take priority
+when fresh. Missing rates use published values. CUP keeps the informal rate
+and LBP uses only its approved inverse quote or published rate. Hover a
+rank for its source time. A failed request retains the previous snapshot
+until a newer publication or successful request replaces it. Earlier dates
+and playback use published values. The BTC/USD homepage card has no ranks.
+
 ## Live prices
 
 `../shared/uoa_live_quotes.js` requests only the selected legs. BTC uses the

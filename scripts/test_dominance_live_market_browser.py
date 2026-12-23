@@ -33,6 +33,18 @@ DATA = [
 ]
 
 
+def check_membership(cdp, preview):
+    symbols = ("document.querySelector('#previewChart').dataset.symbols" if preview
+               else "document.querySelector('#snapshotChart').data[0].y.join(',')")
+    cdp.evaluate("""window.__marketQuotes.push({symbol:'test',name:'Fixture',
+      market_cap:window.__marketQuotes.find(q=>q.symbol==='btc').market_cap*.9,
+      current_price:10,circulating_supply:100});
+      window.dispatchEvent(new Event('online'));true""")
+    wait_for(lambda: cdp.evaluate(symbols + ".includes('TEST')"), timeout=10, description="new top-ten entry")
+    cdp.evaluate("window.__marketQuotes.at(-1).market_cap=1;window.dispatchEvent(new Event('online'));true")
+    wait_for(lambda: not cdp.evaluate(symbols + ".includes('TEST')"), timeout=10, description="top-ten exit")
+
+
 def main():
     FrozenHandler.snapshot = {"/" + name: (ROOT / name).read_bytes() for name in DATA}
     read_rows = lambda name: list(csv.DictReader(io.StringIO(FrozenHandler.snapshot[
@@ -48,6 +60,10 @@ def main():
         "current_price": float(row["Price"]),
         "circulating_supply": float(row["Circulating Supply"]),
     } for row in known.values()]
+    marker_path = "/webapps/bitcoin_dominance/webapp_data/published_generation.json"
+    marker = json.loads(FrozenHandler.snapshot[marker_path])
+    marker["market_universe"] = {"eligible": list(known) + ["TESTFixture"], "stable": []}
+    FrozenHandler.snapshot[marker_path] = json.dumps(marker).encode()
     fixture = """(() => {
       const NativeDate = Date;
       const now = NativeDate.parse('__PUBLISHED_DAY__T12:00:00Z') + 3 * 86400000;
@@ -179,12 +195,14 @@ def main():
               && document.querySelector('#dominanceChart')?.__hoverCalls >= 2
               && document.querySelector('#dominanceChart .hovertext')?.textContent !== window.__beforeHistoryHover
             """), timeout=10, description="dominance tooltip repaint while hovered")
+            check_membership(cdp, False)
             cdp.command("Page.navigate", {"url": f"http://127.0.0.1:{port}/webapps/bitcoin_dominance/preview.html"})
             wait_for(lambda: cdp.evaluate("""
               document.querySelector('#previewChart')?.dataset.previewState === 'ready'
               && !document.querySelector('#marketLiveDot')
             """), timeout=20, description="live Bitcoin Dominance home card")
-            assert cdp.evaluate("window.__marketCalls >= 1")
+            wait_for(lambda: cdp.evaluate("document.querySelector('#previewChart').dataset.marketSource==='live'"))
+            check_membership(cdp, True)
             print("Bitcoin Dominance dashboard and home card live market checks passed")
         finally:
             chrome.terminate()

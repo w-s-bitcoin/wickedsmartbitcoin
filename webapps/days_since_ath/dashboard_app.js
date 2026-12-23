@@ -1609,9 +1609,14 @@
     updateLivePriceChips();
     el.dailyHighKpi.textContent = fmtUsd(latest.price);
     const dailyHighChip = document.getElementById("chipDailyHigh");
-    if (dailyHighChip) dailyHighChip.title = latest.spotPrice
-      ? "Published daily high plus the highest BTC/USD quote observed in this tab today. Earlier intraday highs may appear in the next published snapshot."
-      : "Daily high from the published price snapshot.";
+    if (dailyHighChip) {
+      const observed = liveViewAllowed() && observedSpotHigh?.day === latest.date;
+      const source = observed && observedSpotHigh.candle;
+      dailyHighChip.dataset.candle = source || "";
+      dailyHighChip.title = observed
+        ? "Provisional UTC high from published data and observed quotes" + (source ? " including the " + source + " daily candle." : ".")
+        : "Daily high from the published price snapshot.";
+    }
     if (isNotValued(latest.price)) {
       el.athKpi.textContent = "None";
       el.drawdownKpi.textContent = "None";
@@ -2920,6 +2925,12 @@
           presentPendingDaysSpot();
         }
       },
+    });
+    window.WSBLiveSnapshot.start(ATH_LIVE.fetchHigh, candle => {
+      observedSpotHigh = ATH_LIVE.observeHigh(observedSpotHigh, candle);
+      cachedLiveRows = null;
+      daysSpotPresentationPending = true;
+      presentPendingDaysSpot();
     });
     blocks.start();
     spotFeed?.start();

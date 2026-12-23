@@ -528,6 +528,13 @@ def fetch_live_snapshot(
     return rows
 
 
+def historical_keys(df: pd.DataFrame) -> set[str]:
+    """Share CMC eligibility between the hourly snapshot and the browser."""
+    if "Snapshot Type" in df:
+        df = df[df["Snapshot Type"].astype(str).str.lower() == "historical"]
+    return set(df["Primary Key"].dropna().astype(str))
+
+
 def update_source_csv_with_live_data(source_csv: Path) -> None:
     """Fetch today's live CoinGecko snapshot and upsert it into the source CSV."""
     if not source_csv.exists():
@@ -542,8 +549,7 @@ def update_source_csv_with_live_data(source_csv: Path) -> None:
 
     # Build allowlist from CMC historical rows only, so CoinGecko-exclusive coins
     # don't pollute the dataset.
-    historical = df[df["Snapshot Type"].astype(str).str.lower() == "historical"]
-    allowed_keys: set[str] | None = set(historical["Primary Key"].dropna().astype(str).tolist()) or None
+    allowed_keys = historical_keys(df) or None
     print(f"Known CMC token keys for live filter: {len(allowed_keys):,}" if allowed_keys else "No CMC filter applied.")
 
     print(f"Fetching live CoinGecko snapshot for {today_str}...")
@@ -698,6 +704,11 @@ def write_webapp_data(source_csv: Path, output_dir: Path) -> None:
         "published_at_utc": timestamp,
         "latest_date": latest_date,
         "latest_snapshot_date": latest_snapshot_date,
+        # Let browsers re-rank the same eligible assets between publications.
+        "market_universe": {
+            "eligible": sorted(historical_keys(df_raw)),
+            "stable": STABLE_KEYS,
+        },
         "artifacts": {
             name: {
                 "sha256": sha256_file(output_dir / name),
