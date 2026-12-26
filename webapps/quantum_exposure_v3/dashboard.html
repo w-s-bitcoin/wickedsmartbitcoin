@@ -2321,7 +2321,9 @@
       overflow: hidden;
     }
 
-    .group-link:hover {
+    span.group-link { color: var(--ink); }
+    a.block-link { color: var(--link); }
+    a.block-link:hover {
       color: var(--link-hover);
       text-decoration: underline;
     }
@@ -3134,7 +3136,7 @@
                   This dashboard estimates how much Bitcoin supply is exposed to quantum-risk spending paths at a selected block-height snapshot.
                 </p>
                 <p style="margin: 6px 0 0 0;">
-                  The estimates use on-chain activity and script classifications. Groups are pseudonymous and may overlap across owners. The ≥ 1 BTC table covers the latest snapshot. These figures are experimental.
+                  The estimates use on-chain activity and script classifications. Groups are pseudonymous and may overlap across owners. The latest snapshot includes all groups with at least 1 BTC. Earlier snapshots show the top 100. These figures are experimental.
                 </p>
               </div>
             </div>
@@ -3155,7 +3157,7 @@
             </button>
           </div>
         </div>
-        <p class="archive-notice"><strong>Public pilot.</strong> This is a limited test of per-block updates. Check the selected block for freshness. Groups describe on-chain activity and do not identify owners. <a href="/quantum_exposure">Frozen archive</a></p>
+        <p class="archive-notice"><strong>Public pilot.</strong> <a id="selectedBlockLink" hidden target="_blank" rel="noopener noreferrer"></a> <span id="historyCoverage"></span> Group IDs describe on-chain activity and do not identify owners. <a href="/quantum_exposure">Frozen archive</a></p>
       </div>
       <div class="title-actions">
         <button
@@ -3512,6 +3514,7 @@
     window.WSBWebappDataAutoRefresh = { urls: ["webapp_data/published_generation.json"] };
   </script>
   <script src="../shared/webapp_data_auto_refresh.js"></script>
-  <script src="dashboard_app.js"></script>
+  <script src="v3_transport.js"></script>
+  <script src="dashboard_app.js?v=compact1"></script>
 </body>
 </html>

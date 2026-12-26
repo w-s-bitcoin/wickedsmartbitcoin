@@ -68,6 +68,46 @@ class PilotTest(unittest.TestCase):
         self.assertFalse((self.target / "unlisted").exists())
         self.assertEqual(sum(f.is_file() for f in self.target.rglob("*")), 13)
 
+    def test_compact_history_validates_parent_files_and_coverage(self):
+        def put(key, raw):
+            sha = digest(raw)
+            obj = dict(bytes=len(raw), sha256=sha, path=pilot.wire.object_path(sha, Path(key).suffix))
+            obj, payload = pilot.wire.encode(key, obj, raw, None, None)
+            path = self.folder / obj["path"]
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(payload)
+            self.manifest["artifacts"][key] = obj
+            return path
+
+        for n in (996, 1000):
+            for name in pilot.SUMMARY:
+                key = f"{n}/{name}"
+                source = put(key, key.encode())
+                installed = self.current.parent / self.manifest["artifacts"][key]["path"]
+                installed.parent.mkdir(parents=True, exist_ok=True)
+                installed.write_bytes(source.read_bytes())
+        put("snapshots_index.csv", b"snapshot_blockheight\n1001\n1000\n996\n")
+        raw = b"snapshot\n" + b"996\n"*160 + b"1000\n"*160 + b"1001\n"*160
+
+        def prepare(history, grid):
+            put("historical_eco.csv", grid)
+            self.save()
+            path = self.folder / "ready.json"
+            receipt = json.loads(path.read_bytes())
+            receipt.update(previous=1000, history=history)
+            path.write_text(json.dumps(receipt))
+
+        prepare([996, 1000], raw[:-5])
+        self.assertFalse(self.stage())
+        prepare([1000, 996], raw)
+        self.assertFalse(self.stage())
+        prepare([996, 1000], raw)
+        installed.write_bytes(b"changed")
+        self.assertFalse(self.stage())
+        installed.write_bytes(source.read_bytes())
+        self.assertTrue(self.stage())
+        self.assertFalse((self.target / self.manifest["artifacts"][key]["path"]).exists())
+
     def test_absent_and_expired(self):
         (self.root / "window.json").unlink()
         self.assertFalse(self.stage())

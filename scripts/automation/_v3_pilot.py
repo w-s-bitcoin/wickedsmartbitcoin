@@ -1,5 +1,5 @@
 """Optional, bounded handoff of an already verified public v3 export to phase two."""
-import gzip
+import csv
 import hashlib
 import io
 import json
@@ -9,6 +9,11 @@ import re
 import tempfile
 import time
 
+if __package__:
+    from . import _v3_transport as wire
+else:
+    import _v3_transport as wire
+
 DATA = Path("webapps/quantum_exposure_v3/webapp_data")
 MARKER = "published_generation.json"
 CATALOG = {"latest_snapshot.txt", "identity_groups.json", "snapshots_index.csv",
@@ -16,7 +21,8 @@ CATALOG = {"latest_snapshot.txt", "identity_groups.json", "snapshots_index.csv",
 SUMMARY = {"analysis_versions.json", "dashboard_snapshot_meta.csv",
            "dashboard_pubkeys_aggregates.csv", "dashboard_script_corrections.csv",
            "dashboard_pubkeys_ge_1btc_top100.csv"}
-DETAIL = "dashboard_pubkeys_ge_1btc.csv"
+DETAIL = wire.DETAIL
+MARKER_LIMIT = 512_000
 
 
 def _read(root, name, limit):
@@ -37,8 +43,8 @@ def _enabled(root, height):
             and win["base"] < height <= win["last"] <= win["base"] + 6)
 
 
-def _bundle(folder, receipt, height, block_hash):
-    raw = _read(folder, MARKER, 65536)
+def _bundle(folder, receipt, height, block_hash, installed, parent):
+    raw = _read(folder, MARKER, MARKER_LIMIT)
     if hashlib.sha256(raw).hexdigest() != receipt["marker"]:
         raise ValueError("Pilot marker changed")
     manifest = json.loads(raw)
@@ -50,31 +56,33 @@ def _bundle(folder, receipt, height, block_hash):
     objects = manifest["artifacts"]
     detail = f"{height}/{DETAIL}"
     names = CATALOG | {detail} | {f"{height}/{key}" for key in SUMMARY}
-    earlier = receipt["previous"]
-    if earlier is not None:
-        if type(earlier) is not int or not 0 < earlier < height:
-            raise ValueError("Invalid previous height")
-        names.update(f"{earlier}/{key}" for key in SUMMARY)
+    earlier = receipt.get("history", [] if receipt["previous"] is None else [receipt["previous"]])
+    if (not isinstance(earlier, list) or len(earlier) > 144
+            or any(type(n) is not int or not 0 < n < height for n in earlier)
+            or earlier != sorted(set(earlier))):
+        raise ValueError("Invalid history heights")
+    for historical in earlier:
+        names.update(f"{historical}/{key}" for key in SUMMARY)
     if set(objects) != names or objects[detail]["rows"] != receipt["rows"] or receipt["rows"] < 1:
         raise ValueError("Incomplete pilot generation")
+    if objects[detail].get("encoding") == "rows1" and objects[detail]["checkpoint"] != wire.anchor(parent):
+        raise ValueError("Unrelated checkpoint")
     for key, obj in objects.items():
-        digest = obj["sha256"]
-        if not re.fullmatch("[0-9a-f]{64}", digest):
-            raise ValueError("Bad pilot digest")
-        path = f"generations/objects/{digest[:2]}/{digest}{Path(key).suffix}"
-        if obj["path"] != path:
-            raise ValueError("Noncanonical pilot path")
-        compressed = key == detail and obj["bytes"] > 24_000_000
-        path += ".bin" if compressed else ""
-        payload = _read(folder, path, 12_000_000 if compressed else 1_000_000)
-        content = payload
-        if compressed:
-            if obj["bytes"] > 48_000_000:
-                raise ValueError("Oversized pilot detail")
-            with gzip.GzipFile(fileobj=io.BytesIO(payload)) as stream:
-                content = stream.read(obj["bytes"] + 1)
-        if len(content) != obj["bytes"] or hashlib.sha256(content).hexdigest() != digest:
-            raise ValueError("Corrupt pilot object")
+        path = wire.wire_path(key, obj)
+        payload = _read(folder, path, 12_000_000 if key == detail else 1_000_000)
+        content = wire.decode(key, obj, payload, lambda rel: _read(installed, rel, 12_000_000))
+        if "history" in receipt:
+            heights = receipt["history"] + [height]
+            if key == "snapshots_index.csv":
+                index = csv.DictReader(io.StringIO(content.decode()))
+                if [int(r["snapshot_blockheight"]) for r in index] != heights[::-1]:
+                    raise ValueError("Incomplete index")
+            if key == wire.HISTORY:
+                rows = csv.DictReader(io.StringIO(content.decode()))
+                if [int(r["snapshot"]) for r in rows] != [n for n in heights for _ in range(160)]:
+                    raise ValueError("Incomplete historical grid")
+            if "/" in key and int(key.split("/")[0]) != height and _read(installed, path, 1_000_000) != payload:
+                raise ValueError("Unverified historical object")
         if key == "latest_snapshot.txt" and content != f"{height}\n".encode():
             raise ValueError("Wrong pilot tip")
         if key == "identity_groups.json" and json.loads(content) != {"groups": {}, "group_descriptions": {}}:
@@ -92,15 +100,15 @@ def stage_pilot(repo, run_dir, height, block_hash):
         folder = root / block_hash
         if not (folder / "ready.json").exists():
             return False
-        receipt = json.loads(_read(folder, "ready.json", 1024))
-        current = _read(repo / DATA, MARKER, 65536)
+        receipt = json.loads(_read(folder, "ready.json", 4096))
+        current = _read(repo / DATA, MARKER, MARKER_LIMIT)
         if (receipt["parent"] != hashlib.sha256(current).hexdigest()
                 or json.loads(current)["snapshot_blockheight"] >= height):
             return False
         # Build off to the side so a rejected handoff cannot leak partial files.
         with tempfile.TemporaryDirectory(dir=run_dir) as tmp:
             candidate = Path(tmp) / "payload"
-            for path, payload in _bundle(folder, receipt, height, block_hash):
+            for path, payload in _bundle(folder, receipt, height, block_hash, repo / DATA, json.loads(current)):
                 existing = repo / DATA / path
                 if path != MARKER and existing.exists():
                     if existing.read_bytes() != payload:

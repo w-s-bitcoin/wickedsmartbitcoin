@@ -3320,22 +3320,6 @@ function renderScriptBars(rows) {
   container.innerHTML = html;
 }
 
-function compactHeightLabel(height) {
-  const n = Number.parseInt(height, 10);
-  if (!Number.isFinite(n)) return String(height || "");
-  return n >= 1000 ? `${Math.round(n / 1000)}k` : String(n);
-}
-
-function niceStep(rawStep) {
-  if (!Number.isFinite(rawStep) || rawStep <= 0) return 1;
-  const pow10 = 10 ** Math.floor(Math.log10(rawStep));
-  const frac = rawStep / pow10;
-  if (frac <= 1) return 1 * pow10;
-  if (frac <= 2) return 2 * pow10;
-  if (frac <= 5) return 5 * pow10;
-  return 10 * pow10;
-}
-
 function historicalYAxisUnitBtc(yMaxBtc) {
   if (yMaxBtc >= 1_000_000) return 1_000_000;
   if (yMaxBtc >= 100_000) return 100_000;
@@ -3364,18 +3348,13 @@ function formatHistoricalYAxisLabelFromSats(satsValue, unitBtc) {
   return `${formatInt(Math.round(snappedBtc))} BTC`;
 }
 
+// Each observed block owns exactly one column. Missing heights stay blank.
 function areaPath(points, xAt, yLowerAt, yUpperAt) {
-  if (!points.length) return "";
-
-  let path = `M ${xAt(points[0])} ${yUpperAt(points[0])}`;
-  for (let i = 1; i < points.length; i += 1) {
-    path += ` L ${xAt(points[i])} ${yUpperAt(points[i])}`;
-  }
-  for (let i = points.length - 1; i >= 0; i -= 1) {
-    path += ` L ${xAt(points[i])} ${yLowerAt(points[i])}`;
-  }
-  path += " Z";
-  return path;
+  return points.map(point => {
+    const left = xAt(point) - point.halfWidth;
+    const right = xAt(point) + point.halfWidth;
+    return `M ${left} ${yLowerAt(point)} V ${yUpperAt(point)} H ${right} V ${yLowerAt(point)} Z`;
+  }).join(" ");
 }
 
 function resetHistoricalSeriesState() {
@@ -3883,25 +3862,7 @@ function buildHistoricalStackedData(filters) {
     };
   });
 
-  // Prepend a starting point at height 0 with all supplies at 0
-  const zeroPoint = {
-    snapshot: "0",
-    totalSupplySats: 0,
-    fullNever: 0,
-    fullInactive: 0,
-    fullActive: 0,
-    fullNonExposed: 0,
-    filteredNever: 0,
-    filteredInactive: 0,
-    filteredActive: 0,
-    spendHighlighted: {
-      never_spent: showAllSpends || spendFilterSet.has("never_spent"),
-      inactive: showAllSpends || spendFilterSet.has("inactive"),
-      active: showAllSpends || spendFilterSet.has("active"),
-    },
-  };
-
-  return [zeroPoint, ...points];
+  return points;
 }
 
 function showHistoricalLoadingOverlay(container, message) {
@@ -4136,8 +4097,7 @@ function renderHistoricalStackedChart(filters) {
   }
 
   const allPoints = buildHistoricalStackedData(filters);
-  // Keep the zero point (height 0) even if it has no supply, but filter out other points with no supply.
-  const points = allPoints.filter((point) => point.totalSupplySats > 0 || point.snapshot === "0");
+  const points = allPoints.filter(point => point.totalSupplySats > 0 && Number(point.snapshot) > 0);
   if (!points.length) {
     clearHistoricalLoadingOverlay(container);
     container.className = "bar-empty";
@@ -4162,8 +4122,8 @@ function renderHistoricalStackedChart(filters) {
   const plotWidth = Math.max(width - margin.left - margin.right, 80);
   const plotHeight = Math.max(height - margin.top - margin.bottom, 56);
 
-  const xDomainSpan = Math.max(maxHeight - minHeight, 1);
-  const xAtHeight = (blockheight) => margin.left + ((blockheight - minHeight) / xDomainSpan) * plotWidth;
+  const blockWidth = plotWidth / (maxHeight - minHeight + 1);
+  const xAtHeight = h => margin.left + (h - minHeight + 0.5) * blockWidth;
 
   const { showNonExposed, showFilteredOnly } = getSupplyDisplayFlags();
 
@@ -4187,6 +4147,7 @@ function renderHistoricalStackedChart(filters) {
       index,
       snapshotHeight,
       x: xAtHeight(snapshotHeight),
+      halfWidth: Math.max(blockWidth * 0.45, blockWidth / 2 - 1),
       neverTop,
       inactiveTop,
       activeTop,
@@ -4271,32 +4232,17 @@ function renderHistoricalStackedChart(filters) {
     })
     .join("");
 
-  const xStep = niceStep((maxHeight - minHeight) / 6 || 1);
-  const xTicks = [];
-  const xTickStart = Math.ceil(minHeight / xStep) * xStep;
-  for (let x = xTickStart; x <= maxHeight; x += xStep) {
-    xTicks.push(x);
+  const xTicks = [minHeight];
+  for (const {snapshotHeight: h} of pointsWithIndex) {
+    if (xAtHeight(h) - xAtHeight(xTicks[xTicks.length - 1]) >= 78
+        && xAtHeight(maxHeight) - xAtHeight(h) >= 78) xTicks.push(h);
   }
-  if (!xTicks.length || xTicks[0] !== minHeight) {
-    xTicks.unshift(minHeight);
-  }
-  if (xTicks[xTicks.length - 1] !== maxHeight) {
-    xTicks.push(maxHeight);
-  }
-
+  if (maxHeight !== minHeight) xTicks.push(maxHeight);
   const xTickLabelY = Math.min(margin.top + plotHeight + 14, height - 4);
-  const xTickLabels = xTicks
-    .map((tickHeight, idx) => {
-      const isFirst = idx === 0;
-      const isLast = idx === xTicks.length - 1;
-      const anchor = isFirst ? "start" : isLast ? "end" : "middle";
-      const x = xAtHeight(tickHeight);
-      const paddedX = isFirst ? Math.max(x, margin.left + 2) : isLast ? Math.min(x, margin.left + plotWidth - 2) : x;
-      return `
-      <text class="historical-tick-label" x="${paddedX}" y="${xTickLabelY}" text-anchor="${anchor}">${compactHeightLabel(tickHeight)}</text>
-    `;
-    })
-    .join("");
+  const xTickLabels = xTicks.map(h => {
+    const x = Math.min(width - 32, xAtHeight(h));
+    return `<text class="historical-tick-label" x="${x}" y="${xTickLabelY}" text-anchor="middle">${formatInt(h)}</text>`;
+  }).join("");
 
   const nonExposedBasePath = areaPath(
     pointsWithIndex,
@@ -4471,11 +4417,18 @@ function renderHistoricalStackedChart(filters) {
       }
     }
 
-    return nearest;
+    return bestDist <= blockWidth / 2 ? nearest : null;
   };
 
   const showHoverForEvent = (event) => {
     const nearest = nearestPointForEvent(event);
+    if (!nearest) {
+      clearPendingMobileSelection();
+      hoverLine.setAttribute("visibility", "hidden");
+      hoverDot.setAttribute("visibility", "hidden");
+      tooltip.style.display = "none";
+      return null;
+    }
 
     hoverLine.setAttribute("x1", String(nearest.x));
     hoverLine.setAttribute("x2", String(nearest.x));
@@ -5371,9 +5324,15 @@ function aggregateKpisFromGe1(filters, includeTagFilters) {
   return acc;
 }
 
-function mempoolAddressUrl() {
-  // The pilot never links a reporting group to a block explorer.
-  return null;
+function explorerBlockUrl(height, upperBound) {
+  return Number.isSafeInteger(height) && height > 0 && height <= upperBound
+    ? `https://mempool.space/block/${height}` : "";
+}
+
+function explorerEventTag(height, label) {
+  const url = explorerBlockUrl(height, Number(state.snapshotHeight));
+  if (!url) return "";
+  return `<a class="tag block-link" href="${url}" rel="noopener noreferrer" target="_blank">${label} · ${formatInt(height)} ↗</a>`;
 }
 
 function formatGroupId(id) {
@@ -5542,19 +5501,7 @@ let _lastTopExposuresVisibleCount = 0;
 
 function renderTopExposures(rows) {
   const container = document.getElementById("topExposuresList");
-  if (isLiteMode()) {
-    const latestSnapshot = latestSnapshotHeight();
-    const currentSnapshot = String(state.snapshotHeight || "").trim();
-    const isLatestSnapshot = !!latestSnapshot && latestSnapshot === currentSnapshot;
-    if (!isLatestSnapshot) {
-      state.topExposuresTotalCount = 0;
-      state.topExposuresLoading = false;
-      container.innerHTML =
-        '<div class="bar-empty" style="padding: 12px;">Historical top exposures are disabled in ECO mode. Select the latest snapshot, or run locally in FULL mode for historical top exposures.</div>';
-      return;
-    }
-  }
-
+  // Every published snapshot has its own verified top 100.
   const previousScrollTop = container.scrollTop;
   state.topExposuresTotalCount = rows.length;
 
@@ -5588,8 +5535,8 @@ function renderTopExposures(rows) {
     if (state.ge1IsUsingEcoSubset) {
       if (isTagFilterActive(filters)) {
         container.innerHTML = `<div class="bar-empty" style="padding: 12px;">
-          No addresses match the current filters in the top 100 addresses.
-          <a href="javascript:void(0)" onclick="resetAllFilters(); return false;">Clear filters</a> to view top addresses.
+          No groups match the current filters in the top 100.
+          <a href="javascript:void(0)" onclick="resetAllFilters(); return false;">Clear filters</a> to view top groups.
         </div>`;
         state.topExposuresLoading = false;
         return;
@@ -5619,11 +5566,8 @@ function renderTopExposures(rows) {
         : "tag-spend-active";
 
     const addressLines = row.displayGroupIds.map((id) => {
-      const addressUrl = mempoolAddressUrl(id);
       const displayLabel = formatGroupId(id);
-      return addressUrl
-        ? `<a class="group-link" data-full-label="${escapeHtmlAttr(displayLabel)}" href="${addressUrl}" target="_blank" rel="noopener noreferrer">${escapeHtml(displayLabel)}</a>`
-        : `<span class="group-link" data-full-label="${escapeHtmlAttr(displayLabel)}">${escapeHtml(displayLabel)}</span>`;
+      return `<span class="group-link" data-full-label="${escapeHtmlAttr(displayLabel)}">${escapeHtml(displayLabel)}</span>`;
     }).join("");
 
     const scriptTypeTags = row.scriptTypes
@@ -5676,6 +5620,8 @@ function renderTopExposures(rows) {
           ${identityTag ? `<span class="tag">${escapeHtml(identityTag)}</span>` : ""}
           <span class="tag ${spendTagClass}"${spendTooltipAttr}>${formatSpendLabel(row.spendActivity)}</span>
           <span class="tag tag-utxo">${utxoLabel}</span>
+          ${explorerEventTag(row.firstExposedBlockheight, row.versionedDates ? "First disclosure" : "First exposure")}
+          ${explorerEventTag(row.lastSpendBlockheight, "Last spend")}
         </div>
       </div>
     `;
@@ -5683,7 +5629,7 @@ function renderTopExposures(rows) {
 
   // Also show a footer in ECO mode while showing the lightweight subset, indicating
   // that full data can be loaded by scrolling to the bottom of the list.
-  const ecoExpandPending = state.ge1IsUsingEcoSubset && !state.ge1FullDataLoadTriggered;
+  const ecoExpandPending = isLatestSnapshotSelected() && state.ge1IsUsingEcoSubset && !state.ge1FullDataLoadTriggered;
   const footerHtml = visibleCount < rows.length || ecoExpandPending
     ? `<div id="topExposuresFooter" class="top-list-footer is-hidden">${
         state.topExposuresLoading
@@ -5718,7 +5664,7 @@ function syncTopExposuresShowMoreVisibility() {
 
   const remainingScroll = container.scrollHeight - container.scrollTop - container.clientHeight;
   const atBottom = remainingScroll <= TOP_EXPOSURES_BOTTOM_THRESHOLD_PX;
-  const ecoExpandPending = state.ge1IsUsingEcoSubset && !state.ge1FullDataLoadTriggered;
+  const ecoExpandPending = isLatestSnapshotSelected() && state.ge1IsUsingEcoSubset && !state.ge1FullDataLoadTriggered;
   footer.classList.toggle("is-hidden", !atBottom && !state.topExposuresLoading && !ecoExpandPending);
 }
 
@@ -5737,7 +5683,7 @@ function tryLoadMoreTopExposures() {
 
   // ECO mode: first reveal rows 51-100 from the lightweight subset, then start
   // the full ge1 CSV + large lookup CSV load in the background.
-  if (state.ge1IsUsingEcoSubset && !state.ge1FullDataLoadTriggered) {
+  if (isLatestSnapshotSelected() && state.ge1IsUsingEcoSubset && !state.ge1FullDataLoadTriggered) {
     if (atBottom) {
       const ecoPrefetchTarget = Math.min(ECO_TOP_EXPOSURES_PREFETCH_COUNT, state.topExposuresTotalCount);
       if (state.topExposuresVisibleCount < ecoPrefetchTarget) {
@@ -5791,7 +5737,7 @@ function tryLoadMoreTopExposures() {
 }
 
 function triggerEcoFullDataLoadIfEligible() {
-  const canPrefetchFromFocus =
+  const canPrefetchFromFocus = isLatestSnapshotSelected() &&
     state.ge1IsUsingEcoSubset &&
     !state.ge1FullDataLoadTriggered &&
     !state.topExposuresLoading;
@@ -5806,6 +5752,7 @@ function triggerEcoFullDataLoadIfEligible() {
 }
 
 async function triggerFullDataLoad() {
+  if (!isLatestSnapshotSelected()) return;
   const snapshotHeight = String(state.snapshotHeight || "").trim();
   if (!snapshotHeight) return;
   const minimumFullRowCount = Array.isArray(state.ge1Rows) ? state.ge1Rows.length : 1;
@@ -6882,7 +6829,7 @@ function quantumHistoricalSeriesIsComplete(series, activeSnapshots, latestSnapsh
     pointsBySnapshot.set(snapshot, point);
   }
   const coveredSnapshots = activeSnapshots.filter((snapshot) => pointsBySnapshot.has(String(snapshot))).length;
-  if (coveredSnapshots < Math.ceil(activeSnapshots.length * 0.95)) return false;
+  if (coveredSnapshots !== activeSnapshots.length || pointsBySnapshot.size !== activeSnapshots.length) return false;
   const latestPoint = pointsBySnapshot.get(String(latestSnapshot || "").trim());
   const latestHistoricalReference = quantumHistoricalAggregateReferenceRows(latestAggregatesRows,
     latestPoint?.aggregatesRows?.some(row => row.script_type_filter === "Other"));
@@ -6982,6 +6929,7 @@ function selectedQuantumSnapshotHeight() {
 }
 
 function quantumSelectedSnapshotNeedsFullRows(snapshot) {
+  if (!isLatestSnapshotSelected()) return false;
   if (selectedQuantumSnapshotHeight() !== String(snapshot || "").trim()) return false;
   return Boolean(
     String(state.topExposureAddressQuery || "").trim()
@@ -7155,28 +7103,7 @@ async function fetchQuantumVerified(url, fetcher, manifest = state.publicationMa
   if (Number(manifest?.format) !== 2 || logicalPath === "published_generation.json") {
     return fetcher(url);
   }
-  const artifact = manifest.artifacts?.[logicalPath];
-  if (!artifact || !/^generations\/[a-zA-Z0-9_./-]+$/.test(artifact.path || "")
-      || String(artifact.path).split("/").includes("..")
-      || !/^[a-f0-9]{64}$/.test(artifact.sha256 || "")
-      || !Number.isSafeInteger(artifact.bytes) || artifact.bytes < 0) {
-    throw new Error(`Quantum generation has no valid artifact for ${logicalPath}.`);
-  }
-  // Decode the large CSV before the existing length and digest checks.
-  const compressed = artifact.bytes > 24000000 && logicalPath.endsWith('/dashboard_pubkeys_ge_1btc.csv');
-  let response = await fetcher('webapp_data/' + artifact.path + (compressed ? '.bin' : ''));
-  if (response.ok && compressed) {
-    response = new Response(response.body.pipeThrough(new DecompressionStream('gzip')), {
-      headers: {'Content-Type':'text/csv;charset=utf-8'}
-    });
-  }
-  if (!response.ok) throw new Error(`Quantum artifact request failed: ${logicalPath}.`);
-  const bytes = await response.clone().arrayBuffer();
-  if (bytes.byteLength !== artifact.bytes) throw new Error(`Quantum artifact length mismatch: ${logicalPath}.`);
-  const digest = await window.crypto.subtle.digest("SHA-256", bytes);
-  const hash = Array.from(new Uint8Array(digest), value => value.toString(16).padStart(2, "0")).join("");
-  if (hash !== artifact.sha256) throw new Error(`Quantum artifact hash mismatch: ${logicalPath}.`);
-  return response;
+  return window.QuantumV3Transport.fetchArtifact(logicalPath, manifest.artifacts?.[logicalPath], fetcher);
 }
 
 function quantumFetch(url, options) {
@@ -8152,6 +8079,22 @@ function syncSnapshotDropdownTrigger() {
   const selectedOption = select.options[select.selectedIndex];
   trigger.textContent = selectedOption ? selectedOption.textContent : "";
   setCustomTooltip(trigger, quantumMethodologyLabel(select.value));
+  const link = document.getElementById("selectedBlockLink");
+  const description = document.getElementById("historyCoverage");
+  const height = Number(select.value);
+  const url = explorerBlockUrl(height, Number(latestSnapshotHeight()));
+  if (link) {
+    link.hidden = !url;
+    if (url) {
+      link.href = url;
+      link.textContent = `Block ${formatInt(height)} ↗`;
+    }
+  }
+  if (description && select.options.length) {
+    const count = select.options.length;
+    description.textContent = `${count} published snapshot${count === 1 ? "" : "s"}. `
+      + (isLatestSnapshotSelected() ? "Gaps mark unpublished blocks." : "Showing the top 100. Full search is available on the latest block.");
+  }
   if (menu) {
     menu.querySelectorAll(".script-option-btn").forEach((btn) => {
       btn.classList.toggle("script-option-btn--selected", btn.dataset.value === select.value);

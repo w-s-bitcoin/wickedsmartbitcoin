@@ -1,0 +1,140 @@
+/* Verify immutable objects. A detail update reads one full checkpoint and one patch. */
+(function (root) {
+  "use strict";
+  const maxDetail = 48000000;
+  const maxPatch = 5000000;
+  const maxHistory = 4000000;
+  const detail = "/dashboard_pubkeys_ge_1btc.csv";
+  let checkpoint = null;
+
+  function requireValid(ok, message) {
+    if (!ok) throw new Error("Quantum data: " + message);
+  }
+  function path(hash, suffix) {
+    requireValid(/^[a-f0-9]{64}$/.test(hash), "invalid digest");
+    return "generations/objects/" + hash.slice(0, 2) + "/" + hash + suffix;
+  }
+  function hex(bytes) {
+    return Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
+  }
+  async function verified(bytes, sha, size) {
+    requireValid(bytes.length === size, "length mismatch");
+    const computed = await root.crypto.subtle.digest("SHA-256", bytes);
+    requireValid(hex(new Uint8Array(computed)) === sha, "digest mismatch");
+    return bytes;
+  }
+  async function readStream(stream, limit) {
+    const reader = stream.getReader();
+    const chunks = [];
+    let size = 0;
+    try {
+      while (true) {
+        const {value, done} = await reader.read();
+        if (done) break;
+        size += value.byteLength;
+        if (size > limit) {
+          await reader.cancel();
+          throw new Error("Oversized Quantum object");
+        }
+        chunks.push(value);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+    const output = new Uint8Array(size);
+    let offset = 0;
+    for (const chunk of chunks) {
+      output.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return output;
+  }
+  async function download(fetcher, key, limit) {
+    const response = await fetcher("webapp_data/" + key);
+    requireValid(response.ok && response.body, "file unavailable");
+    return readStream(response.body, limit);
+  }
+  const inflate = (bytes, limit) => readStream(
+    new Response(bytes).body.pipeThrough(new DecompressionStream("gzip")), limit
+  );
+  async function loadBase(fetcher, base) {
+    const name = path(base.sha256, ".csv.bin");
+    requireValid(Number.isSafeInteger(base.bytes) && base.bytes > 0 && base.bytes <= maxDetail, "invalid checkpoint size");
+    if (checkpoint?.name === name && checkpoint.bytes.length === base.bytes) return checkpoint.bytes;
+    const bytes = await inflate(await download(fetcher, name, 12000000), base.bytes);
+    await verified(bytes, base.sha256, base.bytes);
+    checkpoint = {name, bytes};
+    return bytes;
+  }
+  function restore(previous, patch, spec) {
+    requireValid(patch.length >= 69 && new TextDecoder().decode(patch.subarray(0, 5)) === "rows1"
+      && hex(patch.subarray(5, 37)) === spec.checkpoint.sha256
+      && hex(patch.subarray(37, 69)) === spec.sha256, "wrong patch boundary");
+    const view = new DataView(patch.buffer, patch.byteOffset, patch.byteLength);
+    const rows = [0];
+    for (let i = 0; i < previous.length; i++) {
+      if (previous[i] === 10) rows.push(i + 1);
+    }
+    if (rows[rows.length - 1] !== previous.length) rows.push(previous.length);
+    const result = new Uint8Array(spec.bytes);
+    let i = 69, written = 0;
+    while (i < patch.length) {
+      requireValid(i + 5 <= patch.length, "short operation");
+      const code = patch[i++];
+      const pos = view.getUint32(i);
+      i += 4;
+      let slice;
+      if (code === 99) {
+        requireValid(i + 4 <= patch.length, "short copy");
+        const count = view.getUint32(i);
+        i += 4;
+        requireValid(count > 0 && pos + count < rows.length, "bad copy range");
+        slice = previous.subarray(rows[pos], rows[pos + count]);
+      } else {
+        requireValid(code === 108 && pos > 0 && i + pos <= patch.length, "bad literal");
+        slice = patch.subarray(i, i + pos);
+        i += pos;
+      }
+      requireValid(written + slice.length <= result.length, "output overflow");
+      result.set(slice, written);
+      written += slice.length;
+    }
+    requireValid(written === spec.bytes, "incomplete patch");
+    return result;
+  }
+  async function fetchArtifact(logical, spec, fetcher) {
+    const isDetail = logical.endsWith(detail);
+    requireValid(spec && Number.isSafeInteger(spec.bytes) && spec.bytes >= 0
+      && spec.bytes <= (isDetail ? maxDetail : maxHistory), "invalid size");
+    const suffix = logical.slice(logical.lastIndexOf("."));
+    const canonical = path(spec.sha256, suffix);
+    let bytes;
+    if (spec.encoding) {
+      const delta = spec.encoding === "rows1";
+      requireValid(delta ? isDetail : spec.encoding === "gzip" && logical === "historical_eco.csv", "wrong encoding");
+      const packed = path(spec.wire_sha256, delta ? ".rows.bin" : ".history.bin");
+      requireValid(packed === spec.path, "invalid object path");
+      const encoded = await download(fetcher, packed, delta ? 12000000 : 1000000);
+      await verified(encoded, spec.wire_sha256, encoded.length);
+      if (delta) {
+        const gap = Number(logical.split("/")[0]) - spec.checkpoint?.height;
+        requireValid(Number.isSafeInteger(spec.checkpoint?.height) && spec.checkpoint.height > 0
+          && Number.isSafeInteger(gap) && gap > 0 && gap < 24, "expired checkpoint");
+        const [prior, patch] = await Promise.all([loadBase(fetcher, spec.checkpoint), inflate(encoded, maxPatch)]);
+        bytes = restore(prior, patch, spec);
+      } else {
+        bytes = await inflate(encoded, spec.bytes);
+      }
+    } else {
+      requireValid(spec.path === canonical, "invalid object path");
+      if (isDetail && spec.bytes > 24000000) {
+        bytes = await loadBase(fetcher, spec);
+      } else {
+        bytes = await download(fetcher, canonical, spec.bytes);
+      }
+    }
+    await verified(bytes, spec.sha256, spec.bytes);
+    return new Response(bytes, {headers: {"Content-Type": suffix === ".json" ? "application/json" : "text/csv;charset=utf-8"}});
+  }
+  root.QuantumV3Transport = Object.freeze({fetchArtifact});
+})(globalThis);

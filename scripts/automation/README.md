@@ -47,7 +47,18 @@ renames the public bundle into a directory named for the full block hash.
 Its private `ready.json` records the SHA-256 of the installed marker as
 `parent`, the candidate marker digest as `marker`, the detail count as
 `rows` and the previous summary height as `previous` (or null).
-Only verified, manifest-listed objects and the new marker enter staging.
+A compact handoff includes `history`, a strictly increasing list of up to
+144 earlier published heights. The index and 160-row grids must cover
+those heights plus the new tip. Every older summary must already exist
+byte-for-byte on the site. Only verified new objects and the final marker
+enter staging. The original two-snapshot handoff is still accepted.
+
+The producer uses `_v3_transport.encode` to gzip history and encode
+unchanged CSV row runs against a full checkpoint. Each patch is independent.
+A gap of 24 heights, a large patch or an explicit checkpoint request
+produces a fresh full object. The stage verifies the parent checkpoint,
+compressed bytes and reconstructed CSV. A new checkpoint does not remove
+old files. Keep all referenced objects for readers and rollback.
 The runner never launches the producer or waits for a missing snapshot.
 
 Remove the window to stop new handoffs. Already accepted complete stages

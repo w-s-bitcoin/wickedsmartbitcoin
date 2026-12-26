@@ -249,6 +249,7 @@ class PagesBuildTest(unittest.TestCase):
                 "webapps/example/dashboard_manifest.js": (
                     'window.WSBDashboardManifest = {slug: "example"};'
                 ),
+                "webapps/example/v3_transport.js": "// pilot transport",
                 "webapps/example/dashboard_app.js": (
                     'document.title = window.WSBDashboardManifest.slug;'
                 ),
@@ -333,6 +334,7 @@ class PagesBuildTest(unittest.TestCase):
                 "webapps/example/dashboard.html",
                 "webapps/example/dashboard_manifest.js",
                 "webapps/example/dashboard_app.js",
+                "webapps/example/v3_transport.js",
                 "webapps/example/webapp_data/series.csv",
                 "webapps/bip110_signaling/webapp_data/miner_attributions.json",
                 "webapps/casascius_explorer/assets/all_front.png",
