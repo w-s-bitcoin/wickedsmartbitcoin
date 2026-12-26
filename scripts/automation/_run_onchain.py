@@ -724,4 +724,5 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    deployment.require_installed_checkout(REPO_DIR)
     raise SystemExit(main())

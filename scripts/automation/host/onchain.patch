@@ -1,0 +1,228 @@
+--- a/01 - CoreToPSQL.py
++++ b/01 - CoreToPSQL.py
+@@ -915,7 +915,7 @@
+         print("[WSB Onchain Update] Starting.")
+         try:
+             subprocess.run(
+-                [sys.executable, "/Users/wicked/Projects/repos/wickedsmartbitcoin/scripts/automation/_run_onchain.py"],
++                [sys.executable, "/Users/wicked/Projects/onchain/wsb_publisher.py", "onchain"],
+                 check=True,
+                 timeout=300,
+             )
+--- a/pipeline_recovery.py
++++ b/pipeline_recovery.py
+@@ -17,9 +17,10 @@
+ from dotenv import load_dotenv
+
+ import price_recovery
++import wsb_publisher as host
+
+ ROOT = Path(__file__).resolve().parent
+-SITE = Path("/Users/wicked/Projects/repos/wickedsmartbitcoin")
++SITE = host.SITE
+ AUTOMATION = SITE / "scripts/automation"
+ DATA = ROOT / ".wsb-recovery"
+ TMP = Path("/tmp")
+@@ -265,13 +266,17 @@
+         self.state["phase"] = Path(name).name
+         self.save()
+         self.log(f"Starting {name}")
++        inherited = (self.fd,)
+         env = {**os.environ, "WSB_MANAGED_INGEST": "1"}
++        if Path(name).parent == AUTOMATION:
++            env = host.environment()
++            inherited += (self.checkout_fd,)
+         env.pop("WSB_PATOSHI_ONLY", None)
+         if patoshi_only is not None:
+             env["WSB_PATOSHI_ONLY"] = f"{patoshi_only[0]}:{patoshi_only[1]}"
+         result = subprocess.run([sys.executable, str(ROOT / name), *map(str, args)],
+                                 cwd=ROOT, stdout=self.stream, stderr=subprocess.STDOUT,
+-                                env=env, pass_fds=(self.fd,))
++                                env=env, pass_fds=inherited)
+         if result.returncode:
+             raise Problem(f"{Path(name).name} failed ({result.returncode})")
+
+@@ -331,6 +336,10 @@
+                 return tip
+
+     def publish(self, tip):
++        with host.checkout() as self.checkout_fd:
++            self.publish_locked(tip)
++
++    def publish_locked(self, tip):
+         state = self.state
+         if site_busy():
+             raise Deferred("publisher busy")
+@@ -367,7 +376,7 @@
+             return
+         if now-s.get("hourly_requested", 0) < 900 or site_busy() or alive(TMP / "animations_1h.lock"):
+             return
+-        if PAUSE.exists() or staged("onchain"):
++        if PAUSE.exists():
+             return
+         self.log("Requesting hourly catch-up via existing launch agent")
+         command("/bin/launchctl", "kickstart", f"gui/{os.getuid()}/{HOURLY}")
+@@ -414,6 +423,7 @@
+     def run(self, watchdog):
+         s = self.state
+         errors = []
++        scheduled = watchdog
+         if watchdog:
+             s["last_watchdog"] = int(time.time())
+         # RPC and database checks are independent of Git/HTTP availability.
+@@ -429,26 +439,59 @@
+                 watchdog = False
+                 if chain() != tip:
+                     continue
+-            self.publish(tip)
++            try:
++                self.publish(tip)
++            except Exception as exc:
++                self.channel("onchain", diagnostic(exc))
++                # A failed publisher must not strand otherwise independent services.
++                # Only reach here after the canonical and audit checks succeeded.
++                if scheduled or "hourly_after" in s:
++                    self.services(tip, errors)
++                raise
++            self.channel("onchain", None)
+             if chain() == tip:
+                 break
+-        if s.get("last_watchdog") != s.get("last_services") or "hourly_after" in s:
+-            now = int(time.time())
+-            for task, args in [(self.hourly, (now,)), (self.pages, (now, tip))]:
+-                try:
+-                    task(*args)
+-                except Exception as exc:
+-                    errors.append(task.__name__+": "+diagnostic(exc))
+-            s["last_services"] = s.get("last_watchdog")
+-            if now - s.get("hourly_time", now) > 90*60:
+-                errors.append("hourly publication overdue")
+-            if errors:
+-                s["service_errors"] = errors
+-            else:
+-                s.pop("service_errors", None)
++        if scheduled or s.get("last_watchdog") != s.get("last_services") or "hourly_after" in s:
++            self.services(tip, errors)
+         if s.get("service_errors"):
+             raise Problem(", ".join(s["service_errors"]))
+         s.update(phase="idle", last_success=int(time.time()))
++
++    def channel(self, name, issue):
++        channels = self.state.setdefault("channels", {})
++        now = int(time.time())
++        if issue is None:
++            channels[name] = {"ok": True, "checked": now}
++            return
++        report = channels.setdefault(name, {})
++        report.update(ok=False, checked=now, issue=issue)
++        if now - report.setdefault("since", now) >= 900 and now - report.get("alert", 0) >= 3600:
++            try:
++                command("/usr/bin/osascript", "-e",
++                        f'display notification "See pipeline_recovery.py --status" '
++                        f'with title "Bitcoin {name} needs attention"')
++                report["alert"] = now
++            except (OSError, subprocess.SubprocessError):
++                pass
++
++    def services(self, tip, errors):
++        s = self.state
++        now = int(time.time())
++        for name, task, args in [("hourly", self.hourly, (now,)), ("pages", self.pages, (now, tip))]:
++            try:
++                task(*args)
++                if name == "hourly" and now - s["hourly_time"] > 90 * 60:
++                    raise Problem("publication overdue")
++            except Exception as exc:
++                self.channel(name, diagnostic(exc))
++                errors.append(name + ": " + diagnostic(exc))
++            else:
++                self.channel(name, None)
++        s["last_services"] = s.get("last_watchdog")
++        if errors:
++            s["service_errors"] = errors
++        else:
++            s.pop("service_errors", None)
+
+
+ def diagnostic(exc):
+@@ -460,7 +503,8 @@
+     state.update(status=status, detail=detail, updated=now)
+     if status == "error":
+         since = state.setdefault("error_since", now)
+-        if now-since >= 900 and now-state.get("alerted", 0) >= 3600:
++        if (now-since >= 900 and now-state.get("alerted", 0) >= 3600
++                and not any(c.get("alert", 0) >= now-60 for c in state.get("channels", {}).values())):
+             try:
+                 command("/usr/bin/osascript", "-e",
+                         'display notification "Run pipeline_recovery.py --status for details" '
+--- a/test_pipeline_recovery.py
++++ b/test_pipeline_recovery.py
+@@ -39,6 +39,10 @@
+             synced=MagicMock(side_effect=lambda:not self.dirty),
+             command=MagicMock(), pages_heights=MagicMock(side_effect=lambda:([self.tip[0]]*7,[self.tip[1]]*3,w.patoshi_hour())),
+             hourly_snapshot=MagicMock(side_effect=lambda:(int(w.time.time()),self.tip[0])))
++        from contextlib import nullcontext
++        guard = patch.object(w.host, "checkout", side_effect=lambda: nullcontext(-1))
++        guard.start()
++        self.addCleanup(guard.stop)
+         self.mocks.start()
+         self.addCleanup(self.mocks.stop)
+         self.price=patch.object(prices,"recover",return_value=True)
+@@ -206,6 +210,35 @@
+         w.patoshi_hour.return_value=hour
+         self.r.run(True)
+         self.assertEqual(len(self.jobs),2)
++
++    def test_failed_onchain_does_not_starve_hourly_or_pages(self):
++        self.fail = "_run_onchain.py"
++        self.retry = True
++        w.hourly_snapshot.side_effect = lambda: (100, 99999)
++        with self.assertRaises(w.Problem):
++            self.r.run(True)
++        w.command.assert_any_call("/bin/launchctl", "kickstart", f"gui/{os.getuid()}/{w.HOURLY}")
++        self.assertTrue(w.pages_heights.called)
++        channels = self.r.state["channels"]
++        self.assertFalse(channels["onchain"]["ok"])
++        self.assertFalse(channels["hourly"]["ok"])
++        self.fail = None
++        self.retry = False
++        w.hourly_snapshot.side_effect = lambda: (int(w.time.time()), self.tip[0])
++        self.r.run(True)
++        self.assertTrue(all(c["ok"] for c in channels.values()))
++
++    def test_independent_alert_timers(self):
++        with patch.object(w.time, "time", return_value=10000):
++            self.r.channel("onchain", "failed")
++        with patch.object(w.time, "time", return_value=10901):
++            self.r.channel("hourly", "overdue")
++            self.r.channel("onchain", "failed")
++            self.r.channel("onchain", "failed")
++        self.assertEqual(w.command.call_count, 1)
++        with patch.object(w.time, "time", return_value=11802):
++            self.r.channel("hourly", "overdue")
++        self.assertEqual(w.command.call_count, 2)
+
+     def test_hourly_catch_up_rate_limit_and_live_owner(self):
+         w.hourly_snapshot.side_effect=lambda:(100,99999)
+--- a/RECOVERY.md
++++ b/RECOVERY.md
+@@ -22,5 +22,19 @@
+ Patoshi. The local and public Patoshi reconciliation hours are Unix hours
+ in UTC. The web check is sampled
+ on watchdog passes. A lag timer allows time for Pages deployments.
++
++## Independent production checkout
++
++Keep development in the ordinary site repository and separate worktrees.
++Only the installed `wsb_publisher.py` and the coordinator should select the
++`wickedsmartbitcoin-production` clone. The hourly agent passes `1h` to this
++launcher. It and onchain publishing share `.wsb-recovery/checkout.lock`.
++An unexpected edit causes replacement from GitHub main, with the original
++clone kept in an owner-only sibling recovery directory. See
++`.wsb-recovery/checkout-recovery.log` and the website automation README.
++Check the separate onchain, hourly and Pages entries under `channels` in
++the status output. An idle failed onchain stage gets five minutes of priority
++before disjoint hourly work can publish. Only the onchain deployer consumes
++that stage. An active writer always retains priority.
+
+ ## Guarantees and boundaries

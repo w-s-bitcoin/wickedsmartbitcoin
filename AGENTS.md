@@ -10,9 +10,18 @@ defaults; do not ask again for work the user has already authorized.
 - Inspect `git status --short --branch` before editing and before committing.
   Preserve unrelated changes; stage named files rather than sweeping the
   worktree into a commit.
-- Work in the requested checkout. On the maintainer's machine, `main` is the
-  production worktree and `dev/work` is a separate development worktree sharing
-  the Git repository. A branch can be checked out in only one worktree.
+- Reserve the independent `wickedsmartbitcoin-production` clone on `main`
+  for scheduled publishers. Never edit or test dashboards there. The host may
+  quarantine the entire clone if it finds local changes.
+- Start dashboard work in `wickedsmartbitcoin` on a topic branch or in a
+  separate development worktree. If a chat starts in production, move to a
+  development checkout before editing. Keep concurrent projects in separate
+  worktrees. `wickedsmartbitcoin-dev` on `dev/work` receives data-only mirrors.
+  Keep unfinished Quantum work in `wickedsmartbitcoin-quantum` and leave its
+  shadow store and deployment state untouched.
+- Use a fresh origin/main for releases. Publish only the requested source
+  changes from a clean development branch. A data publish may amend the tip
+  during testing. Retry on the new tip without forcing a push.
 - Automated data sync can advance `dev/work` while you work. Inspect new commits
   and diffs instead of resetting them away or assuming you created them.
 - Source changes require an ordinary fetch/merge or other explicitly chosen Git
@@ -84,7 +93,8 @@ or invoking production jobs.
 - `_run_1h.py`, `_run_onchain.py`, and `_git_deploy.py` are live production
   entry points, not smoke tests. They load local configuration, share staging
   and lock paths under `/tmp`, and can commit or push `main`. Running them
-  from a development checkout is not an isolation mechanism.
+  from a development checkout is not an isolation mechanism. Use the installed
+  launcher for authorized operations. Keep the checkout guard in place.
 - These runners do not parse CLI flags; even `--help` executes them. Inspect
   source instead. Some dashboard updaters also perform work at import time.
 - Producer scripts may call PostgreSQL, Bitcoin RPC, or remote data services.

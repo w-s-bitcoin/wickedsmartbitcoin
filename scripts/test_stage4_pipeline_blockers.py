@@ -132,6 +132,9 @@ class HourlyPublicationPipelineTests(unittest.TestCase):
                 payload = run_dir / "files" / "assets" / "top_kpis.json"
                 payload.write_text('{"height":123}\n')
                 self.assertTrue(check())
+                os.utime(run_dir / "files", (1, 1))
+                if module is self.hourly:
+                    self.assertFalse(check())
                 payload.unlink()
 
     def test_live_onchain_lock_still_blocks_hourly_without_staged_payloads(self):

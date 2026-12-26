@@ -231,6 +231,32 @@ class AutomationDeployTests(unittest.TestCase):
             "WSB Data Sync\nautomation@wickedsmartbitcoin.local",
         )
 
+    def test_hourly_survives_failed_onchain_without_consuming_it(self):
+        stage = self.make_onchain_stage()
+        self.assertEqual(self.run_deploy(), 1)
+        os.utime(stage / "files", (1, 1))
+        deploy.ONCHAIN_PENDING.write_text("99999999")
+        self.assertEqual(self.run_deploy(), 0)
+        self.assertEqual(self.remote_file("assets/daily_price.csv"), "new generation")
+        self.assertTrue(stage.exists())
+        self.assertFalse((self.repo / "assets/top_kpis.json").exists())
+        with mock.patch.dict(os.environ, {"ANIMATIONS_DEPLOY_SOURCE": "onchain"}):
+            self.assertEqual(self.run_deploy(), 0)
+        self.assertFalse(stage.exists())
+        self.assertEqual(self.remote_file("assets/top_kpis.json"), '{"height":123}')
+        self.assertEqual(self.remote_file("assets/daily_price.csv"), "new generation")
+
+    def test_hourly_never_overlaps_live_owner_or_conflicting_stage(self):
+        stage = self.make_onchain_stage()
+        os.utime(stage / "files", (1, 1))
+        deploy.LOCK_ONCHAIN.write_text(str(os.getpid()))
+        self.assertEqual(self.run_deploy(), 1)
+        deploy.LOCK_ONCHAIN.unlink()
+        self.write(stage / "files/assets/daily_price.csv", "conflict")
+        self.assertEqual(self.run_deploy(), 1)
+        self.assertTrue(stage.exists())
+        self.assertTrue(self.run_dir.exists())
+
     def test_retained_hourly_stage_cannot_overwrite_per_block_patoshi(self):
         folder = Path("webapps/patoshi_pattern/webapp_data")
         for name in ("patoshi_blocks.csv", "patoshi_metadata.json"):

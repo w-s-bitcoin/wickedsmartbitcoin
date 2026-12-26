@@ -366,8 +366,11 @@ not required to serve or test the frontend.
   runner or block ingestion.
 - Historical animation cleanup and its disabled daily job remain external.
 
-The production checkout normally uses `main`; the separate development
-worktree uses `dev/work`. Production automation may amend its latest
+The private `wickedsmartbitcoin-production` clone runs on `main`. Work on
+dashboards in `wickedsmartbitcoin` or a dedicated worktree. The separate
+`wickedsmartbitcoin-dev` worktree uses `dev/work`. See the
+[checkout and recovery guide](scripts/automation/README.md).
+Production automation may amend its latest
 `Update data` commit and push with a lease. Generated publications use the
 `WSB Data Sync` author and committer identity. The dev sync helper prepares a
 data-only snapshot rather than replaying rewritten history. A clean checkout

@@ -493,6 +493,45 @@ def _list_stage_run_dirs_for_source(source: str | None = None) -> list[Path]:
     return [p for p in run_dirs if not p.name.startswith("quantum-")]
 
 
+def require_installed_checkout(repo: Path) -> None:
+    """Never use a development runner with the shared production locks and stages."""
+    root = os.environ.get("WSB_PUBLISHER_ROOT")
+    if not root or Path(root).resolve() != REPO or repo.resolve() != REPO:
+        raise SystemExit("Use the installed production launcher. Development runners are disabled.")
+
+
+def active_onchain_lock(path: Path) -> bool:
+    try:
+        with path.open("rb") as handle:
+            pid = _lock_pid(handle.fileno())
+            if pid is None or _lock_owner_alive(pid):
+                return True
+            try:
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                return True
+            return not _lock_inode_matches(path, handle.fileno())
+    except FileNotFoundError:
+        return False
+
+
+def onchain_priority(staging: Path, now=None) -> bool:
+    """Give the oldest unfinished generation one watchdog interval of priority.
+
+    A failed retry can add another directory. It must not restart the clock.
+    A live producer is always checked separately, regardless of age.
+    """
+    oldest = None
+    for folder in staging.glob("onchain-*/files"):
+        try:
+            if any(p.is_file() for p in folder.rglob("*")):
+                stamp = folder.stat().st_mtime
+                oldest = stamp if oldest is None else min(oldest, stamp)
+        except FileNotFoundError:
+            continue
+    return oldest is not None and (time.time() if now is None else now) - oldest < 300
+
+
 def _has_onchain_stage() -> bool:
     return any(
         path.is_file()
@@ -533,8 +572,6 @@ def _current_quantum_stages(run_dirs: list[Path]) -> list[Path]:
 def _onchain_pending_is_current() -> bool:
     if not ONCHAIN_PENDING.exists():
         return False
-    if _has_onchain_stage():
-        return True
     try:
         pid = int(ONCHAIN_PENDING.read_text().splitlines()[0].strip())
         os.kill(pid, 0)
@@ -886,7 +923,10 @@ def _main() -> int:
                 print("⛔ Daily run script is active. Aborting onchain git deployment.")
                 return 1
         else:
-            if LOCK_1H.exists() or LOCK_1D.exists() or LOCK_ONCHAIN.exists() or _onchain_pending_is_current() or _has_onchain_stage():
+            waiting = (onchain_priority(STAGING_ROOT) if deploy_source == "1h"
+                       else _has_onchain_stage())
+            if (LOCK_1H.exists() or LOCK_1D.exists() or active_onchain_lock(LOCK_ONCHAIN)
+                    or _onchain_pending_is_current() or waiting):
                 print("⛔ Onchain-priority or run script work is active. Aborting lower-priority git deployment.")
                 return 1
 
@@ -906,6 +946,11 @@ def _main() -> int:
             return 0
         deploy_paths = _staged_output_paths(run_dirs) | {"assets/last_updated.txt"}
         retained_runs = [path for path in _list_stage_run_dirs() if path not in run_dirs]
+        if deploy_source == "1h":
+            protected = [path for path in retained_runs if path.name.startswith("onchain-")]
+            if deploy_paths & _staged_output_paths(protected):
+                print("Hourly and retained onchain outputs overlap. Deferring publication.")
+                return 1
         if deploy_source != "quantum":
             # A manual edit is protected even on a path selected by this run.
             if not _ensure_only_deploy_changes(set(), retained_runs=retained_runs + run_dirs):
@@ -1019,4 +1064,5 @@ def _main() -> int:
 
 
 if __name__ == "__main__":
+    require_installed_checkout(REPO)
     raise SystemExit(main())

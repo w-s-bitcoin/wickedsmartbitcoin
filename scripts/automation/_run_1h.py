@@ -200,13 +200,10 @@ def is_lock_active(path: Path) -> bool:
 
 
 def has_onchain_priority_work() -> bool:
-    if is_lock_active(LOCK_ONCHAIN) or is_lock_active(Path("/tmp/wsb_ingesting.pid")):
+    if deployment.active_onchain_lock(LOCK_ONCHAIN) or is_lock_active(Path("/tmp/wsb_ingesting.pid")):
         return True
-    if STAGING_ROOT.exists():
-        for run_dir in STAGING_ROOT.iterdir():
-            if (run_dir.is_dir() and run_dir.name.startswith("onchain-")
-                    and any(path.is_file() for path in (run_dir / "files").rglob("*"))):
-                return True
+    if deployment.onchain_priority(STAGING_ROOT):
+        return True
     if ONCHAIN_PENDING.exists():
         try:
             pid = int(ONCHAIN_PENDING.read_text().splitlines()[0].strip())
@@ -592,4 +589,5 @@ def main() -> bool:
 
 
 if __name__ == "__main__":
+    deployment.require_installed_checkout(REPO_DIR)
     raise SystemExit(0 if main() else 1)

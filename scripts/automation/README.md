@@ -9,7 +9,8 @@ processed occurrences and creation cursor height **378478**. See the
 installation instructions below are historical reference only. Do not run them
 or reconnect Quantum to production automation without a new project decision.
 
-Production entry points use the `main` checkout. The retired Quantum worker
+Production entry points use the independent `wickedsmartbitcoin-production`
+clone on `main`. The ordinary `wickedsmartbitcoin` folder is for development. The retired Quantum worker
 remains there as archive material:
 
 | File | Trigger | Work |
@@ -29,6 +30,42 @@ Quantum is not invoked by either producer runner or by external block
 ingestion. The retained worker and delivery code are inactive archive material.
 The [Quantum operating guide](../../webapps/quantum_exposure/pipeline/OPERATIONS_V2.md)
 documents the old design and its unfinished acceptance status.
+
+## Checkout isolation
+
+The installed copy of [wsb_publisher.py](host/wsb_publisher.py) lives beside
+`pipeline_recovery.py` in the external onchain project. Both block notifications
+and the watchdog enter the existing ingestion wrapper. Following ingestion,
+the coordinator takes the checkout lock before reading site markers. The
+hourly LaunchAgent keeps its existing :02 schedule, PostgreSQL check, maintenance
+gate, timeout and cron lock. Its last command runs the installed launcher
+with argument `1h`. The unmanaged ingest fallback uses the same launcher with
+argument `onchain`. Keep only one copy of each schedule loaded.
+
+The two jobs share `.wsb-recovery/checkout.lock` for site activity. This keeps
+Git preflight and checkout recovery separate from concurrent writers. The
+hourly process never takes the ingestion lock. The original deployment lock,
+complete hourly marker and lease checks still protect each push. The host
+pins the producer, deployer and data mirror paths. Site runner CLIs refuse
+calls without the installed checkout context.
+
+If the clone has staged, unstaged or untracked edits, a different branch,
+unpublished commits or an unexpected origin, recovery prepares and verifies a
+fresh clone of GitHub main before moving the entire previous directory into
+a private sibling `wsb-recovery-*/preserved`. That folder includes the original
+index, local commits and ignored files. Look in `.wsb-recovery/checkout-recovery.log`
+for the location. Inspect preserved work in a development worktree. Failed
+downloads leave the existing clone in place. Missing checkouts are recreated.
+Unexpected links, linked worktrees, active writers and Git index locks require
+a later retry or operator review. Never remove an active lock.
+
+The external project is outside this repository. [The integration patch](host/onchain.patch)
+records the changes to its coordinator, fallback, tests and guide. For a fresh
+installation, back up the host files first, check the patch against the matching
+pre-migration version with `git apply --check` in the onchain folder and install
+the reviewed launcher there. Do this under both scheduling locks with producers
+idle. Reload only the hourly LaunchAgent after changing its runner path.
+A Pages deployment never installs files on the host.
 
 ## Restart and recovery
 
@@ -199,7 +236,13 @@ one minute. The merge retains the validated local generation and records
 upstream ancestry. Other divergence still blocks the run for inspection.
 Failed Git preflight does not create an onchain staging directory. Empty staging
 directories from older failed runs do not hold priority over hourly work; active
-onchain locks and nonempty unpublished outputs still do.
+onchain locks always do. Nonempty onchain stages get a five-minute head
+start measured from the oldest pending output. After that interval, an
+explicit hourly publish can advance its own disjoint data while retaining
+every pending onchain file for retry. Conflicting outputs remain blocked.
+The watchdog checks hourly freshness and Pages even after a site publication
+failure following successful ingestion. Separate failure clocks in
+`state.json` under `channels` track onchain, hourly and Pages alerts.
 
 After success, `scripts/sync_main_data_to_dev.py` prepares and validates a
 data-only snapshot, then installs it through a fast-forward on `dev/work`.
