@@ -40,8 +40,11 @@ frozen Quantum archive and the v3 pilot have separate paths.
 
 The handoff is off unless an owner-only `onchain/quantum-v3/per-block`
 directory beside the repositories contains a valid `window.json`.
-Its `start` and `end` are Unix seconds, with a maximum span of two hours.
-Only heights above `base` through `last` qualify, at most six blocks.
+Its `start` and `end` are Unix seconds. Ordinary trials remain limited to
+six heights above `base` through `last` and two hours. An explicit
+`mode` of `checkpoint-cycle` requires exactly 24 eligible heights and
+expires within eight hours. A full checkpoint at `base + 1` anchors
+the other 23 updates. This mode requires a verified retention ledger.
 The private producer validates the anonymous export first and atomically
 renames the public bundle into a directory named for the full block hash.
 Its private `ready.json` records the SHA-256 of the installed marker as
@@ -57,14 +60,24 @@ The producer uses `_v3_transport.encode` to gzip history and encode
 unchanged CSV row runs against a full checkpoint. Each patch is independent.
 A gap of 24 heights, a large patch or an explicit checkpoint request
 produces a fresh full object. The stage verifies the parent checkpoint,
-compressed bytes and reconstructed CSV. A new checkpoint does not remove
-old files. Keep all referenced objects for readers and rollback.
+compressed bytes and reconstructed CSV. Each manifest carries a `retention` list and its parent generation ID.
+The list contains up to 24 buckets. Each bucket holds the immutable
+paths last used by one earlier publication, including checkpoint files
+needed for decoding. Reusing a path cancels its retirement. Replay
+previously verified markers in the first private handoff only. The seed
+file `prior_markers.json` is excluded from staging. An empty seed is
+valid for a new site. Unknown files are never swept.
 The runner never launches the producer or waits for a missing snapshot.
 
 Remove the window to stop new handoffs. Already accepted complete stages
 follow normal deployment retries. A failed or late export leaves the last
-complete v3 view available. This trial retains immutable files to measure
-growth. Review retention before considering continuous use.
+complete v3 view available. After installing a new marker, only the
+onchain deployer retires verified, tracked v3 objects dropped from the
+installed ledger. This protects the current and 24 previous releases,
+including all their summaries. The existing output journal records each
+removal for interrupted publication recovery. An ambiguous transition
+skips cleanup. The public window is independent of private rollback state.
+Removing objects shrinks the live tree. Git history can retain old blobs.
 
 ## Checkout isolation
 

@@ -117,6 +117,44 @@ class PilotTest(unittest.TestCase):
                 self.save()
                 self.assertFalse(self.stage())
 
+    def test_bounded_checkpoint_window(self):
+        self.window.update(mode="checkpoint-cycle", last=1024, end=time.time()+25000)
+        self.save()
+        self.assertTrue(pilot._enabled(self.root, 1001))
+        self.assertTrue(pilot._enabled(self.root, 1024))
+        self.assertFalse(pilot._enabled(self.root, 1025))
+        self.assertFalse(self.stage())  # No verified retention ledger.
+        for changes in (dict(end=time.time()+29000), dict(last=1025), dict(mode="other")):
+            with self.subTest(changes=changes), patch.dict(self.window, changes):
+                self.save()
+                self.assertFalse(pilot._enabled(self.root, 1001))
+
+    def test_retention_replays_and_pins_the_full_base(self):
+        from scripts.automation import _v3_retention as policy
+        def view(h):
+            return dict(snapshot_blockheight=h, artifacts={"latest_snapshot.txt": {
+                "sha256": digest(str(h).encode()), "path": pilot.wire.object_path(digest(str(h).encode()), ".txt")}})
+        first = next(iter(policy.dependencies(view(1))))
+        current = policy.bootstrap([view(n) for n in range(1, 14)], view(14))
+        for h in range(15, 26):
+            child = view(h)
+            child["retention"], retired = policy.advance(current, child)
+            self.assertFalse(retired)
+            current = child
+        child = view(26)
+        self.assertEqual(policy.advance(current, child)[1], {first})
+        child["artifacts"].update(view(1)["artifacts"])
+        self.assertFalse(policy.advance(current, child)[1])
+        obj = dict(encoding="rows1", wire_sha256="1"*64, path=pilot.wire.object_path("1"*64, ".rows.bin"),
+                   checkpoint=dict(height=25, bytes=100, sha256="2"*64))
+        child["artifacts"]["26/"+pilot.DETAIL] = obj
+        cp = pilot.wire.checkpoint_path(obj["checkpoint"])
+        current["retention"][0] = [cp]
+        self.assertFalse(policy.advance(current, child)[1])
+        current["retention"][0] = ["../x.csv"]
+        with self.assertRaises(ValueError):
+            policy.advance(current, child)
+
     def test_changed_parent_or_marker(self):
         self.current.write_text('{"snapshot_blockheight":999}')
         self.assertFalse(self.stage())

@@ -10,9 +10,9 @@ import tempfile
 import time
 
 if __package__:
-    from . import _v3_transport as wire
+    from . import _v3_transport as wire, _v3_retention as retention
 else:
-    import _v3_transport as wire
+    import _v3_transport as wire, _v3_retention as retention
 
 DATA = Path("webapps/quantum_exposure_v3/webapp_data")
 MARKER = "published_generation.json"
@@ -39,8 +39,11 @@ def _enabled(root, height):
     if stat.st_uid != os.getuid() or stat.st_mode & 0o077:
         raise ValueError("Expected an owner-only pilot directory")
     win = json.loads(_read(root, "window.json", 1024))
-    return (win["start"] <= time.time() < win["end"] <= win["start"] + 7200
-            and win["base"] < height <= win["last"] <= win["base"] + 6)
+    cycle = win.get("mode") == "checkpoint-cycle"
+    if cycle and win["last"] != win["base"] + wire.INTERVAL:
+        return False
+    return (win["start"] <= time.time() < win["end"] <= win["start"] + (28800 if cycle else 7200)
+            and win["base"] < height <= win["last"] <= win["base"] + (wire.INTERVAL if cycle else 6))
 
 
 def _bundle(folder, receipt, height, block_hash, installed, parent):
@@ -53,6 +56,20 @@ def _bundle(folder, receipt, height, block_hash, installed, parent):
             or meta["block_hash"] != block_hash or meta["label_version"] != "chain-behavior-v1"
             or not re.fullmatch(f"v3-{height}-{block_hash[-16:]}-[0-9a-f]{{12}}", manifest["generation_id"])):
         raise ValueError("Wrong pilot generation")
+    if "retention" in manifest or "retention" in parent:
+        if "history" not in receipt or manifest.get("retention_parent") != parent["generation_id"]:
+            raise ValueError("Missing pilot parent")
+        if receipt.get("bootstrap"):
+            earlier = json.loads(_read(folder, "prior_markers.json", 1_000_000))
+            parent = retention.bootstrap(earlier, parent)
+            for group in parent["retention"]:
+                for name in group:
+                    retention.verify_object(installed, name)
+        expected, expired = retention.advance(parent, manifest)
+        for name in expired:
+            retention.verify_object(installed, name)
+        if manifest.get("retention") != expected:
+            raise ValueError("Incorrect retention history")
     objects = manifest["artifacts"]
     detail = f"{height}/{DETAIL}"
     names = CATALOG | {detail} | {f"{height}/{key}" for key in SUMMARY}
@@ -102,6 +119,11 @@ def stage_pilot(repo, run_dir, height, block_hash):
             return False
         receipt = json.loads(_read(folder, "ready.json", 4096))
         current = _read(repo / DATA, MARKER, MARKER_LIMIT)
+        window = json.loads(_read(root, "window.json", 1024))
+        if window.get("mode") == "checkpoint-cycle":
+            child = json.loads(_read(folder, MARKER, MARKER_LIMIT))
+            if "retention" not in child or wire.anchor(child)["height"] != window["base"] + 1:
+                return False
         if (receipt["parent"] != hashlib.sha256(current).hexdigest()
                 or json.loads(current)["snapshot_blockheight"] >= height):
             return False
@@ -117,7 +139,8 @@ def stage_pilot(repo, run_dir, height, block_hash):
                 dest = candidate / path
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 dest.write_bytes(payload)
-            if not _enabled(root, height) or (repo / DATA / MARKER).read_bytes() != current:
+            if (not _enabled(root, height) or json.loads(_read(root, "window.json", 1024)) != window
+                    or (repo / DATA / MARKER).read_bytes() != current):
                 return False
             target = run_dir / "preparing" / DATA
             target.parent.mkdir(parents=True, exist_ok=True)

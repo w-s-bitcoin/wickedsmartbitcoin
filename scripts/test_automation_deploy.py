@@ -572,6 +572,49 @@ class AutomationDeployTests(unittest.TestCase):
         self.write(onchain_run / "files" / "assets" / "top_kpis.json", '{"height":123}\n')
         return onchain_run
 
+    def test_v3_expiry_recovers_interrupted_stage_and_preserves_unknown_files(self):
+        import _v3_retention as retention
+        wire = retention.wire
+        def raw(text):
+            sha = wire.digest(text.encode())
+            return dict(sha256=sha, path=wire.object_path(sha, ".txt"))
+        old = raw("expired")["path"]
+        protected = raw("keep")["path"]
+        parent = dict(snapshot_blockheight=25, generation_id="parent",
+                      artifacts={"latest_snapshot.txt": raw("keep")},
+                      retention=[[old]] + [[] for _ in range(23)])
+        child = dict(snapshot_blockheight=26, retention_parent="parent",
+                     artifacts={"latest_snapshot.txt": raw("next")})
+        child["retention"], _ = retention.advance(parent, child)
+        root = self.repo / retention.DATA
+        for key, value in [(old, "expired"), (protected, "keep"), (raw("extra")["path"], "extra"),
+                           (retention.MARKER, json.dumps(parent))]:
+            self.write(root / key, value)
+        self.git("add", "--", str(retention.DATA))
+        self.git("commit", "-m", "Install pilot fixture")
+        self.git("push")
+        run = self.make_onchain_stage()
+        stage = run / "files" / retention.DATA
+        self.write(stage / retention.MARKER, json.dumps(child))
+        self.write(stage / raw("next")["path"], "next")
+        real = deploy.run
+        def interrupt(cmd, **kwargs):
+            if cmd[:2] == ["git", "add"]:
+                return 1, "", "simulated interruption"
+            return real(cmd, **kwargs)
+        with mock.patch.dict(os.environ, {"ANIMATIONS_DEPLOY_SOURCE": "onchain"}):
+            with mock.patch.object(deploy, "run", side_effect=interrupt):
+                self.assertEqual(self.run_deploy(), 1)
+            self.assertFalse((root / old).exists())
+            self.assertTrue(run.is_dir())
+            self.assertEqual(self.run_deploy(), 0)
+        self.assertFalse((root / old).exists())
+        self.assertEqual((root / protected).read_text(), "keep")
+        self.assertEqual((root / raw("extra")["path"]).read_text(), "extra")
+        self.assertEqual(self.git("status", "--porcelain"), "")
+        self.assertEqual(json.loads(self.remote_file(str(retention.DATA / retention.MARKER))), child)
+        self.assertNotIn(old, self.git("ls-tree", "-r", "--name-only", "main", cwd=self.remote))
+
     def test_onchain_recovers_unstaged_hourly_outputs_after_add_failure(self):
         self.assert_other_source_recovery(fail_command="add")
 

@@ -661,12 +661,13 @@ def _disk_file_state(path: Path) -> tuple[str, str] | None:
     return mode, object_id
 
 
-def _remember_outputs(run_dirs: list[Path], timestamp: str) -> None:
+def _remember_outputs(run_dirs: list[Path], timestamp: str, retired=()) -> None:
     """Durable proof of ownership even if reboot clears temporary staging."""
     journal = _intent_path(REPO).with_name("wsb-output-journal")
     stamp = journal.with_suffix(".stamp")
     stamp.write_text(timestamp)
     states = {"assets/last_updated.txt": _disk_file_state(stamp)}
+    states.update(dict.fromkeys(retired))
     for folder in run_dirs:
         for path in _staged_output_paths([folder]):
             if not _is_published_data_path(path):
@@ -700,9 +701,15 @@ def _recover_retained_outputs(paths: list[str], retained_runs: list[Path]) -> bo
         for path in paths:
             candidates = [run_dir / "files" / path for run_dir in retained_runs]
             states = {_disk_file_state(candidate) for candidate in candidates if candidate.exists()}
-            if path in prior and _is_published_data_path(path):
-                states.add(tuple(prior[path]))
             states.discard(None)
+            if path in prior and _is_published_data_path(path):
+                if prior[path] is None:
+                    from _v3_retention import DATA, canonical
+                    if not path.startswith(f"{DATA}/") or not canonical(path[len(str(DATA)) + 1:]):
+                        return False
+                    states.add(None)
+                else:
+                    states.add(tuple(prior[path]))
             if not states:
                 return False
             head_state = _git_file_state(path, index=False)
@@ -981,9 +988,26 @@ def _main() -> int:
             assets = REPO / "assets"
             assets.mkdir(parents=True, exist_ok=True)
             ts = datetime.now(timezone.utc).strftime("Last updated on %B %d, %Y at %H:%M UTC")
+            retired = set()
+            if deploy_source == "onchain" and any(
+                (folder / "files/webapps/quantum_exposure_v3/webapp_data/published_generation.json").is_file()
+                for folder in run_dirs
+            ):
+                from _v3_retention import removals
+                try:
+                    retired = removals(REPO, run_dirs)
+                except (ValueError, KeyError, TypeError, OSError) as exc:
+                    print(f"Retaining v3 files after an unverifiable transition: {type(exc).__name__}")
+                deploy_paths.update(retired)
             if deploy_source != "quantum":
-                _remember_outputs(run_dirs, ts)
+                _remember_outputs(run_dirs, ts, retired)
             _apply_staged_outputs(run_dirs=run_dirs)
+            if retired:
+                # Remove only tracked, unchanged blobs after installing the replacement marker.
+                rc, out, err = run(["git", "rm", "--", *sorted(retired)], cwd=REPO, timeout=90)
+                if rc:
+                    print(f"Could not retire v3 objects: {err or out}")
+                    return 1
             if deploy_source == "quantum":
                 (assets / "last_updated.txt").write_text(ts)
             else:
