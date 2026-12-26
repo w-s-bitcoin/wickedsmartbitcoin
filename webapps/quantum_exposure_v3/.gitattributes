@@ -1,0 +1,4 @@
+# Immutable payloads are verified byte for byte, including CSV record endings.
+webapp_data/generations/objects/** -text
+webapp_data/generations/objects/**/*.csv whitespace=cr-at-eol
+webapp_data/published_generation.json -text
