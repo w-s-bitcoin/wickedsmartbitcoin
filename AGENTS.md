@@ -5,29 +5,32 @@ These instructions apply throughout this repository. Read the
 before editing. Existing user authorization takes precedence over these
 defaults; do not ask again for work the user has already authorized.
 
-## Start with the checkout
+## Choose the checkout before writing
 
-- Inspect `git status --short --branch` before editing and before committing.
-  Preserve unrelated changes; stage named files rather than sweeping the
-  worktree into a commit.
-- Reserve the independent `wickedsmartbitcoin-production` clone on `main`
-  for scheduled publishers. Never edit or test dashboards there. The host may
-  quarantine the entire clone if it finds local changes.
-- Start dashboard work in `wickedsmartbitcoin` on a topic branch or in a
-  separate development worktree. If a chat starts in production, move to a
-  development checkout before editing. Keep concurrent projects in separate
-  worktrees. `wickedsmartbitcoin-dev` on `dev/work` receives data-only mirrors.
-  Keep unfinished Quantum work in `wickedsmartbitcoin-quantum` and leave its
-  shadow store and deployment state untouched.
-- Use a fresh origin/main for releases. Publish only the requested source
-  changes from a clean development branch. A data publish may amend the tip
-  during testing. Retry on the new tip without forcing a push.
-- Automated data sync can advance `dev/work` while you work. Inspect new commits
-  and diffs instead of resetting them away or assuming you created them.
-- Source changes require an ordinary fetch/merge or other explicitly chosen Git
-  operation. The production-to-dev helper synchronizes selected data only.
-  Production's latest automation commit may be amended, so branch divergence
-  alone does not mean file contents differ.
+Run `pwd -P`, `git rev-parse --show-toplevel`, `git status --short --branch`
+and `git worktree list`. Check the actual path even if the branch is `main`.
+The production clone has a separate Git directory and will not appear in the
+development worktree list. On the maintainer's Mac use these locations.
+
+| Folder under `/Users/wicked/Projects/repos/` | Role |
+| --- | --- |
+| `wickedsmartbitcoin` | Default for site code, dashboards, tests and automation source on a topic branch. Create separate worktrees from this repository for concurrent projects. |
+| `wickedsmartbitcoin-production` | **Read-only for chats.** The hourly and onchain publishers own this independent clone on `main`. |
+| `wickedsmartbitcoin-dev` | The `dev/work` data mirror can advance automatically. Preserve local work and inspect incoming changes. The mirror does not merge source code. |
+| `wickedsmartbitcoin-quantum` | Existing Quantum work in progress. Keep its uncommitted files, shadow data and the separate v3 rollout isolated. |
+
+If a chat opens in production, move to the development repository and read
+its AGENTS.md before making any changes. Check the working directory of each
+tool, including patch destinations and build outputs. Never create worktrees,
+edit files, run builds or tests, switch branches, fetch or pull in production.
+Even an untracked file can cause recovery to replace the entire clone.
+
+- Recheck status before committing. Preserve staged, unstaged, untracked and
+  ignored work. Stage only the named files for this task.
+- For authorized releases, fetch fresh `origin/main` in development and use a
+  clean topic branch. Review the source diff against the latest tip. If a
+  publisher amended its data commit, inspect the new tip and reconcile before
+  retrying. Leave production to pick up published changes automatically.
 - Do not reset, clean, force-push, rewrite unrelated history, or operate on a
   neighboring production checkout as a routine way to resolve a conflict.
   Production publishing, scheduler edits, and database/data regeneration must
@@ -78,9 +81,11 @@ defaults; do not ask again for work the user has already authorized.
   tests. Do not rewrite live datasets under a running server to simulate an
   update.
 - Preserve finalized BIP-110 data and the frozen Quantum archive URL and
-  snapshot. Quantum analysis and per-block hooks are deprecated; do not restart
-  them as part of routine work. GitHub Pages omits some raw/archive data by
-  design; do not restore those files merely because a source checkout contains them.
+  snapshot. Keep the retired Quantum v2 jobs and ingestion hooks disabled.
+  During an authorized v3 trial, the second onchain publication can include
+  an independently prepared snapshot. Leave the trial window and handoff
+  files untouched during routine work. GitHub Pages omits some raw and
+  archive data by design. Do not restore it just because it exists locally.
 - Keep personal Net Worth exports, credentials, `.env` files, logs, cache
   folders, and generated notebook outputs out of commits. Do not print secret
   configuration values while debugging.
@@ -90,6 +95,15 @@ defaults; do not ask again for work the user has already authorized.
 Read [scripts/automation/README.md](scripts/automation/README.md) before changing
 or invoking production jobs.
 
+- `/Users/wicked/Projects/onchain` hosts live ingestion and recovery. Read its
+  AGENTS.md and RECOVERY.md. For read-only diagnostics run
+  `bin/python pipeline_recovery.py --status` there for the last watchdog state
+  or `bin/python pipeline_recovery.py --check` for a current comparison.
+- Block notifications and the five-minute watchdog share a writer. The
+  hourly LaunchAgent and onchain publisher share a checkout lock. During
+  dashboard work leave the agents, installed `wsb_publisher.py`, environment,
+  maintenance flag, locks, staged runs and recovery state untouched. Never
+  start another importer or publisher to test recovery or speed up a retry.
 - `_run_1h.py`, `_run_onchain.py`, and `_git_deploy.py` are live production
   entry points, not smoke tests. They load local configuration, share staging
   and lock paths under `/tmp`, and can commit or push `main`. Running them
