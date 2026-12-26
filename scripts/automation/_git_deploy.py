@@ -49,6 +49,7 @@ STAGED_PUBLICATION_MARKERS = {
     Path("webapps/node_count/webapp_data/published_generation.json"),
     Path("webapps/patoshi_pattern/webapp_data/patoshi_metadata.json"),
     Path("webapps/quantum_exposure/webapp_data/published_generation.json"),
+    Path("webapps/quantum_exposure_v3/webapp_data/published_generation.json"),
     Path("webapps/uoa/webapp_data/last_updated.txt"),
 }
 DEV_DATA_SYNC_SCRIPT = Path(

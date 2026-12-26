@@ -1,0 +1,114 @@
+"""Exercise the optional phase-two handoff with disposable paths only."""
+import hashlib
+import json
+from pathlib import Path
+import tempfile
+import time
+import unittest
+from unittest.mock import patch
+
+from scripts.automation import _v3_pilot as pilot
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+class PilotTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        base = Path(tmp.name).resolve()
+        self.run = base / "run"
+        self.repo = base / "repos/site"
+        self.root = base / "onchain/quantum-v3/per-block"
+        self.root.mkdir(mode=0o700, parents=True)
+        self.target = self.run / "preparing" / pilot.DATA
+        self.other = self.run / "preparing/issuance"
+        self.other.parent.mkdir(parents=True)
+        self.other.write_bytes(b"keep")
+        self.tip = 1001
+        self.block = "1"*64
+        self.folder = self.root / self.block
+        self.current = self.repo / pilot.DATA / pilot.MARKER
+        self.current.parent.mkdir(parents=True)
+        self.current.write_text('{"snapshot_blockheight":1000}')
+        self.window = dict(start=time.time()-5, end=time.time()+200, base=1000, last=1006)
+        self.manifest = dict(format=2, generation_id=f"v3-1001-{self.block[-16:]}-{'a'*12}",
+                             metadata=dict(block_hash=self.block, label_version="chain-behavior-v1"),
+                             snapshot_blockheight=1001, artifacts={})
+        for key in pilot.CATALOG | {f"1001/{k}" for k in pilot.SUMMARY | {pilot.DETAIL}}:
+            content = {"identity_groups.json": b'{"groups":{},"group_descriptions":{}}',
+                       "latest_snapshot.txt": b"1001\n"}.get(key, key.encode())
+            sha = digest(content)
+            name = f"generations/objects/{sha[:2]}/{sha}{Path(key).suffix}"
+            path = self.folder / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(content)
+            self.manifest["artifacts"][key] = dict(path=name, bytes=len(content), sha256=sha, rows=1)
+        self.save()
+
+    def save(self):
+        (self.root / "window.json").write_text(json.dumps(self.window))
+        raw = json.dumps(self.manifest).encode()
+        (self.folder / pilot.MARKER).write_bytes(raw)
+        receipt = dict(marker=digest(raw), previous=None, parent=digest(self.current.read_bytes()), rows=1)
+        (self.folder / "ready.json").write_text(json.dumps(receipt))
+
+    def stage(self):
+        result = pilot.stage_pilot(self.repo, self.run, self.tip, self.block)
+        self.assertEqual(self.other.read_bytes(), b"keep")
+        self.assertEqual(self.target.exists(), result)
+        return result
+
+    def test_complete_generation(self):
+        (self.folder / "unlisted").write_bytes(b"omit")
+        self.assertTrue(self.stage())
+        self.assertEqual(json.loads((self.target / pilot.MARKER).read_text()), self.manifest)
+        self.assertFalse((self.target / "unlisted").exists())
+        self.assertEqual(sum(f.is_file() for f in self.target.rglob("*")), 13)
+
+    def test_absent_and_expired(self):
+        (self.root / "window.json").unlink()
+        self.assertFalse(self.stage())
+        for changes in (dict(end=time.time()-1), dict(last=1007), dict(start=time.time()+10),
+                        dict(end=time.time()+7300), dict(base=1001)):
+            with self.subTest(changes=changes), patch.dict(self.window, changes):
+                self.save()
+                self.assertFalse(self.stage())
+
+    def test_changed_parent_or_marker(self):
+        self.current.write_text('{"snapshot_blockheight":999}')
+        self.assertFalse(self.stage())
+        self.save()
+        (self.folder / pilot.MARKER).write_text("{}")
+        self.assertFalse(self.stage())
+
+    def test_wrong_branch_or_height(self):
+        self.manifest["metadata"]["block_hash"] = "2"*64
+        self.save()
+        self.assertFalse(self.stage())
+        self.tip = 1002
+        self.assertFalse(self.stage())
+
+    def test_corrupt_or_missing_object(self):
+        item = self.manifest["artifacts"][f"1001/{pilot.DETAIL}"]
+        file = self.folder / item["path"]
+        file.write_bytes(b"wrong")
+        self.assertFalse(self.stage())
+        file.unlink()
+        self.assertFalse(self.stage())
+        file.symlink_to(self.current)
+        self.assertFalse(self.stage())
+
+    def test_unsafe_and_unexpected_paths(self):
+        self.manifest["artifacts"]["latest_snapshot.txt"]["path"] = "../other.txt"
+        self.save()
+        self.assertFalse(self.stage())
+        self.manifest["artifacts"]["extra"] = {}
+        self.save()
+        self.assertFalse(self.stage())
+
+    def test_revoked_during_copy(self):
+        with patch.object(pilot, "_enabled", side_effect=[True, False]):
+            self.assertFalse(self.stage())

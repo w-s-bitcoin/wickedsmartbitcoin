@@ -26,10 +26,34 @@ external `.storage-maintenance` gate, uses a nonblocking `flock`, and has a
 external ingestion wrapper; the onchain runner is not a cron entry. These
 scheduler/caller settings live on the production host, outside this repository.
 
-Quantum is not invoked by either producer runner or by external block
+The retired Quantum pipeline is not invoked by either producer runner or by external block
 ingestion. The retained worker and delivery code are inactive archive material.
 The [Quantum operating guide](../../webapps/quantum_exposure/pipeline/OPERATIONS_V2.md)
 documents the old design and its unfinished acceptance status.
+
+## Optional v3 publication trial
+
+The regular onchain runner can pick up an independently prepared v3 export
+after issuance and Casascius succeed. The first phase, hourly work and
+Patoshi-only reconciliation are unchanged. There is no extra push. The
+frozen Quantum archive and the v3 pilot have separate paths.
+
+The handoff is off unless an owner-only `onchain/quantum-v3/per-block`
+directory beside the repositories contains a valid `window.json`.
+Its `start` and `end` are Unix seconds, with a maximum span of two hours.
+Only heights above `base` through `last` qualify, at most six blocks.
+The private producer validates the anonymous export first and atomically
+renames the public bundle into a directory named for the full block hash.
+Its private `ready.json` records the SHA-256 of the installed marker as
+`parent`, the candidate marker digest as `marker`, the detail count as
+`rows` and the previous summary height as `previous` (or null).
+Only verified, manifest-listed objects and the new marker enter staging.
+The runner never launches the producer or waits for a missing snapshot.
+
+Remove the window to stop new handoffs. Already accepted complete stages
+follow normal deployment retries. A failed or late export leaves the last
+complete v3 view available. This trial retains immutable files to measure
+growth. Review retention before considering continuous use.
 
 ## Checkout isolation
 

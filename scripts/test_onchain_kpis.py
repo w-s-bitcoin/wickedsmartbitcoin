@@ -145,11 +145,13 @@ class OnchainKpiTests(unittest.TestCase):
                 patch.object(runner, "stage_tree", side_effect=stage_issuance),
                 patch.object(runner, "stage_target_hashes", return_value="a"*64) as target,
                 patch.object(runner, "phase_casascius_data", return_value=True) as casascius,
+                patch.object(runner, "stage_pilot", return_value=False) as pilot,
                 patch.object(runner, "trigger_git_deploy_if_safe") as deploy,
             ):
                 self.assertEqual(runner.main(), 0)
             target.assert_called_once_with(run_dir, 968853)
             casascius.assert_called_once_with(run_dir, 968853, "a"*64)
+            pilot.assert_called_once_with(runner.REPO_DIR, run_dir, 968853, "a"*64)
             build.assert_called_once_with()
             run_script.assert_called_once()
             self.assertEqual(run_script.call_args.args[0], runner.ISSUANCE_RATE_SCRIPT)
