@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import os
 import subprocess
 import tempfile
 import unittest
@@ -551,6 +552,25 @@ class DevDataSyncTests(unittest.TestCase):
         self.git("merge", "--ff-only", snapshot, cwd=self.dev_repo)
         syncer.update_sync_ref(self.dev_repo, source)
         return source, snapshot
+
+    def test_separate_production_clone_does_not_contact_dev_origin(self):
+        production = self.root / "production"
+        self.git("clone", "--no-local", "--depth=3", str(self.main_repo), str(production), cwd=self.root)
+        self.main_repo = production
+        self.git("config", "user.name", "Test User", cwd=production)
+        self.git("config", "user.email", "test@example.com", cwd=production)
+        self.commit_main_update(2)
+        self.git("remote", "add", "origin", str(self.root / "offline.git"), cwd=self.dev_repo)
+        self.git("config", "remote.origin.promisor", "true", cwd=self.dev_repo)
+        self.git("config", "remote.origin.partialclonefilter", "blob:none", cwd=self.dev_repo)
+        self.write(self.dev_repo / "app.js", "unfinished")
+        trace = self.root / "git-trace"
+        with mock.patch.dict(os.environ, {"GIT_TRACE": str(trace)}):
+            self.synchronize()
+        self.assertNotIn("fetch origin", trace.read_text())
+        self.assertEqual((self.dev_repo / "app.js").read_text(), "unfinished")
+        self.assertEqual((self.dev_repo / "assets/daily_price.csv").read_bytes(),
+                         (production / "assets/daily_price.csv").read_bytes())
 
     def test_clean_sync_reuses_published_commit(self):
         self.commit_main_update(2)

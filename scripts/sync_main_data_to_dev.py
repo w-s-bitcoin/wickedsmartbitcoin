@@ -308,7 +308,11 @@ def ensure_no_git_operation(repo: Path) -> None:
 
 
 def ensure_source_object(dev_repo: Path, source_repo: Path, source_ref: str, source_commit: str) -> str:
-    present = run_git(dev_repo, ["cat-file", "-e", f"{source_commit}^{{commit}}"], check=False)
+    # A missing commit is normal with an independent publisher. In a partial
+    # developer clone, cat-file would otherwise start an implicit network fetch
+    # while the publisher holds its locks. Use the local production clone below.
+    present = run_git(dev_repo, ["cat-file", "-e", f"{source_commit}^{{commit}}"],
+                      env={"GIT_NO_LAZY_FETCH": "1"}, check=False)
     if present.returncode == 0:
         return source_commit
     run_git(dev_repo, ["fetch", "--no-tags", str(source_repo), source_ref])
