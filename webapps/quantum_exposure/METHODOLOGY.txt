@@ -333,13 +333,13 @@ A detailed per-address dataset is maintained for all addresses with a current to
 
 ## 5. Identity Enrichment
 
-Entity labels are sourced from Arkham Intelligence and applied to addresses in the dataset for the **identity** dimension only.
+Previously published entity labels apply only to the **identity** dimension. A label suggests an association and does not establish ownership.
 
 The **details** field is produced by the dashboard pipeline from on-chain script structure. For script-hash spends (P2SH and P2WSH), the pipeline inspects revealed redeem/witness scripts and attempts to match canonical multisig form (`OP_m <pubkeys...> OP_n OP_CHECKMULTISIG/OP_CHECKMULTISIGVERIFY`). When this parse succeeds, details are recorded as an explicit `m-of-n multisig` tag (e.g. "2-of-3 multisig"). If a canonical threshold cannot be resolved, details remain generic (or empty) rather than assigning a specific m-of-n value.
 
 In practice:
 
-- **identity** = external entity attribution from Arkham.
+- **identity** = entity label associated with the group.
 - **details** = internal structural classification from Bitcoin script parsing.
 
 Labels are applied retroactively and prospectively across all snapshots: once a label is known for an address, it is propagated to every snapshot in the dataset that contains that address. Labels from the immediately prior snapshot are also carried forward into each new snapshot, ensuring continuity between enrichment runs.

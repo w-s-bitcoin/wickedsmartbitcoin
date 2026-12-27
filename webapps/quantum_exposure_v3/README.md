@@ -1,12 +1,18 @@
 # Quantum Exposure v3 public pilot
 
-The direct dashboard.html page tests publication of a small number of snapshots. It has no homepage card, weekly report, identity attribution or scheduled publisher. The older Quantum Exposure URL and block 961,000 snapshot remain frozen. The pilot does not establish a service level or a current chain tip.
+The direct dashboard.html page tests publication of a small number of snapshots. It has no homepage card, weekly report or scheduled publisher. The older Quantum Exposure URL and block 961,000 snapshot remain frozen. The pilot does not establish a service level or a current chain tip.
 
 The selector and historical chart contain the same snapshots. They start at 10,000, advance by 10,000 blocks and end at the latest published block. A tip on a milestone appears once. The next publication keeps that milestone and replaces any intermediate tip. The historical view fills each supply category between its cumulative boundaries and connects snapshots with straight lines. Snapshots are evenly spaced so the latest one remains selectable. Hover or tap for a snapshot’s individual amounts. Dashed lines show unfiltered reference values when a filter narrows a category. Each summary includes the aggregate grid, corrections, metadata, versions and top 100. Only the latest offers full search. The frozen archive uses a different series and stays separate.
 
 The browser reads `published_generation.json` and checks object sizes and SHA-256 hashes. The immutable history in `.history.bin` contains the header and all earlier milestones. The marker carries the final grid in `latest_grid`. The browser verifies the complete reconstructed CSV before installing it. A latest-detail request loads a full gzip checkpoint (`.csv.bin`) or one checkpoint plus a cumulative compressed patch (`.rows.bin`). The browser caches one verified checkpoint and one history object in memory. The publisher protects all dependencies of the latest and 24 previous generations while readers switch snapshots. Older objects can expire after they leave every protected generation.
 
 Group IDs are opaque. Explorer links use the selected block and recorded first disclosure and last spend heights. The public export has no verified address mapping. Never include group IDs in explorer URLs.
+
+The exposure list shows entity labels and on-chain behavior separately. Search the latest snapshot by label or group ID. Local FULL mode also offers category and label filters. A label suggests an association. It does not establish who controlled the group at a given height. Miner and Patoshi describe a role or pattern.
+
+The browser verifies a single versioned label catalog under `assets/` and joins it by exact group ID across all snapshots. It applies the same lookup after each refresh. A missing match stays blank. Behavior, balance and transaction proximity never transfer a name to a new group. If verification fails, the dashboard shows the exposure data with a label availability warning.
+
+The offline builder `scripts/build_quantum_v3_labels.py` reads the frozen public label set and uses the producer’s existing group identifiers. It rejects ambiguous rows and conflicting names. Keep the private alias file outside the site. Review a new catalog against the current publication before updating its digest and size in `v3_transport.js`. Ordinary block updates need no catalog rebuild.
 
 A block is eligible after the local node and read-only ingestion snapshot agree, inputs are settled, and the updater reconciles counts and satoshis. The manifest records the latest matching genesis-rooted audit separately. Records after that height have block checks only. This experimental measure uses observed script behavior and pseudonymous groups. It cannot identify owners or predict losses.
 

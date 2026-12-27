@@ -33,7 +33,7 @@ const state = {
   identityGroupsByName: {},
   identityToGroupNames: {},
   identityGroupsLoaded: false,
-  identityGroupsLoadingPromise: null,
+  entityCatalog: null,
   identityTagFilterQuery: "",
   snapshotDataCache: new Map(),
   topExposuresDataCache: new Map(),
@@ -285,10 +285,13 @@ function updateTopExposureFilterControlAvailability() {
   const behavior = quantumSnapshotProvenance().label_version === "chain-behavior-v1";
   const searchLabel = document.getElementById("topExposureSearchLabel");
   const detailLabel = document.getElementById("topExposureDetailLabel");
-  if (searchLabel) searchLabel.textContent = behavior ? "Group ID" : "Address / Pubkey";
+  const hasLabels = Boolean(entityCatalogFor(quantumSnapshotProvenance()));
+  document.querySelectorAll("#topExposuresFilters .entity-filter").forEach(el => { el.hidden = !hasLabels; });
+  const groupSearch = hasLabels ? "Group ID or label" : "Group ID";
+  if (searchLabel) searchLabel.textContent = behavior ? groupSearch : "Address / Pubkey";
   if (detailLabel) detailLabel.textContent = behavior ? "On-chain behavior" : "Exposure Pattern";
   const ecoHistoricalSearchTooltip = behavior
-    ? "Group search is only available on the latest snapshot in ECO mode."
+    ? "Search is available on the latest snapshot in ECO mode."
     : "Address/pubkey search is only available on the latest snapshot in ECO mode.";
 
   if (container) {
@@ -305,7 +308,7 @@ function updateTopExposureFilterControlAvailability() {
   }
 
   if (topExposureAddressSearch) {
-    topExposureAddressSearch.placeholder = behavior ? "Search group ID" : "Search address or pubkey";
+    topExposureAddressSearch.placeholder = behavior ? (hasLabels ? "Search group ID or label" : "Search group ID") : "Search address or pubkey";
     topExposureAddressSearch.disabled = disableAddressSearch;
     if (disableAddressSearch) {
       setCustomTooltip(topExposureAddressSearch, ecoHistoricalSearchTooltip);
@@ -2480,16 +2483,13 @@ function identityBelongsToSelectedGroups(identityValue, selectedIdentityGroups) 
 
 function buildTagOptionsFromGe1Rows(selectedIdentityGroups = state.selectedIdentityGroups, orderingFilters = null) {
   const detailSet = new Set();
-  const identityGroupSet = new Set();
+  // The initial 100 rows can omit entire categories that exist in full search.
+  const identityGroupSet = new Set(Object.keys(state.identityGroupsByName));
   const identityGroupSupplySats = new Map();
   const identitySupplySats = new Map();
   const identitySet = new Set();
   const orderingAddressQuery = String(orderingFilters?.topExposureAddressQuery || "").trim().toLowerCase();
-  const rowMatchesOrderingAddressQuery = (row) => {
-    if (!orderingAddressQuery) return true;
-    const displayIds = String(row.display_group_ids || row.display_group_id || "").toLowerCase();
-    return displayIds.includes(orderingAddressQuery);
-  };
+  const rowMatchesOrderingAddressQuery = row => rowMatchesTopExposureAddressQuery(row, orderingAddressQuery);
   const hasIdentityGroupMap = Object.keys(state.identityToGroupNames).length > 0;
   let hasUnlabeledDetail = false;
   let hasUnlabeledIdentity = false;
@@ -2725,6 +2725,7 @@ function handleTagCheckboxChange(changedEl, checkboxGetter, triggerId) {
   resetTopExposurePagination();
   updateTagTriggerLabel(triggerId, checkedValues);
   clearPreResetSnapshot();
+  if (areTopExposureTagFiltersConstrained()) triggerEcoFullDataLoadIfEligible();
   update();
 }
 
@@ -3743,7 +3744,8 @@ function buildFilteredExposedFromGe1Csv(csvText, filters, snapshotUnixTimeOverri
 
   const idxDetails = indexByName.get("details");
   const idxQuality = indexByName.get("details_quality");
-  const idxIdentity = indexByName.get("identity");
+  const idxGroup = indexByName.get("display_group_ids");
+  const catalog = entityCatalogFor(quantumSnapshotProvenance());
   const idxSpend = indexByName.get("spend_activity");
   const idxLastSpendUnix = indexByName.get("last_spend_unix_time");
   const idxLastSpendHeight = indexByName.get("last_spend_blockheight");
@@ -3760,7 +3762,7 @@ function buildFilteredExposedFromGe1Csv(csvText, filters, snapshotUnixTimeOverri
     const values = parseCsvLine(line);
 
     const details = idxDetails === undefined ? "" : (values[idxDetails] || "");
-    const identity = idxIdentity === undefined ? "" : (values[idxIdentity] || "");
+    const identity = catalog?.byGroup.get(values[idxGroup]) || "";
     if (!detailTagPassesFilters(filters.detailTags, details, values[idxQuality])) continue;
     if (!identityBelongsToSelectedGroups(identity, filters.identityGroups)) continue;
     if (!identityTagPassesFilters(filters.identityTags, identity)) continue;
@@ -4843,11 +4845,7 @@ function buildTopExposuresData(filters) {
     .filter((row) => {
       return identityTagPassesFilters(filters.identityTags, row.identity || "");
     })
-    .filter((row) => {
-      if (!addressQuery) return true;
-      const displayIds = String(row.display_group_ids || row.display_group_id || "").toLowerCase();
-      return displayIds.includes(addressQuery);
-    })
+    .filter(row => rowMatchesTopExposureAddressQuery(row, addressQuery))
     .map((row) => {
       const scriptTypes = getRowScriptTypes(row);
       const filteredExposedSupplySats = getFilteredExposedSupplySatsForRow(row, filters.scriptTypes);
@@ -5544,9 +5542,9 @@ function renderTopExposures(rows) {
           </span>
         </div>
         <div class="tag-row">
+          ${identityTag ? `<span class="tag tag-entity">${escapeHtml(identityTag)}</span>` : ""}
           ${scriptTypeTags}
           ${detailTags.map((tag) => `<span class="tag">${escapeHtml(tag)}</span>`).join("")}
-          ${identityTag ? `<span class="tag">${escapeHtml(identityTag)}</span>` : ""}
           <span class="tag ${spendTagClass}"${spendTooltipAttr}>${formatSpendLabel(row.spendActivity)}</span>
           <span class="tag tag-utxo">${utxoLabel}</span>
           ${explorerEventTag(row.firstExposedBlockheight, row.versionedDates ? "First disclosure" : "First exposure")}
@@ -5715,7 +5713,7 @@ async function triggerFullDataLoad() {
       ge1Text
       && isCurrentLoad()
     ) {
-      const ge1RowsFull = parseCsv(ge1Text);
+      const ge1RowsFull = parseExposureRows(ge1Text, quantumSnapshotProvenance(snapshotHeight));
       const currentCacheEntry = state.snapshotDataCache.get(snapshotHeight);
       const top100Rows = currentCacheEntry?.top100Rows
         || (state.ge1IsUsingEcoSubset ? state.ge1Rows : []);
@@ -5755,6 +5753,7 @@ async function triggerFullDataLoad() {
         state.ge1FullDataLoadTriggered = false;
       }
       state.topExposuresVisibleCount = Math.max(state.topExposuresVisibleCount, ECO_TOP_EXPOSURES_PREFETCH_COUNT);
+      if (installedFullRows && !isLiteMode()) renderTopExposureTagFilters();
       update();
     }
   }
@@ -5949,7 +5948,7 @@ function rowMatchesTopExposureAddressQuery(row, addressQuery) {
   const normalizedQuery = String(addressQuery || "").trim().toLowerCase();
   if (!normalizedQuery) return true;
   const displayIds = String(row.display_group_ids || row.display_group_id || "").toLowerCase();
-  return displayIds.includes(normalizedQuery);
+  return displayIds.includes(normalizedQuery) || (row.identity || "").toLowerCase().includes(normalizedQuery);
 }
 
 function aggregateFilteredExposedSupplyBySpend(filters) {
@@ -6429,67 +6428,41 @@ function updateAnalysisSplitHeight() {
   document.documentElement.style.setProperty("--analysis-max-height", `${clampedHeight}px`);
 }
 
-async function loadIdentityGroups() {
-  state.identityGroupsByName = {};
-  state.identityToGroupNames = {};
-
+async function loadEntityLabels() {
+  if (state.entityCatalog) return;
   try {
-    const resp = await quantumFetch("webapp_data/identity_groups.json");
-    if (!resp.ok) return false;
-
-    const payload = await resp.json();
-    if (!payload || typeof payload !== "object" || !payload.groups || typeof payload.groups !== "object") {
-      return false;
-    }
-
-    Object.entries(payload.groups).forEach(([groupName, identities]) => {
-      if (!Array.isArray(identities) || !groupName) return;
-
-      const normalizedIdentities = identities
-        .map((identity) => formatIdentityTag(identity || ""))
-        .filter(Boolean);
-
-      state.identityGroupsByName[groupName] = normalizedIdentities;
-
-      normalizedIdentities.forEach((identity) => {
-        if (!state.identityToGroupNames[identity]) {
-          state.identityToGroupNames[identity] = [];
-        }
-        if (!state.identityToGroupNames[identity].includes(groupName)) {
-          state.identityToGroupNames[identity].push(groupName);
-        }
-      });
-    });
-    return true;
-  } catch (err) {
-    console.warn("Could not load identity groups", err);
-    return false;
+    const catalog = await window.QuantumV3Transport.fetchEntityLabels();
+    state.entityCatalog = catalog;
+    state.identityGroupsByName = catalog.groups;
+    state.identityToGroupNames = catalog.categories;
+    state.identityGroupsLoaded = true;
+    state.topExposuresDataCache.clear();
+    document.getElementById("labelStatus").textContent = "";
+  } catch (error) {
+    console.warn("Could not verify entity labels", error);
+    document.getElementById("labelStatus").textContent = "Entity labels unavailable.";
   }
 }
 
-async function ensureIdentityGroupsLoaded() {
-  if (state.identityGroupsLoaded) {
-    return true;
-  }
-  if (state.identityGroupsLoadingPromise) {
-    return state.identityGroupsLoadingPromise;
-  }
+function entityCatalogFor(provenance) {
+  const catalog = state.entityCatalog;
+  return catalog && provenance?.grouping_version === catalog.version ? catalog : null;
+}
 
-  state.identityGroupsLoadingPromise = (async () => {
-    const loaded = await loadIdentityGroups();
-    state.identityGroupsLoaded = loaded;
-    if (loaded) {
-      state.topExposuresDataCache.clear();
-    }
-    state.identityGroupsLoadingPromise = null;
-    return loaded;
-  })();
-
-  return state.identityGroupsLoadingPromise;
+// Use the same exact match for the initial top 100, full search, historical
+// snapshots and incoming block updates. Leave the verified CSV bytes intact.
+function parseExposureRows(text, provenance) {
+  const rows = parseCsv(text);
+  const catalog = entityCatalogFor(provenance);
+  for (const row of rows) {
+    row.identity = catalog?.byGroup.get(row.display_group_ids) || "";
+  }
+  return rows;
 }
 
 async function loadData(preferredSnapshotOverride = "") {
-  state.availableSnapshots = await loadAvailableSnapshots();
+  const [snapshots] = await Promise.all([loadAvailableSnapshots(), loadEntityLabels()]);
+  state.availableSnapshots = snapshots;
   if (!state.availableSnapshots.length) {
     throw new Error("No snapshots found in webapp_data/");
   }
@@ -6521,22 +6494,6 @@ async function loadData(preferredSnapshotOverride = "") {
         // Standalone sync keeps the prior generation in its active directory.
       }
     }
-  }
-
-  const selectedIdentityGroups = Array.isArray(state.selectedIdentityGroups) ? state.selectedIdentityGroups : ["All"];
-  const selectedIdentityTags = Array.isArray(state.selectedIdentityTags) ? state.selectedIdentityTags : ["All"];
-  const needsGlobalIdentityUniverseForExclusions = selectedIdentityTags.includes(SHARE_EXCLUDE_TOKEN);
-  const needsIdentityGroupMapForUnidentifiedGroup = selectedIdentityGroups.includes(UNIDENTIFIED_IDENTITY_GROUP_FILTER_VALUE);
-
-  if (
-    !isLiteMode() &&
-    (
-      !selectedIdentityGroups.includes("All") ||
-      needsGlobalIdentityUniverseForExclusions ||
-      needsIdentityGroupMapForUnidentifiedGroup
-    )
-  ) {
-    await ensureIdentityGroupsLoaded();
   }
 
   populateSnapshotFilter(state.availableSnapshots);
@@ -6922,7 +6879,7 @@ async function fetchQuantumRefreshSnapshot(context, snapshot, needsFullRows, bas
   const texts = await Promise.all(responses.map((response) => response.text()));
   const metaRows = parseCsv(texts[0]);
   const aggregatesRows = parseCsv(texts[1]);
-  const top100Rows = parseCsv(texts[2]);
+  const top100Rows = parseExposureRows(texts[2], metaRows[0]);
   const scriptCorrectionsRows = await fetchQuantumScriptCorrections(context.fetchFresh, basePath, manifest, metaRows, snapshot);
   if (quantumScriptCorrectionVersion(metaRows, manifest, snapshot)
       && !quantumScriptCorrectionsAreComplete(scriptCorrectionsRows, aggregatesRows)) {
@@ -6935,7 +6892,7 @@ async function fetchQuantumRefreshSnapshot(context, snapshot, needsFullRows, bas
     aggregatesRows,
     scriptCorrectionsRows,
     top100Rows,
-    ge1Rows: needsFullRows ? parseCsv(texts[3]) : top100Rows,
+    ge1Rows: needsFullRows ? parseExposureRows(texts[3], metaRows[0]) : top100Rows,
     ge1IsUsingEcoSubset: !needsFullRows,
     includesFullRows: needsFullRows,
     publicationManifest: manifest,
@@ -8145,6 +8102,7 @@ async function loadSnapshotData(snapshot) {
       state.pendingPersistedSnapshotHeight = null;
       resetTopExposurePagination();
       renderTopExposureTagFilters();
+      if (state.topExposureAddressQuery || areTopExposureTagFiltersConstrained()) triggerEcoFullDataLoadIfEligible();
       update();
       return true;
     }
@@ -8239,7 +8197,7 @@ async function loadSnapshotData(snapshot) {
 
     const top100Text = await top100Resp.text();
     if (!isCurrentLoad()) return false;
-    const top100Rows = parseCsv(top100Text);
+    const top100Rows = parseExposureRows(top100Text, metaRows[0]);
     state.ge1Rows = top100Rows;
     state.ge1IsUsingEcoSubset = true;
     state.topExposuresVisibleCount = Math.min(ECO_TOP_EXPOSURES_INITIAL_COUNT, top100Rows.length);
@@ -8260,6 +8218,9 @@ async function loadSnapshotData(snapshot) {
     };
     initialDataset.complete = quantumSnapshotDatasetIsComplete(initialDataset, requestedSnapshot);
     state.snapshotDataCache.set(requestedSnapshot, initialDataset);
+    if (initialDataset.complete && (state.topExposureAddressQuery || areTopExposureTagFiltersConstrained())) {
+      triggerEcoFullDataLoadIfEligible();
+    }
     return initialDataset.complete;
   } finally {
     if (quantumSnapshotDataLoadActive === loadToken) {
@@ -8690,35 +8651,20 @@ function attachEvents() {
     });
   }
 
-  identityGroupTrigger.addEventListener("click", async () => {
+  identityGroupTrigger.addEventListener("click", () => {
     const willOpen = !identityGroupMenu.classList.contains("open");
     setDropdownOpen(identityGroupDropdown, identityGroupMenu, willOpen);
-    if (willOpen && !state.identityGroupsLoaded) {
-      await ensureIdentityGroupsLoaded();
-      renderTopExposureTagFilters();
-    }
   });
 
-  identityTrigger.addEventListener("focus", async () => {
-    if (!state.identityGroupsLoaded) {
-      await ensureIdentityGroupsLoaded();
-      renderTopExposureTagFilters();
-    }
+  identityTrigger.addEventListener("focus", () => {
     setDropdownOpen(identityDropdown, identityMenu, true);
   });
 
-  identityTrigger.addEventListener("click", async () => {
-    if (!state.identityGroupsLoaded) {
-      await ensureIdentityGroupsLoaded();
-      renderTopExposureTagFilters();
-    }
+  identityTrigger.addEventListener("click", () => {
     setDropdownOpen(identityDropdown, identityMenu, true);
   });
 
-  identityTrigger.addEventListener("input", async () => {
-    if (!state.identityGroupsLoaded) {
-      await ensureIdentityGroupsLoaded();
-    }
+  identityTrigger.addEventListener("input", () => {
     state.identityTagFilterQuery = identityTrigger.value;
     renderIdentityTagMenu(buildTagOptionsFromGe1Rows(state.selectedIdentityGroups).identities, state.selectedIdentityTags);
     attachIdentityCheckboxListeners();

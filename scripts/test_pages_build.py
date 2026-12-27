@@ -274,7 +274,7 @@ class PagesBuildTest(unittest.TestCase):
                     "snapshot,balance_filter\n50,all\n"
                 ),
                 "webapps/quantum_exposure/webapp_data/archived/50/data.csv": "archive",
-                "webapps/quantum_exposure/webapp_data/arkham/private.csv": "enrichment",
+                "webapps/quantum_exposure/webapp_data/local_labels/private.csv": "enrichment",
                 "webapps/quantum_exposure/webapp_data/200/dashboard_pubkeys_ge_1btc.csv": "current full rows",
                 "webapps/quantum_exposure/webapp_data/100/dashboard_pubkeys_ge_1btc.csv": "old full rows",
                 "webapps/quantum_exposure/webapp_data/100/dashboard_pubkeys_ge_1btc_top100.csv": "old compact rows",
@@ -374,7 +374,7 @@ class PagesBuildTest(unittest.TestCase):
                 "webapps/quantum_exposure/webapp_data/archive_summary_sources",
                 "webapps/quantum_exposure/webapp_data/historical_archive_summaries.csv",
                 "webapps/quantum_exposure/webapp_data/.archive_summary_provenance.json",
-                "webapps/quantum_exposure/webapp_data/arkham",
+                "webapps/quantum_exposure/webapp_data/local_labels",
                 "webapps/quantum_exposure/webapp_data/100/dashboard_pubkeys_ge_1btc.csv",
             )
             for name in pruned:

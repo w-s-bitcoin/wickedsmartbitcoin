@@ -150,5 +150,33 @@
     await verified(bytes, spec.sha256, spec.bytes);
     return new Response(bytes, {headers: {"Content-Type": suffix === ".json" ? "application/json" : "text/csv;charset=utf-8"}});
   }
-  root.QuantumV3Transport = Object.freeze({fetchArtifact});
+  // The label revision is independent of block publications. Verify it before
+  // exposing any associations, just as we do for each snapshot object.
+  async function fetchEntityLabels(fetcher = fetch) {
+    const sha = "7b7a228238e30e689f2750ad8998370d28945452909e12d0562b9c5b5d3d68d6";
+    const size = 869295;
+    const response = await fetcher("assets/entity-labels-" + sha + ".json", {signal: AbortSignal.timeout(10000)});
+    requireValid(response.ok && response.body, "entity labels unavailable");
+    const bytes = await verified(await readStream(response.body, size), sha, size);
+    const payload = JSON.parse(new TextDecoder().decode(bytes));
+    requireValid(payload.grouping_version === "v3-group-key-v1", "incompatible group identifiers");
+    const byGroup = new Map();
+    const categories = Object.create(null);
+    for (const [category, labels] of Object.entries(payload.groups)) {
+      for (const label of labels) {
+        requireValid(label && !categories[label], "invalid label category");
+        categories[label] = [category];
+        // Each entry is a concatenation of the existing 16-byte display IDs.
+        const tokens = Uint8Array.from(atob(payload.members[label]), c => c.charCodeAt(0));
+        requireValid(tokens.length > 0 && tokens.length % 16 === 0, "invalid label members");
+        for (let i = 0; i < tokens.length; i += 16) {
+          const id = "group-" + hex(tokens.subarray(i, i + 16));
+          requireValid(!byGroup.has(id), "conflicting group labels");
+          byGroup.set(id, label);
+        }
+      }
+    }
+    return {byGroup, categories, groups: payload.groups, version: payload.grouping_version};
+  }
+  root.QuantumV3Transport = Object.freeze({fetchArtifact, fetchEntityLabels});
 })(globalThis);

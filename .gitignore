@@ -58,8 +58,10 @@ webapps/quantum_exposure/webapp_data/archived/
 # One-off quantum exposure pipeline scripts retained locally for reference
 webapps/quantum_exposure/pipeline/archived/
 
-# Arkham enrichment working data and helpers
-webapps/quantum_exposure/webapp_data/arkham/
+# Keep private enrichment and working directories out of public snapshots.
+webapps/quantum_exposure/webapp_data/*/
+!webapps/quantum_exposure/webapp_data/[0-9]*/
+!webapps/quantum_exposure/webapp_data/generations/
 
 # Local dev-only helpers
 dev/

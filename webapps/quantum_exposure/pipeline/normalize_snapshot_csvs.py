@@ -2,7 +2,7 @@
 """
 Clean newly added webapp_data ge1_btc CSVs:
 1. Remove unwanted columns (group_id, script_types, exposed_supply_sats, *_time)
-2. Normalize identity labels using arkham_entity_search patterns
+2. Normalize identity labels from snapshot records
 3. Validate consistency with existing ge1_btc CSVs
 4. Report what was cleaned
 """
@@ -41,7 +41,7 @@ COLUMNS_TO_REMOVE = {
     "last_spend_time",
 }
 
-# Identity label cleaning (from arkham_entity_search.py)
+# Identity label cleaning
 IDENTITY_SUFFIXES_TO_STRIP = ("Inflows", "Deposit", "Custody", "Exchange")
 
 

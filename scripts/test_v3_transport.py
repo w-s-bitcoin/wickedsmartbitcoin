@@ -86,6 +86,34 @@ class TransportTest(unittest.TestCase):
             self.assertEqual(gzip.decompress(data), raw)
 
     @unittest.skipUnless(shutil.which("node"), "Node required for browser decoder")
+    def test_entity_catalog(self):
+        script = """
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+if (!globalThis.crypto) globalThis.crypto = require('node:crypto').webcrypto;
+require('./webapps/quantum_exposure_v3/v3_transport.js');
+const {fetchEntityLabels} = QuantumV3Transport;
+(async () => {
+  let bytes;
+  const result = await fetchEntityLabels(async path => {
+    bytes = fs.readFileSync('webapps/quantum_exposure_v3/' + path);
+    return new Response(bytes);
+  });
+  assert.equal(result.byGroup.size, 40291);
+  assert.equal(Object.keys(result.categories).length, 309);
+  assert.equal(Object.keys(result.groups).length, 11);
+  for (const [id, label] of result.byGroup) {
+    assert.match(id, /^group-[0-9a-f]{32}$/);
+    assert.ok(result.groups[result.categories[label][0]].includes(label));
+  }
+  await assert.rejects(fetchEntityLabels(async () => new Response(bytes.subarray(1))));
+  bytes[0] ^= 1;
+  await assert.rejects(fetchEntityLabels(async () => new Response(bytes)), /digest mismatch/);
+})().catch(e => { console.error(e); process.exitCode=1; });
+"""
+        subprocess.run(["node", "-e", script], check=True, timeout=15)
+
+    @unittest.skipUnless(shutil.which("node"), "Node required for browser decoder")
     def test_browser_interoperability(self):
         script = """
 const assert = require('node:assert/strict');

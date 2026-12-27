@@ -2398,6 +2398,13 @@
       letter-spacing: 0.2px;
     }
 
+    .tag-entity {
+      color: var(--link);
+      font-weight: 700;
+      text-transform: none;
+      overflow-wrap: anywhere;
+    }
+
     .tag-spend-never {
       background: var(--tag-never-bg);
       border-color: var(--tag-never-border);
@@ -3150,9 +3157,9 @@
     }
   </style>
   <style>
-    /* The pilot publishes no weekly reports or identity labels. */
-    #snapshotReportButton, #topExposuresFilters .filter-label:has(#identityGroupDropdown),
-    #topExposuresFilters .filter-label:has(#identityDropdown) { display: none !important; }
+    #snapshotReportButton,
+    .lite-mode #topExposuresFilters .entity-filter,
+    #topExposuresFilters .entity-filter[hidden] { display: none !important; }
   </style>
 </head>
 <body>
@@ -3190,7 +3197,7 @@
             </button>
           </div>
         </div>
-        <p class="archive-notice"><strong>Public pilot.</strong> <a id="selectedBlockLink" hidden target="_blank" rel="noopener noreferrer"></a> <span id="historyCoverage"></span> Group IDs describe on-chain activity and do not identify owners. <a href="/quantum_exposure">Frozen archive</a></p>
+        <p class="archive-notice"><strong>Public pilot.</strong> <a id="selectedBlockLink" hidden target="_blank" rel="noopener noreferrer"></a> <span id="historyCoverage"></span> Entity labels suggest associations and do not verify ownership. <span id="labelStatus" role="status"></span> <a href="/quantum_exposure">Frozen archive</a></p>
       </div>
       <div class="title-actions">
         <button
@@ -3483,13 +3490,13 @@
         </div>
         <div id="topExposuresFilters" class="top-exposure-filters">
           <label>
-            <span id="topExposureSearchLabel">Group ID</span>
+            <span id="topExposureSearchLabel">Group ID or label</span>
             <input
               id="topExposureAddressSearch"
               type="text"
               class="script-trigger script-trigger-input"
               value=""
-              placeholder="Search group ID"
+              placeholder="Search group ID or label"
               autocomplete="off"
               spellcheck="false"
             >
@@ -3503,8 +3510,8 @@
               </div>
             </div>
           </div>
-          <div class="filter-label">
-            Identity Group
+          <div class="filter-label entity-filter" hidden>
+            Entity category
             <div id="identityGroupDropdown" class="script-dropdown">
               <button id="identityGroupDropdownTrigger" type="button" class="script-trigger">All</button>
               <div id="identityGroupDropdownMenu" class="script-menu">
@@ -3512,8 +3519,8 @@
               </div>
             </div>
           </div>
-          <div class="filter-label">
-            Identity Tag
+          <div class="filter-label entity-filter" hidden>
+            Entity label
             <div id="identityDropdown" class="script-dropdown">
               <input id="identityDropdownTrigger" type="text" class="script-trigger script-trigger-input script-trigger-has-arrow" value="" placeholder="All" autocomplete="off" spellcheck="false">
               <div id="identityDropdownMenu" class="script-menu">
@@ -3547,7 +3554,7 @@
     window.WSBWebappDataAutoRefresh = { urls: ["webapp_data/published_generation.json"] };
   </script>
   <script src="../shared/webapp_data_auto_refresh.js"></script>
-  <script src="v3_transport.js?v=milestones1"></script>
-  <script src="dashboard_app.js?v=stacked-areas1"></script>
+  <script src="v3_transport.js?v=labels1"></script>
+  <script src="dashboard_app.js?v=labels1"></script>
 </body>
 </html>

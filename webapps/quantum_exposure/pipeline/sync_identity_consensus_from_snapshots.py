@@ -1,11 +1,5 @@
 #!/usr/bin/env python3
-"""Sync known identity labels into a snapshot without making Arkham API calls.
-
-This mirrors the local pre-query reconciliation in
-webapp_data/arkham/arkham_entity_search.py:
-1. Build/update the local Arkham lookup from labels already present in snapshots.
-2. Merge known lookup labels into the requested snapshot CSVs.
-"""
+"""Reconcile local identity labels across snapshots without network requests."""
 
 from __future__ import annotations
 
@@ -20,8 +14,6 @@ from pipeline_paths import QUANTUM_DIR
 
 WEBAPP_DATA_DIR = QUANTUM_DIR / "webapp_data"
 ARCHIVED_DATA_DIR = WEBAPP_DATA_DIR / "archived"
-ARKHAM_LOOKUP_PATH = WEBAPP_DATA_DIR / "arkham" / "arkham_btc_identity_lookup.json"
-
 GE1_CSV_NAME = "dashboard_pubkeys_ge_1btc.csv"
 TOP100_CSV_NAME = "dashboard_pubkeys_ge_1btc_top100.csv"
 MISSING_IDENTITY_VALUES = {"", "none", "null", "n/a", "na"}
@@ -289,12 +281,12 @@ def parse_args() -> argparse.Namespace:
 
 
 def main() -> int:
-    global WEBAPP_DATA_DIR, ARCHIVED_DATA_DIR, ARKHAM_LOOKUP_PATH
+    global WEBAPP_DATA_DIR, ARCHIVED_DATA_DIR
     args = parse_args()
     WEBAPP_DATA_DIR = args.data_dir.resolve()
     ARCHIVED_DATA_DIR = WEBAPP_DATA_DIR / "archived"
-    ARKHAM_LOOKUP_PATH = WEBAPP_DATA_DIR / "arkham" / "arkham_btc_identity_lookup.json"
-    lookup = load_existing_lookup(ARKHAM_LOOKUP_PATH)
+    lookup_path = WEBAPP_DATA_DIR / "local_labels" / "identity_lookup.json"
+    lookup = load_existing_lookup(lookup_path)
     all_ge1_csvs = list_snapshot_csvs(GE1_CSV_NAME)
     target_csvs = list_target_csvs(args.heights)
 
@@ -313,7 +305,7 @@ def main() -> int:
     print(f"snapshot identity sync     : {refreshed:,} lookup entries refreshed")
     print(f"snapshot identity conflicts: {conflicts:,} addresses (resolved by most frequent label)")
 
-    write_lookup(ARKHAM_LOOKUP_PATH, lookup, args.dry_run)
+    write_lookup(lookup_path, lookup, args.dry_run)
 
     total_changed = 0
     total_missing = 0

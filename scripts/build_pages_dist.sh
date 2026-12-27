@@ -117,7 +117,14 @@ QUANTUM_DATA="$DIST/webapps/quantum_exposure/webapp_data"
 rm -rf "$QUANTUM_DATA/archived"
 rm -rf "$QUANTUM_DATA/archive_summary_sources"
 rm -f "$QUANTUM_DATA/historical_archive_summaries.csv" "$QUANTUM_DATA/.archive_summary_provenance.json"
-rm -rf "$DIST"/webapps/quantum_exposure/webapp_data/arkham
+# Only snapshot heights and immutable generations can contain public payloads.
+for dir in "$QUANTUM_DATA"/*/ "$QUANTUM_DATA"/.[!.]*/; do
+  [[ -d "$dir" ]] || continue
+  name="$(basename "$dir")"
+  if [[ "$name" != generations && ! "$name" =~ ^[0-9]+$ ]]; then
+    rm -rf "${dir%/}"
+  fi
+done
 
 # Pages intentionally omits the large Quantum archive payloads. Do not leave
 # catalogs in the deployed bundle that advertise directories which were just

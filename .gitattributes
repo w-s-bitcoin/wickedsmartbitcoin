@@ -1,1 +1,2 @@
 webapps/patoshi_pattern/webapp_data/patoshi_blocks.csv whitespace=cr-at-eol
+webapps/quantum_exposure/webapp_data/*/dashboard_pubkeys_ge_1btc.csv whitespace=cr-at-eol
