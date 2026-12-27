@@ -1,36 +1,11 @@
 {
   "affected_address_count": 0,
   "changed_row_count": 0,
-  "last_checked_block_time": 1798337247,
-  "last_checked_hash": "00000000000000000001487afc4cddfdc647612f3b1e1e617a916c2ba1b78b90",
-  "last_checked_height": 981777,
-  "previous_checked_height": 981776,
+  "last_checked_block_time": 1798339775,
+  "last_checked_hash": "00000000000000000000b13a37274e653bbbcb474d3f678dcd7daffd6f59a47f",
+  "last_checked_height": 981782,
+  "previous_checked_height": 981781,
   "rollback": [
-    {
-      "hash": "0000000000000000000080474a8188aae6d039b2916ac49230f5081909eeb891",
-      "height": 981756,
-      "undo": []
-    },
-    {
-      "hash": "000000000000000000004e52a997bbec867a684db2decf7faf92e49c8d2050f1",
-      "height": 981757,
-      "undo": []
-    },
-    {
-      "hash": "000000000000000000010bfda128f210f99e16d5d5585bf42a2b82ad26ab9d50",
-      "height": 981758,
-      "undo": []
-    },
-    {
-      "hash": "000000000000000000016a50593e15a1153c3c8e16a01a90826dbfc4a465fa91",
-      "height": 981759,
-      "undo": []
-    },
-    {
-      "hash": "0000000000000000000141b0e7c769f565c9c272cc8cfd03506c2f1febebc807",
-      "height": 981760,
-      "undo": []
-    },
     {
       "hash": "000000000000000000010fdab7f8b7a7560d319b1a04eb4d4ad10818701f2891",
       "height": 981762,
@@ -104,6 +79,31 @@
     {
       "hash": "0000000000000000000089dbf7857463fc777a385b6c4323a8e5f08e31c71e5c",
       "height": 981776,
+      "undo": []
+    },
+    {
+      "hash": "00000000000000000001487afc4cddfdc647612f3b1e1e617a916c2ba1b78b90",
+      "height": 981777,
+      "undo": []
+    },
+    {
+      "hash": "000000000000000000012b909b42514ffdff5b99514a2a9eab7c5d419dca2acd",
+      "height": 981778,
+      "undo": []
+    },
+    {
+      "hash": "00000000000000000000fcb66f6c8ed2be3319790d83ca047edb9f444c0f672c",
+      "height": 981779,
+      "undo": []
+    },
+    {
+      "hash": "0000000000000000000119ddd78d160af835d0cfaa52cb3a72a719033566a9aa",
+      "height": 981780,
+      "undo": []
+    },
+    {
+      "hash": "000000000000000000019d6d6faf1e01e1d9f932d519c3c3832d4fc9e8a057c1",
+      "height": 981781,
       "undo": []
     }
   ],
