@@ -5423,10 +5423,10 @@ function identityTagPassesFilters(selectedIdentityTags, identityValue) {
   return selectedIdentityTags.includes(identityTag);
 }
 
-// Keep these behaviors available as filters. The row already shows UTXOs and spend activity.
+// Keep these filters available. Rows already show UTXO counts, spend activity and script types.
 const REDUNDANT_EXPOSURE_TAGS = new Set([
   "One open output", "Multiple open outputs", "100+ open outputs",
-  "Prior spend", "No observed spend",
+  "Prior spend", "No observed spend", "Multiple script formats",
 ]);
 
 let _lastTopExposuresRows = null;
