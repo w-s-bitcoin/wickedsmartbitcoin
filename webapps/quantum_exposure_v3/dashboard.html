@@ -29,12 +29,6 @@
         location.replace(page.href);
         return;
       }
-      if (isLocalRuntime) {
-        document.addEventListener('DOMContentLoaded', () => {
-          document.getElementById('frozenArchive').href = '../../quantum_exposure.html';
-        });
-      }
-
       if (window.self !== window.top) {
         document.documentElement.classList.add('embedded-dashboard');
       }
@@ -281,33 +275,11 @@
       margin: 0;
     }
 
-    .archive-notice {
+    .catalog-status:not(:empty) {
       margin: 8px 0 0;
-      padding: 8px 10px;
-      border-left: 3px solid var(--line);
-      border-radius: 4px;
-      background: var(--surface);
       color: var(--muted);
       font-size: 12px;
       line-height: 1.5;
-    }
-
-    .archive-notice strong {
-      color: var(--ink);
-    }
-
-    .archive-notice a {
-      color: var(--link);
-      text-underline-offset: 2px;
-    }
-
-    .archive-notice a:hover {
-      color: var(--link-hover);
-    }
-
-    .archive-notice a:focus-visible {
-      outline: 2px solid var(--link);
-      outline-offset: 3px;
     }
 
     .title-header-actions {
@@ -3226,7 +3198,8 @@
             </button>
           </div>
         </div>
-        <p class="archive-notice"><a id="selectedBlockLink" hidden target="_blank" rel="noopener noreferrer"></a> <span id="historyCoverage"></span> Entity labels suggest associations and do not verify ownership. <span id="labelStatus" role="status"></span> <span id="destinationStatus" role="status"></span> <a id="frozenArchive" href="/quantum_exposure" target="_top">Frozen archive</a></p>
+        <div id="labelStatus" class="catalog-status" role="status"></div>
+        <div id="destinationStatus" class="catalog-status" role="status"></div>
       </div>
       <div class="title-actions">
         <button
@@ -3584,6 +3557,6 @@
   </script>
   <script src="../shared/webapp_data_auto_refresh.js"></script>
   <script src="v3_transport.js?v=20261227-addresses"></script>
-  <script src="dashboard_app.js?v=20261227-addresses"></script>
+  <script src="dashboard_app.js?v=20261227-header"></script>
 </body>
 </html>

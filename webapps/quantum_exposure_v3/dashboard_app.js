@@ -8006,21 +8006,6 @@ function syncSnapshotDropdownTrigger() {
   const selectedOption = select.options[select.selectedIndex];
   trigger.textContent = selectedOption ? selectedOption.textContent : "";
   setCustomTooltip(trigger, quantumMethodologyLabel(select.value));
-  const link = document.getElementById("selectedBlockLink");
-  const description = document.getElementById("historyCoverage");
-  const height = Number(select.value);
-  const url = explorerBlockUrl(height, Number(latestSnapshotHeight()));
-  if (link) {
-    link.hidden = !url;
-    if (url) {
-      link.href = url;
-      link.textContent = `Block ${formatInt(height)} ↗`;
-    }
-  }
-  if (description && select.options.length) {
-    description.textContent = "Every 10,000 blocks plus the latest snapshot."
-      + (height === Number(latestSnapshotHeight()) ? "" : " Historical snapshots show the top 100.");
-  }
   if (menu) {
     menu.querySelectorAll(".script-option-btn").forEach((btn) => {
       btn.classList.toggle("script-option-btn--selected", btn.dataset.value === select.value);
