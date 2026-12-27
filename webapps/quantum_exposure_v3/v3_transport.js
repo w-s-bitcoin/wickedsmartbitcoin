@@ -6,6 +6,7 @@
   const maxHistory = 4000000;
   const detail = "/dashboard_pubkeys_ge_1btc.csv";
   let checkpoint = null;
+  let historyPrefix = null;
 
   function requireValid(ok, message) {
     if (!ok) throw new Error("Quantum data: " + message);
@@ -114,7 +115,9 @@
       requireValid(delta ? isDetail : spec.encoding === "gzip" && logical === "historical_eco.csv", "wrong encoding");
       const packed = path(spec.wire_sha256, delta ? ".rows.bin" : ".history.bin");
       requireValid(packed === spec.path, "invalid object path");
-      const encoded = await download(fetcher, packed, delta ? 12000000 : 1000000);
+      const split = !delta && spec.latest_grid !== undefined;
+      const encoded = split && historyPrefix?.path === packed
+        ? historyPrefix.data : await download(fetcher, packed, delta ? 12000000 : 1000000);
       await verified(encoded, spec.wire_sha256, encoded.length);
       if (delta) {
         const gap = Number(logical.split("/")[0]) - spec.checkpoint?.height;
@@ -123,7 +126,18 @@
         const [prior, patch] = await Promise.all([loadBase(fetcher, spec.checkpoint), inflate(encoded, maxPatch)]);
         bytes = restore(prior, patch, spec);
       } else {
-        bytes = await inflate(encoded, spec.bytes);
+        const prefix = await inflate(encoded, spec.bytes);
+        if (split) {
+          requireValid(typeof spec.latest_grid === "string" && spec.latest_grid.length <= 90000, "invalid latest grid");
+          const packedTail = Uint8Array.from(atob(spec.latest_grid), c => c.charCodeAt(0));
+          const tail = await inflate(packedTail, Math.min(spec.bytes - prefix.length, 64000));
+          bytes = new Uint8Array(prefix.length + tail.length);
+          bytes.set(prefix);
+          bytes.set(tail, prefix.length);
+          historyPrefix = {path: packed, data: encoded};
+        } else {
+          bytes = prefix;
+        }
       }
     } else {
       requireValid(spec.path === canonical, "invalid object path");

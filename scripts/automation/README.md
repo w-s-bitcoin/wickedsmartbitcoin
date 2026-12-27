@@ -50,14 +50,26 @@ renames the public bundle into a directory named for the full block hash.
 Its private `ready.json` records the SHA-256 of the installed marker as
 `parent`, the candidate marker digest as `marker`, the detail count as
 `rows` and the previous summary height as `previous` (or null).
-A compact handoff includes `history`, a strictly increasing list of up to
-144 earlier published heights. The index and 160-row grids must cover
-those heights plus the new tip. Every older summary must already exist
-byte-for-byte on the site. Only verified new objects and the final marker
-enter staging. The original two-snapshot handoff is still accepted.
+A milestone handoff sets `history_step` to 10000 in the manifest. Its
+`history` receipt lists every positive multiple of 10,000 strictly below
+the new tip. The index and 160-row grids cover exactly those heights and
+the tip once. The archive catalogs stay empty. Once the parent uses this
+policy, the stage rejects a return to rolling history. Legacy windows
+without a milestone parent can still carry up to 144 earlier summaries.
 
-The producer uses `_v3_transport.encode` to gzip history and encode
-unchanged CSV row runs against a full checkpoint. Each patch is independent.
+Use `_v3_history.restore_milestones` with a canonical block hash lookup
+and the installed object reader to prepare the historical directories.
+An absent or replaced milestone requires an offline rebuild before
+publishing. Generate the new tip separately and call
+`_v3_history.write_catalogs` with the historical CSV columns. It returns
+the receipt heights. Keep the empty identity and archive catalogs. Every
+earlier summary must already exist byte-for-byte on the site. Only verified
+new objects and the final marker enter staging.
+
+The producer uses `_v3_transport.encode` to gzip the historical prefix
+once between milestones. The final grid travels in the marker, which also
+binds the complete reconstructed CSV. The detail patch encodes unchanged
+CSV row runs against a full checkpoint. Each patch is independent.
 A gap of 24 heights, a large patch or an explicit checkpoint request
 produces a fresh full object. The stage verifies the parent checkpoint,
 compressed bytes and reconstructed CSV. Each manifest carries a `retention` list and its parent generation ID.

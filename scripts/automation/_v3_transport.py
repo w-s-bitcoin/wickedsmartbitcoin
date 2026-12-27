@@ -1,4 +1,5 @@
 """Immutable transport for the pilot. One checkpoint and at most one independent patch."""
+import base64
 import gzip
 import hashlib
 import io
@@ -9,9 +10,18 @@ import struct
 DETAIL = "dashboard_pubkeys_ge_1btc.csv"
 HISTORY = "historical_eco.csv"
 INTERVAL = 24
+HISTORY_STEP = 10_000
+GRID_ROWS = 160
 MAX_DETAIL = 48_000_000
 MAX_HISTORY = 4_000_000
 MAX_PATCH = 5_000_000
+
+
+def history_heights(latest):
+    """Ascending milestones and one tip, including when the tip itself is a milestone."""
+    if type(latest) is not int or latest <= 0:
+        raise ValueError("Invalid history boundary")
+    return [*range(HISTORY_STEP, latest, HISTORY_STEP), latest]
 
 
 def digest(data):
@@ -144,6 +154,9 @@ def decode(key, obj, payload, load):
         return apply_patch(base, unpack(payload, MAX_PATCH), obj)
     if codec == "gzip":
         payload = unpack(payload, MAX_HISTORY)
+        if "latest_grid" in obj:
+            tail = base64.b64decode(obj["latest_grid"], validate=True)
+            payload += unpack(tail, min(MAX_HISTORY - len(payload), 64_000))
     elif path.endswith(".csv.bin"):
         payload = unpack(payload, MAX_DETAIL)
     return checked(payload, obj)
@@ -155,7 +168,20 @@ def encode(key, obj, raw, previous, load, *, force_full=False):
     spec = dict(obj)
     payload = raw
     if key == HISTORY:
-        payload = gzip.compress(raw, compresslevel=4, mtime=0)
+        # The immutable prefix is identical between milestones. Only the final
+        # grid travels inside the marker. Verify the hash of the complete CSV.
+        prefix = raw
+        if obj.get("first_snapshot") == HISTORY_STEP:
+            parts = raw.splitlines(keepends=True)
+            heights = history_heights(obj["latest_snapshot"])
+            if (len(parts) != 1 + GRID_ROWS * len(heights)
+                    or any(row.partition(b",")[0] != str(heights[i // GRID_ROWS]).encode()
+                           for i, row in enumerate(parts[1:]))):
+                raise ValueError("Incomplete milestone series")
+            prefix = b"".join(parts[:-GRID_ROWS])
+            tail = gzip.compress(b"".join(parts[-GRID_ROWS:]), compresslevel=4, mtime=0)
+            spec["latest_grid"] = base64.b64encode(tail).decode("ascii")
+        payload = gzip.compress(prefix, compresslevel=4, mtime=0)
         spec.update(encoding="gzip", wire_sha256=digest(payload))
         spec["path"] = object_path(spec["wire_sha256"], ".history.bin")
     elif key.endswith("/" + DETAIL) and len(raw) > 24_000_000:

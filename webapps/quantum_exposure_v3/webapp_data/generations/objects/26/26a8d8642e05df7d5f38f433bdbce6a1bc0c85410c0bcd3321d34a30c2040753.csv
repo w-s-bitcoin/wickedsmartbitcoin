@@ -1,0 +1,16 @@
+balance_filter,script_mask,spend_activity_filter,pubkey_count_correction,exposed_pubkey_count_correction,migration_weight_wu_correction
+all,3,all,-26,-26,-4576
+all,3,never_spent,-23,-23,-4048
+all,3,inactive,-1,-1,-176
+all,3,active,-2,-2,-352
+ge1,3,all,-26,-26,-4576
+ge1,3,never_spent,-23,-23,-4048
+ge1,3,inactive,-1,-1,-176
+ge1,3,active,-2,-2,-352
+ge10,3,all,-25,-25,-4400
+ge10,3,never_spent,-23,-23,-4048
+ge10,3,inactive,-1,-1,-176
+ge10,3,active,-1,-1,-176
+ge100,3,all,-2,-2,-352
+ge100,3,never_spent,-1,-1,-176
+ge100,3,active,-1,-1,-176

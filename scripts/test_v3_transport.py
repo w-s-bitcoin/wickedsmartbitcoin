@@ -13,6 +13,14 @@ def spec(raw):
     return dict(sha256=sha, bytes=len(raw), path=wire.object_path(sha, ".csv"))
 
 
+def history(latest):
+    raw = b"snapshot,value\n" + b"".join(
+        f"{n},12\n".encode() * wire.GRID_ROWS for n in wire.history_heights(latest))
+    descriptor = dict(spec(raw), first_snapshot=10000, latest_snapshot=latest)
+    obj, data = wire.encode(wire.HISTORY, descriptor, raw, None, None)
+    return obj, data, raw
+
+
 class TransportTest(unittest.TestCase):
     base = b"header\r\na\r\nb\r\nc\r\nunchanged\r\n"
     current = b"header\r\nnew\r\nb\r\nc\r\na\r\na\r\nend"
@@ -36,6 +44,25 @@ class TransportTest(unittest.TestCase):
             wire.decode(wire.HISTORY, obj, data[:-1], None)
         with self.assertRaises(ValueError):
             wire.unpack(data, 4)
+
+    def test_milestone_boundaries(self):
+        self.assertEqual(wire.history_heights(9999), [9999])
+        self.assertEqual(wire.history_heights(10000), [10000])
+        self.assertEqual(wire.history_heights(20000), [10000, 20000])
+        self.assertEqual(wire.history_heights(20001), [10000, 20000, 20001])
+        self.assertEqual(len(wire.history_heights(981753)), 99)
+        old, prefix, raw = history(19999)
+        boundary, same, _ = history(20000)
+        next_tip, changed, _ = history(20001)
+        self.assertEqual(prefix, same)
+        self.assertNotEqual(prefix, changed)
+        self.assertEqual(wire.decode(wire.HISTORY, old, prefix, None), raw)
+        with self.assertRaises(ValueError):
+            wire.decode(wire.HISTORY, dict(old, latest_grid=boundary["latest_grid"]), same, None)
+        with self.assertRaises(ValueError):
+            wrong = raw.replace(b"10000,", b"10001,", 1)
+            wire.encode(wire.HISTORY, dict(spec(wrong), first_snapshot=10000, latest_snapshot=19999),
+                        wrong, None, None)
 
     def test_cadence_and_forced_checkpoint(self):
         base = b"a"*24000000+b"\nb\n"
@@ -65,7 +92,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 if (!globalThis.crypto) globalThis.crypto = require('node:crypto').webcrypto;
 require('./webapps/quantum_exposure_v3/v3_transport.js');
-const {base, current, obj, bytes, path} = JSON.parse(fs.readFileSync(0, 'utf8'));
+const {base, current, obj, bytes, path, grids} = JSON.parse(fs.readFileSync(0, 'utf8'));
 const {fetchArtifact} = QuantumV3Transport;
 let reads = 0;
 let broken = false;
@@ -86,6 +113,18 @@ async function load(url) {
   await assert.rejects(fetchArtifact(key.replace('101','124'),obj,load));
   broken=true;
   await assert.rejects(fetchArtifact(key,obj,load));
+  let prefixReads = 0;
+  const history = 'historical_eco.csv';
+  for (const [spec, payload, raw] of grids) {
+    const fetchPrefix = async url => {
+      assert.equal(url,'webapp_data/' + spec.path);
+      prefixReads++;
+      return new Response(Buffer.from(payload,'hex'));
+    };
+    assert.equal(await (await fetchArtifact(history,spec,fetchPrefix)).text(),raw);
+    await assert.rejects(fetchArtifact(history,{...spec,latest_grid:'bad!'},fetchPrefix));
+  }
+  assert.equal(prefixReads,2);
 })().catch(e => { console.error(e); process.exitCode=1; });
 """
         base = dict(height=100, bytes=len(self.base), sha256=wire.digest(self.base))
@@ -95,4 +134,6 @@ async function load(url) {
                    path=wire.object_path(sha, ".rows.bin"))
         fixture = dict(base=gzip.compress(self.base).hex(), current=self.current.decode(),
                        bytes=data.hex(), obj=obj, path=wire.checkpoint_path(base))
+        fixture["grids"] = [[desc, payload.hex(), raw.decode()]
+                            for desc, payload, raw in map(history, [19999, 20000, 20001])]
         subprocess.run(["node", "-e", script], input=json.dumps(fixture), check=True, text=True, timeout=15)

@@ -1,0 +1,101 @@
+display_group_ids,exposed_supply_sats_by_script_type,spend_activity,exposed_utxo_count,first_exposed_blockheight,last_spend_blockheight,details,identity,first_exposed_unix_time,last_spend_unix_time,current_supply_sats,current_utxo_count,exposed_utxo_count_by_script_type,exposed_supply_sats,first_received_blockheight,details_quality
+group-d192a8bccccf3435506df2a059758ffc,"{""P2PKH"":2065435000000}",active,1,38330,38330,One open output|Prior spend,,1265330842,1265330842,2065435000000,1,"{""P2PKH"":1}",2065435000000,32618,chain-behavior-v1
+group-758b7dfc276041b91c17667c21f4a955,"{""P2PK"":1100000000000}",never_spent,1,49902,,One open output|No observed spend,,1270878520,,1100000000000,1,"{""P2PK"":1}",1100000000000,49902,chain-behavior-v1
+group-60c335658601d2086bc926a88bf0f04f,"{""P2PK"":1000020000000}",never_spent,1,28507,,One open output|No observed spend,,1259703959,,1000020000000,1,"{""P2PK"":1}",1000020000000,28507,chain-behavior-v1
+group-a89961c8604f063c776cb77ebaac7774,"{""P2PKH"":690000000000}",active,9,42800,42800,Multiple open outputs|Prior spend,,1267247476,1267247476,690000000000,9,"{""P2PKH"":9}",690000000000,38353,chain-behavior-v1
+group-f9114dc27e9b27b3f73bb7de6d05343f,"{""P2PKH"":606274000000}",active,3,40190,40758,Multiple open outputs|Prior spend,,1266138300,1266390818,606274000000,3,"{""P2PKH"":3}",606274000000,40094,chain-behavior-v1
+group-91d1868ac8c268b6976981b47837c9d0,"{""P2PKH"":590000000000}",active,3,29431,29431,Multiple open outputs|Prior spend,,1260576915,1260576915,590000000000,3,"{""P2PKH"":3}",590000000000,29129,chain-behavior-v1
+group-f05a4de4356972e885d8270a717bc922,"{""P2PKH"":430000000000}",active,2,40094,49819,Multiple open outputs|Prior spend,,1266097201,1270853290,430000000000,2,"{""P2PKH"":2}",430000000000,39724,chain-behavior-v1
+group-22ec7ddc359a714ac53b3352aa3ea186,"{""P2PK"":330660000000}",never_spent,1,49823,,One open output|No observed spend,,1270855781,,330660000000,1,"{""P2PK"":1}",330660000000,49823,chain-behavior-v1
+group-9da79a888d731fb61d40ff4632b0f04c,"{""P2PK"":323317000000}",never_spent,1,40758,,One open output|No observed spend,,1266390818,,323317000000,1,"{""P2PK"":1}",323317000000,40758,chain-behavior-v1
+group-afbb5045197ead610abfa92cdfe54ad7,"{""P2PKH"":295338000000}",active,17,44771,44771,Multiple open outputs|Prior spend,,1268263072,1268263072,295338000000,17,"{""P2PKH"":17}",295338000000,38208,chain-behavior-v1
+group-3beedee5cba36b60d5860e8de10a80da,"{""P2PKH"":250000000000}",active,2,36405,41794,Multiple open outputs|Prior spend,,1264477657,1266807560,250000000000,2,"{""P2PKH"":2}",250000000000,36236,chain-behavior-v1
+group-c795edfaa1e7da1612610d268051fbb9,"{""P2PK"":225000000000}",never_spent,1,11592,,One open output|No observed spend,,1240202301,,225000000000,1,"{""P2PK"":1}",225000000000,11592,chain-behavior-v1
+group-75cfe3eee3dcc1099f23d7b79416c373,"{""P2PK"":200000000000}",never_spent,1,46673,,One open output|No observed spend,,1269356118,,200000000000,1,"{""P2PK"":1}",200000000000,46673,chain-behavior-v1
+group-757714c5ffcf3d9c68c5788acbd33025,"{""P2PKH"":154500000000}",active,3,46614,49821,Multiple open outputs|Prior spend,,1269328258,1270854753,154500000000,3,"{""P2PKH"":3}",154500000000,44743,chain-behavior-v1
+group-b841dab8f837426e29c99da01b0d71e9,"{""P2PK"":146500000000}",never_spent,1,49820,,One open output|No observed spend,,1270853684,,146500000000,1,"{""P2PK"":1}",146500000000,49820,chain-behavior-v1
+group-162636025c0984889a76ac3f14c364bc,"{""P2PKH"":105001000000}",active,4,24835,28507,Multiple open outputs|Prior spend,,1255321278,1259703959,105001000000,4,"{""P2PKH"":4}",105001000000,11769,chain-behavior-v1
+group-7b7eecf1a899e7ef00a2fbc7b6b47479,"{""P2PK"":100000000000}",never_spent,1,45614,,One open output|No observed spend,,1268814115,,100000000000,1,"{""P2PK"":1}",100000000000,45614,chain-behavior-v1
+group-22cf9adfd15423b457946c4e2e3e8a0d,"{""P2PKH"":100000000000}",active,5,43628,47568,Multiple open outputs|Prior spend,,1267659817,1269768818,100000000000,5,"{""P2PKH"":5}",100000000000,40995,chain-behavior-v1
+group-c62c843218fa667ebf166ca6958c925d,"{""P2PK"":100000000000}",never_spent,1,45561,,One open output|No observed spend,,1268782253,,100000000000,1,"{""P2PK"":1}",100000000000,45561,chain-behavior-v1
+group-dccb675ed55201241ec8d405c2cba950,"{""P2PK"":80000000000}",never_spent,1,3307,,One open output|No observed spend,,1233973867,,80000000000,1,"{""P2PK"":1}",80000000000,3307,chain-behavior-v1
+group-de997e39af9acfad37c78da7d2b88a48,"{""P2PKH"":70000000000}",active,1,39067,39067,One open output|Prior spend,,1265633262,1265633262,70000000000,1,"{""P2PKH"":1}",70000000000,39023,chain-behavior-v1
+group-6ce8cd2d8d5912d2f4a511fee51c2082,"{""P2PKH"":60000000000}",active,1,49087,49150,One open output|Prior spend,,1270499082,1270536290,60000000000,1,"{""P2PKH"":1}",60000000000,45332,chain-behavior-v1
+group-3b3a79f8801127f2a4dae8209d528576,"{""P2PK"":55000000000}",never_spent,1,4409,,One open output|No observed spend,,1234718841,,55000000000,1,"{""P2PK"":1}",55000000000,4409,chain-behavior-v1
+group-065fb79d233525d82a437bc0a4fd2518,"{""P2PK"":50000000000}",never_spent,1,48668,,One open output|No observed spend,,1270274585,,50000000000,1,"{""P2PK"":1}",50000000000,48668,chain-behavior-v1
+group-55acddecdb29591a2bccc978c81f6a1f,"{""P2PK"":50000000000}",never_spent,1,1055,,One open output|No observed spend,,1232391642,,50000000000,1,"{""P2PK"":1}",50000000000,1055,chain-behavior-v1
+group-be730a4428d8df02e2eab6a34c676de1,"{""P2PKH"":50000000000}",active,1,43852,43852,One open output|Prior spend,,1267765510,1267765510,50000000000,1,"{""P2PKH"":1}",50000000000,42322,chain-behavior-v1
+group-2ee6de1d6c973ff3ac29ca42976b4836,"{""P2PK"":50000000000}",never_spent,1,1586,,One open output|No observed spend,,1232805403,,50000000000,1,"{""P2PK"":1}",50000000000,1586,chain-behavior-v1
+group-226ddd06301eb10496489ac13d8620bb,"{""P2PKH"":45000000000}",active,4,41287,41287,Multiple open outputs|Prior spend,,1266608944,1266608944,45000000000,4,"{""P2PKH"":4}",45000000000,41256,chain-behavior-v1
+group-7529a0290c87480a90b687b79c9b4826,"{""P2PKH"":45000000000}",active,1,48243,49821,One open output|Prior spend,,1270060046,1270854753,45000000000,1,"{""P2PKH"":1}",45000000000,47041,chain-behavior-v1
+group-08a9d1f48e637330138ea01d85b42e70,"{""P2PKH"":40708000000}",active,2,49077,49898,Multiple open outputs|Prior spend,,1270494464,1270877282,40708000000,2,"{""P2PKH"":2}",40708000000,49076,chain-behavior-v1
+group-0892493c7dbdb6268b55b2d8a765bc15,"{""P2PK"":40000000000}",never_spent,1,49418,,One open output|No observed spend,,1270668597,,40000000000,1,"{""P2PK"":1}",40000000000,49418,chain-behavior-v1
+group-5ef3afd7df25929c5aa899c0faf080eb,"{""P2PK"":40000000000}",never_spent,1,1184,,One open output|No observed spend,,1232488392,,40000000000,1,"{""P2PK"":1}",40000000000,1184,chain-behavior-v1
+group-04190151ae59056fb025be614f294f7a,"{""P2PK"":35004000000}",never_spent,1,3883,,One open output|No observed spend,,1234355314,,35004000000,1,"{""P2PK"":1}",35004000000,3883,chain-behavior-v1
+group-f7972b55106498a38b627dbac0d536fc,"{""P2PK"":34000000000}",never_spent,1,46859,,One open output|No observed spend,,1269444309,,34000000000,1,"{""P2PK"":1}",34000000000,46859,chain-behavior-v1
+group-17b20f8360c617a3a300ac747fac63ea,"{""P2PK"":25100000000}",never_spent,1,35011,,One open output|No observed spend,,1263683767,,25100000000,1,"{""P2PK"":1}",25100000000,35011,chain-behavior-v1
+group-7247ce5be36ca1958d9c396e6df8d455,"{""P2PK"":25000000000}",never_spent,1,49642,,One open output|No observed spend,,1270772014,,25000000000,1,"{""P2PK"":1}",25000000000,49642,chain-behavior-v1
+group-178607d24a5d39fc06528ac6496e19ba,"{""P2PK"":25000000000}",never_spent,1,586,,One open output|No observed spend,,1232029520,,25000000000,1,"{""P2PK"":1}",25000000000,586,chain-behavior-v1
+group-a8ea24b82abe5d4e95b9a904f6b455b8,"{""P2PK"":25000000000}",never_spent,1,31753,,One open output|No observed spend,,1261881694,,25000000000,1,"{""P2PK"":1}",25000000000,31753,chain-behavior-v1
+group-ed5b4aec4af97536e6f194732365e3e3,"{""P2PK"":25000000000}",never_spent,1,49642,,One open output|No observed spend,,1270772014,,25000000000,1,"{""P2PK"":1}",25000000000,49642,chain-behavior-v1
+group-633ca2fd120fa39449accbe8d4134e46,"{""P2PK"":20000000000}",never_spent,1,46027,,One open output|No observed spend,,1269057655,,20000000000,1,"{""P2PK"":1}",20000000000,46027,chain-behavior-v1
+group-81e5672499d3051003526f094a1c12b7,"{""P2PKH"":20000000000}",active,4,49294,49827,Multiple open outputs|Prior spend,,1270611555,1270856270,20000000000,4,"{""P2PKH"":4}",20000000000,46241,chain-behavior-v1
+group-ea228a71b380e4f2d1722175a839e771,"{""P2PK"":20000000000}",never_spent,1,3936,,One open output|No observed spend,,1234395168,,20000000000,1,"{""P2PK"":1}",20000000000,3936,chain-behavior-v1
+group-7c267284daf97994bc5bc3b5acbcd62f,"{""P2PK"":20000000000}",never_spent,1,46569,,One open output|No observed spend,,1269309603,,20000000000,1,"{""P2PK"":1}",20000000000,46569,chain-behavior-v1
+group-a2b55be0abb0179ca5a791c42bb84dad,"{""P2PK"":20000000000}",never_spent,1,48005,,One open output|No observed spend,,1269960907,,20000000000,1,"{""P2PK"":1}",20000000000,48005,chain-behavior-v1
+group-2525879e62d842453d7a2bd92f82e6d5,"{""P2PK"":19800000000}",never_spent,1,3309,,One open output|No observed spend,,1233975266,,19800000000,1,"{""P2PK"":1}",19800000000,3309,chain-behavior-v1
+group-e228b4aaf932eb10099d79b9804fa038,"{""P2PK"":18800000000}",never_spent,1,29713,,One open output|No observed spend,,1260806884,,18800000000,1,"{""P2PK"":1}",18800000000,29713,chain-behavior-v1
+group-8a86762ae6833fd5eea7ab927446e18e,"{""P2PK"":15000000000}",never_spent,1,1967,,One open output|No observed spend,,1233021449,,15000000000,1,"{""P2PK"":1}",15000000000,1967,chain-behavior-v1
+group-8d787fbf8e2002dc71592a1d7368413b,"{""P2PK"":15000000000}",never_spent,1,943,,One open output|No observed spend,,1232308979,,15000000000,1,"{""P2PK"":1}",15000000000,943,chain-behavior-v1
+group-c7f422225218fd97eadf353c5907736c,"{""P2PK"":15000000000}",never_spent,1,1389,,One open output|No observed spend,,1232682580,,15000000000,1,"{""P2PK"":1}",15000000000,1389,chain-behavior-v1
+group-6caa15f6bc6687b1d7181c7eaada097c,"{""P2PK"":15000000000}",never_spent,1,46457,,One open output|No observed spend,,1269262558,,15000000000,1,"{""P2PK"":1}",15000000000,46457,chain-behavior-v1
+group-cac08894b252816872c7ef7729bc5ac1,"{""P2PK"":15000000000}",never_spent,1,3309,,One open output|No observed spend,,1233975266,,15000000000,1,"{""P2PK"":1}",15000000000,3309,chain-behavior-v1
+group-cd83fa0f2978f61aab95c45511030ced,"{""P2PK"":10000000000}",never_spent,1,707,,One open output|No observed spend,,1232113906,,10000000000,1,"{""P2PK"":1}",10000000000,707,chain-behavior-v1
+group-563f0395d131142e9ec650326f4d0633,"{""P2PKH"":10000000000}",active,1,41287,41287,One open output|Prior spend,,1266608944,1266608944,10000000000,1,"{""P2PKH"":1}",10000000000,41254,chain-behavior-v1
+group-dd25240c361cb8793ef6b1e9ab9974d9,"{""P2PK"":10000000000}",never_spent,1,1213,,One open output|No observed spend,,1232510782,,10000000000,1,"{""P2PK"":1}",10000000000,1213,chain-behavior-v1
+group-5306b15c9486d3de3699536a0f3ed6b6,"{""P2PK"":9999000000}",never_spent,1,17942,,One open output|No observed spend,,1245844924,,9999000000,1,"{""P2PK"":1}",9999000000,17942,chain-behavior-v1
+group-f9c40aaa445c6f2de01692bef38c4204,"{""P2PK"":9899000000}",never_spent,1,49838,,One open output|No observed spend,,1270859282,,9899000000,1,"{""P2PK"":1}",9899000000,49838,chain-behavior-v1
+group-d266ed0e161f7f66c78a35c258e9d07e,"{""P2PK"":6100000000}",never_spent,1,496,,One open output|No observed spend,,1231965655,,6100000000,1,"{""P2PK"":1}",6100000000,496,chain-behavior-v1
+group-1b636b1a1fb5e4bdd719bcb65c0c2e8e,"{""P2PK"":5201000000}",never_spent,1,2817,,One open output|No observed spend,,1233638202,,5201000000,1,"{""P2PK"":1}",5201000000,2817,chain-behavior-v1
+group-f0e3fb87d937ce421e1f84483e1d141f,"{""P2PK"":5044000000}",never_spent,1,39318,,One open output|No observed spend,,1265740325,,5044000000,1,"{""P2PK"":1}",5044000000,39318,chain-behavior-v1
+group-fb1f7bbadd21b92aefb3b645bc12b851,"{""P2PK"":5026000000}",never_spent,1,48890,,One open output|No observed spend,,1270394667,,5026000000,1,"{""P2PK"":1}",5026000000,48890,chain-behavior-v1
+group-a2b043ebb90a46b559fa25165a686ba2,"{""P2PK"":5026000000}",never_spent,1,34402,,One open output|No observed spend,,1263318948,,5026000000,1,"{""P2PK"":1}",5026000000,34402,chain-behavior-v1
+group-f03d733643a91e7b0cac82d40dde619c,"{""P2PK"":5022000000}",never_spent,1,28507,,One open output|No observed spend,,1259703959,,5022000000,1,"{""P2PK"":1}",5022000000,28507,chain-behavior-v1
+group-45b50998acbe01c11d2a9f8d63fce04d,"{""P2PK"":5014000000}",never_spent,1,19863,,One open output|No observed spend,,1248130447,,5014000000,1,"{""P2PK"":1}",5014000000,19863,chain-behavior-v1
+group-628a66b41d02103ece09fabb34199eec,"{""P2PK"":5012000000}",never_spent,1,25468,,One open output|No observed spend,,1256077846,,5012000000,1,"{""P2PK"":1}",5012000000,25468,chain-behavior-v1
+group-0fea9242a772e22274ad04130e7d941f,"{""P2PK"":5012000000}",never_spent,1,23079,,One open output|No observed spend,,1253203830,,5012000000,1,"{""P2PK"":1}",5012000000,23079,chain-behavior-v1
+group-11e6f8206c125fb49548ccf9fc7a2512,"{""P2PK"":5010000000}",never_spent,1,14047,,One open output|No observed spend,,1242053911,,5010000000,1,"{""P2PK"":1}",5010000000,14047,chain-behavior-v1
+group-4c18a20448a0bdaa617168123edb3e34,"{""P2PK"":5003000000}",never_spent,1,12983,,One open output|No observed spend,,1241240541,,5003000000,1,"{""P2PK"":1}",5003000000,12983,chain-behavior-v1
+group-1b32c12f9409ad411255ae917e3332c6,"{""P2PK"":5000000000}",never_spent,1,35787,,One open output|No observed spend,,1264156677,,5000000000,1,"{""P2PK"":1}",5000000000,35787,chain-behavior-v1
+group-4368465961987aad1114edc1e10d5e5a,"{""P2PK"":5000000000}",never_spent,1,17168,,One open output|No observed spend,,1245002858,,5000000000,1,"{""P2PK"":1}",5000000000,17168,chain-behavior-v1
+group-870072026cb0abbea5bf35560324bca9,"{""P2PK"":5000000000}",never_spent,1,11877,,One open output|No observed spend,,1240409287,,5000000000,1,"{""P2PK"":1}",5000000000,11877,chain-behavior-v1
+group-f3207d1ca018ab027660100297a84ae1,"{""P2PK"":5000000000}",never_spent,1,34133,,One open output|No observed spend,,1263172298,,5000000000,1,"{""P2PK"":1}",5000000000,34133,chain-behavior-v1
+group-6b14405cb615163978ff69a8c4a7e571,"{""P2PK"":5000000000}",never_spent,1,10152,,One open output|No observed spend,,1239120373,,5000000000,1,"{""P2PK"":1}",5000000000,10152,chain-behavior-v1
+group-8df1467a23abc4ebd3f9cc535018422f,"{""P2PK"":5000000000}",never_spent,1,21616,,One open output|No observed spend,,1251428289,,5000000000,1,"{""P2PK"":1}",5000000000,21616,chain-behavior-v1
+group-e0dc8f6b7fb8dd72a8756b281c60d2f8,"{""P2PK"":5000000000}",never_spent,1,5976,,One open output|No observed spend,,1235908681,,5000000000,1,"{""P2PK"":1}",5000000000,5976,chain-behavior-v1
+group-0307a7cada7f54b1bce4110cd9273948,"{""P2PK"":5000000000}",never_spent,1,7776,,One open output|No observed spend,,1237295601,,5000000000,1,"{""P2PK"":1}",5000000000,7776,chain-behavior-v1
+group-fb50c8df04b1f0e5610f3d96dfd03c52,"{""P2PK"":5000000000}",never_spent,1,32955,,One open output|No observed spend,,1262569129,,5000000000,1,"{""P2PK"":1}",5000000000,32955,chain-behavior-v1
+group-450e1ebea85f943e572a3bf5d67d12c5,"{""P2PK"":5000000000}",never_spent,1,38637,,One open output|No observed spend,,1265459563,,5000000000,1,"{""P2PK"":1}",5000000000,38637,chain-behavior-v1
+group-3a2e7fb97cff509eff17da6e40969df5,"{""P2PK"":5000000000}",never_spent,1,10256,,One open output|No observed spend,,1239204527,,5000000000,1,"{""P2PK"":1}",5000000000,10256,chain-behavior-v1
+group-50e80deb3edf9309951362986f6b88bd,"{""P2PK"":5000000000}",never_spent,1,3713,,One open output|No observed spend,,1234241834,,5000000000,1,"{""P2PK"":1}",5000000000,3713,chain-behavior-v1
+group-37dca6c42e673f116415f2866b2cd365,"{""P2PK"":5000000000}",never_spent,1,40883,,One open output|No observed spend,,1266437684,,5000000000,1,"{""P2PK"":1}",5000000000,40883,chain-behavior-v1
+group-677149daacde87005d2a0965f1a3b3f8,"{""P2PK"":5000000000}",never_spent,1,43952,,One open output|No observed spend,,1267817374,,5000000000,1,"{""P2PK"":1}",5000000000,43952,chain-behavior-v1
+group-3fb2a090dd3c51707df29dca342fe2c4,"{""P2PK"":5000000000}",never_spent,1,30368,,One open output|No observed spend,,1261172554,,5000000000,1,"{""P2PK"":1}",5000000000,30368,chain-behavior-v1
+group-47c4b85d40e7989c7cc6f968b63aab97,"{""P2PK"":5000000000}",never_spent,1,29167,,One open output|No observed spend,,1260361685,,5000000000,1,"{""P2PK"":1}",5000000000,29167,chain-behavior-v1
+group-acb9f224d389a19b3329718e7d838f8e,"{""P2PK"":5000000000}",never_spent,1,16604,,One open output|No observed spend,,1244415323,,5000000000,1,"{""P2PK"":1}",5000000000,16604,chain-behavior-v1
+group-0dae255d44ecfb861739697c06d2ff0a,"{""P2PK"":5000000000}",never_spent,1,17177,,One open output|No observed spend,,1245016117,,5000000000,1,"{""P2PK"":1}",5000000000,17177,chain-behavior-v1
+group-7d15f279d712bde724566f89245e9fa9,"{""P2PK"":5000000000}",never_spent,1,39735,,One open output|No observed spend,,1265951316,,5000000000,1,"{""P2PK"":1}",5000000000,39735,chain-behavior-v1
+group-6f66a97b73acd07c179c43956f2044fd,"{""P2PK"":5000000000}",never_spent,1,10417,,One open output|No observed spend,,1239345462,,5000000000,1,"{""P2PK"":1}",5000000000,10417,chain-behavior-v1
+group-cca2cfd87a58d9ad7406cbc4cbbdd30e,"{""P2PK"":5000000000}",never_spent,1,22111,,One open output|No observed spend,,1251971324,,5000000000,1,"{""P2PK"":1}",5000000000,22111,chain-behavior-v1
+group-84254a298821e7b3783fcaba85e808e6,"{""P2PK"":5000000000}",never_spent,1,12965,,One open output|No observed spend,,1241228856,,5000000000,1,"{""P2PK"":1}",5000000000,12965,chain-behavior-v1
+group-7216992c6d65d2f0e4a4719c6add2a19,"{""P2PK"":5000000000}",never_spent,1,15492,,One open output|No observed spend,,1243245037,,5000000000,1,"{""P2PK"":1}",5000000000,15492,chain-behavior-v1
+group-7ee582c734801d5b8281f1bae8a17d6b,"{""P2PK"":5000000000}",never_spent,1,24776,,One open output|No observed spend,,1255244727,,5000000000,1,"{""P2PK"":1}",5000000000,24776,chain-behavior-v1
+group-933e166dc5db6b7b712cfab991c68a22,"{""P2PK"":5000000000}",never_spent,1,28168,,One open output|No observed spend,,1259289815,,5000000000,1,"{""P2PK"":1}",5000000000,28168,chain-behavior-v1
+group-f1a983bd0f551687b70462ce9fb8d89c,"{""P2PK"":5000000000}",never_spent,1,29441,,One open output|No observed spend,,1260583867,,5000000000,1,"{""P2PK"":1}",5000000000,29441,chain-behavior-v1
+group-2cbd3daa5fc995376e68da04d3a59369,"{""P2PK"":5000000000}",never_spent,1,6230,,One open output|No observed spend,,1236115865,,5000000000,1,"{""P2PK"":1}",5000000000,6230,chain-behavior-v1
+group-7ef3a375e649d7805aefefa8accffc2d,"{""P2PK"":5000000000}",never_spent,1,19329,,One open output|No observed spend,,1247349740,,5000000000,1,"{""P2PK"":1}",5000000000,19329,chain-behavior-v1
+group-851d87481f711187e41e1e34f05d77da,"{""P2PK"":5000000000}",never_spent,1,32700,,One open output|No observed spend,,1262447276,,5000000000,1,"{""P2PK"":1}",5000000000,32700,chain-behavior-v1
+group-17643abda46667780128e5c0223fab05,"{""P2PK"":5000000000}",never_spent,1,20176,,One open output|No observed spend,,1248503499,,5000000000,1,"{""P2PK"":1}",5000000000,20176,chain-behavior-v1
+group-7d1ab9371574bd0b6b8e6aa6fa1a948a,"{""P2PK"":5000000000}",never_spent,1,11743,,One open output|No observed spend,,1240312302,,5000000000,1,"{""P2PK"":1}",5000000000,11743,chain-behavior-v1
+group-baec9f263ba685b0f4971516d4c5acca,"{""P2PK"":5000000000}",never_spent,1,31588,,One open output|No observed spend,,1261800074,,5000000000,1,"{""P2PK"":1}",5000000000,31588,chain-behavior-v1
+group-0d69f6773c33a7f7b2c17ac686408a02,"{""P2PK"":5000000000}",never_spent,1,8843,,One open output|No observed spend,,1238132730,,5000000000,1,"{""P2PK"":1}",5000000000,8843,chain-behavior-v1

@@ -30,10 +30,7 @@ def dependencies(manifest):
     return required
 
 
-def advance(parent, candidate):
-    """Each bucket holds objects last needed by one previous generation."""
-    if parent["snapshot_blockheight"] >= candidate["snapshot_blockheight"]:
-        raise ValueError("Stale retention transition")
+def _buckets(parent, candidate):
     old = parent.get("retention", [])
     if (not isinstance(old, list) or len(old) > GRACE
             or any(not isinstance(group, list) or group != sorted(set(group))
@@ -43,7 +40,30 @@ def advance(parent, candidate):
     active = dependencies(candidate)
     # An object that returns to use restarts its grace period on retirement.
     buckets = [sorted(set(group) - active - prior) for group in old]
-    buckets.append(sorted(prior - active))
+    return buckets, prior - active
+
+
+def refresh(parent, candidate):
+    """Replace the historical catalog without aging a checkpoint or removing files."""
+    height = parent["snapshot_blockheight"]
+    key = f"{height}/{wire.DETAIL}"
+    if (height != candidate["snapshot_blockheight"]
+            or parent["metadata"]["block_hash"] != candidate["metadata"]["block_hash"]
+            or parent["artifacts"][key] != candidate["artifacts"][key]):
+        raise ValueError("Unexpected tip change during catalog refresh")
+    buckets, unused = _buckets(parent, candidate)
+    if not buckets:
+        buckets.append([])
+    buckets[-1] = sorted(set(buckets[-1]) | unused)
+    return buckets
+
+
+def advance(parent, candidate):
+    """Each bucket holds objects last needed by one previous generation."""
+    if parent["snapshot_blockheight"] >= candidate["snapshot_blockheight"]:
+        raise ValueError("Stale retention transition")
+    buckets, unused = _buckets(parent, candidate)
+    buckets.append(sorted(unused))
     expired = set()
     if len(buckets) > GRACE:
         expired = set(buckets.pop(0)).difference(*buckets)

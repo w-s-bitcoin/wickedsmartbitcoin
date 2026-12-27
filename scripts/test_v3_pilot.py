@@ -105,8 +105,29 @@ class PilotTest(unittest.TestCase):
         installed.write_bytes(b"changed")
         self.assertFalse(self.stage())
         installed.write_bytes(source.read_bytes())
+        self.manifest["history_step"] = 10000
+        prepare([996, 1000], raw)
+        self.assertFalse(self.stage())
+        del self.manifest["history_step"]
+        prepare([996, 1000], raw)
         self.assertTrue(self.stage())
         self.assertFalse((self.target / self.manifest["artifacts"][key]["path"]).exists())
+
+    def test_refresh_preserves_previous_references(self):
+        policy = pilot.retention
+        parent = dict(self.manifest, retention=[[] for _ in range(policy.GRACE)])
+        objects = self.manifest["artifacts"].copy()
+        old = objects["snapshots_index.csv"]["path"]
+        sha = digest(b"new index")
+        objects["snapshots_index.csv"] = dict(sha256=sha, bytes=9, path=pilot.wire.object_path(sha, ".csv"))
+        child = dict(parent, artifacts=objects)
+        buckets = policy.refresh(parent, child)
+        self.assertEqual(len(buckets), policy.GRACE)
+        self.assertEqual(buckets[-1], [old])
+        with self.assertRaises(ValueError):
+            policy.refresh(parent, dict(child, snapshot_blockheight=1002))
+        with self.assertRaises(ValueError):
+            policy.refresh(parent, dict(child, metadata=dict(block_hash="a"*64)))
 
     def test_absent_and_expired(self):
         (self.root / "window.json").unlink()

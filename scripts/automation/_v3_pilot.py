@@ -74,10 +74,16 @@ def _bundle(folder, receipt, height, block_hash, installed, parent):
     detail = f"{height}/{DETAIL}"
     names = CATALOG | {detail} | {f"{height}/{key}" for key in SUMMARY}
     earlier = receipt.get("history", [] if receipt["previous"] is None else [receipt["previous"]])
-    if (not isinstance(earlier, list) or len(earlier) > 144
+    milestones = "history_step" in parent or "history_step" in manifest
+    if (not isinstance(earlier, list) or (not milestones and len(earlier) > 144)
             or any(type(n) is not int or not 0 < n < height for n in earlier)
             or earlier != sorted(set(earlier))):
         raise ValueError("Invalid history heights")
+    if milestones:
+        if (manifest.get("history_step") != wire.HISTORY_STEP
+                or "history" not in receipt
+                or earlier != wire.history_heights(height)[:-1]):
+            raise ValueError("Missing or unexpected historical milestone")
     for historical in earlier:
         names.update(f"{historical}/{key}" for key in SUMMARY)
     if set(objects) != names or objects[detail]["rows"] != receipt["rows"] or receipt["rows"] < 1:
@@ -96,8 +102,11 @@ def _bundle(folder, receipt, height, block_hash, installed, parent):
                     raise ValueError("Incomplete index")
             if key == wire.HISTORY:
                 rows = csv.DictReader(io.StringIO(content.decode()))
-                if [int(r["snapshot"]) for r in rows] != [n for n in heights for _ in range(160)]:
+                if [int(r["snapshot"]) for r in rows] != [n for n in heights for _ in range(wire.GRID_ROWS)]:
                     raise ValueError("Incomplete historical grid")
+            if milestones and key in ("archived_index.csv", "historical_archived.csv"):
+                if list(csv.DictReader(io.StringIO(content.decode()))):
+                    raise ValueError("Unexpected additional history")
             if "/" in key and int(key.split("/")[0]) != height and _read(installed, path, 1_000_000) != payload:
                 raise ValueError("Unverified historical object")
         if key == "latest_snapshot.txt" and content != f"{height}\n".encode():

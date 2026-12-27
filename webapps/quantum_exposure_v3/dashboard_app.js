@@ -3348,7 +3348,7 @@ function formatHistoricalYAxisLabelFromSats(satsValue, unitBtc) {
   return `${formatInt(Math.round(snappedBtc))} BTC`;
 }
 
-// Each observed block owns exactly one column. Missing heights stay blank.
+// Give each milestone and the current block one selectable column.
 function areaPath(points, xAt, yLowerAt, yUpperAt) {
   return points.map(point => {
     const left = xAt(point) - point.halfWidth;
@@ -4122,8 +4122,9 @@ function renderHistoricalStackedChart(filters) {
   const plotWidth = Math.max(width - margin.left - margin.right, 80);
   const plotHeight = Math.max(height - margin.top - margin.bottom, 56);
 
-  const blockWidth = plotWidth / (maxHeight - minHeight + 1);
-  const xAtHeight = h => margin.left + (h - minHeight + 0.5) * blockWidth;
+  const blockWidth = plotWidth / points.length;
+  const columns = new Map(points.map((point, i) => [Number(point.snapshot), i]));
+  const xAtHeight = h => margin.left + (columns.get(h) + 0.5) * blockWidth;
 
   const { showNonExposed, showFilteredOnly } = getSupplyDisplayFlags();
 
@@ -4147,7 +4148,7 @@ function renderHistoricalStackedChart(filters) {
       index,
       snapshotHeight,
       x: xAtHeight(snapshotHeight),
-      halfWidth: Math.max(blockWidth * 0.45, blockWidth / 2 - 1),
+      halfWidth: Math.max(blockWidth * 0.47, blockWidth / 2 - 0.7),
       neverTop,
       inactiveTop,
       activeTop,
@@ -4234,7 +4235,7 @@ function renderHistoricalStackedChart(filters) {
 
   const xTicks = [minHeight];
   for (const {snapshotHeight: h} of pointsWithIndex) {
-    if (xAtHeight(h) - xAtHeight(xTicks[xTicks.length - 1]) >= 78
+    if (h % 100000 === 0 && xAtHeight(h) - xAtHeight(xTicks[xTicks.length - 1]) >= 78
         && xAtHeight(maxHeight) - xAtHeight(h) >= 78) xTicks.push(h);
   }
   if (maxHeight !== minHeight) xTicks.push(maxHeight);
@@ -6802,7 +6803,11 @@ function quantumIndexRowsAreComplete(rows, expectedLatest = "", { allowEmpty = f
     if (numericHeight > previousHeight) return false;
     previousHeight = numericHeight;
   }
-  return !expectedLatest || String(rows[0].snapshot_blockheight).trim() === String(expectedLatest).trim();
+  if (!expectedLatest) return true;
+  const latest = Number(expectedLatest);
+  const count = Math.ceil(latest / 10000);
+  return latest > 0 && rows.length === count && rows.every((row, i) =>
+    Number(row.snapshot_blockheight) === (i === 0 ? latest : (count - i) * 10000));
 }
 
 function quantumHistoricalAggregateReferenceRows(rows, includeOther = false) {
@@ -7921,6 +7926,9 @@ async function loadAvailableSnapshots() {
     let activeRows = [];
     if (indexResp.ok) {
       activeRows = parseCsv(await indexResp.text());
+      if (!quantumIndexRowsAreComplete(activeRows, activeRows[0]?.snapshot_blockheight)) {
+        throw new Error("Unexpected history interval");
+      }
       if (!isCurrentLoad()) return currentSnapshots();
       const values = activeRows
         .map((row) => (row.snapshot_blockheight || "").trim())
@@ -8091,9 +8099,8 @@ function syncSnapshotDropdownTrigger() {
     }
   }
   if (description && select.options.length) {
-    const count = select.options.length;
-    description.textContent = `${count} published snapshot${count === 1 ? "" : "s"}. `
-      + (isLatestSnapshotSelected() ? "Gaps mark unpublished blocks." : "Showing the top 100. Full search is available on the latest block.");
+    description.textContent = "Every 10,000 blocks plus the latest snapshot."
+      + (height === Number(latestSnapshotHeight()) ? "" : " Historical snapshots show the top 100.");
   }
   if (menu) {
     menu.querySelectorAll(".script-option-btn").forEach((btn) => {
