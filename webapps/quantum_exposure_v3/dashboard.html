@@ -2293,10 +2293,8 @@
       cursor: not-allowed;
     }
 
-    .top-exposure-filters.is-disabled.eco-search-enabled #topExposureAddressSearch {
-      opacity: 1;
-      cursor: text;
-      pointer-events: auto;
+    .top-exposure-filters > label {
+      grid-column: 1 / -1;
     }
 
     .top-exposure-filters label,
@@ -3503,15 +3501,6 @@
               spellcheck="false"
             >
           </label>
-          <div class="filter-label">
-            <span id="topExposureDetailLabel">Exposure Pattern</span>
-            <div id="detailDropdown" class="script-dropdown">
-              <button id="detailDropdownTrigger" type="button" class="script-trigger">All</button>
-              <div id="detailDropdownMenu" class="script-menu">
-                <label class="script-option"><input type="checkbox" class="detail-check" value="All" checked> All</label>
-              </div>
-            </div>
-          </div>
           <div class="filter-label entity-filter" hidden>
             Entity category
             <div id="identityGroupDropdown" class="script-dropdown">
@@ -3557,6 +3546,6 @@
   </script>
   <script src="../shared/webapp_data_auto_refresh.js"></script>
   <script src="v3_transport.js?v=20261227-addresses"></script>
-  <script src="dashboard_app.js?v=20261227-script-types"></script>
+  <script src="dashboard_app.js?v=20261227-exposure-search"></script>
 </body>
 </html>

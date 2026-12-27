@@ -26,7 +26,6 @@ const state = {
   snapshotUnixTimeByHeight: {},
   snapshotHeight: null,
   availableSnapshots: [],
-  selectedDetailTags: ["All"],
   selectedIdentityGroups: ["All"],
   selectedIdentityTags: ["All"],
   topExposureAddressQuery: "",
@@ -129,8 +128,6 @@ const TOP_EXPOSURES_BOTTOM_THRESHOLD_PX = 4;
 const TOP_EXPOSURES_LOAD_DELAY_MS = 250;
 const SHARE_EXCLUDE_TOKEN = "__share_exclude__";
 const ANALYSIS_MIN_HEIGHT_PX = 500;
-const UNLABELED_DETAIL_FILTER_VALUE = "__unlabeled_detail__";
-const UNLABELED_DETAIL_FILTER_LABEL = "Unlabeled";
 const UNIDENTIFIED_IDENTITY_FILTER_VALUE = "__unidentified__";
 const UNIDENTIFIED_IDENTITY_FILTER_LABEL = "Unidentified";
 const UNIDENTIFIED_IDENTITY_GROUP_FILTER_VALUE = "__unidentified_group__";
@@ -273,30 +270,20 @@ function isLatestSnapshotSelected() {
 
 function updateTopExposureFilterControlAvailability() {
   const isEco = isLiteMode();
-  const allowEcoLatestSearch = isEco && isLatestSnapshotSelected();
   const disableTagFilters = isEco;
-  const disableAddressSearch = isEco && !allowEcoLatestSearch;
+  const disableAddressSearch = isEco && !isLatestSnapshotSelected();
   const container = document.getElementById("topExposuresFilters");
   const topExposuresFiltersToggle = document.getElementById("topExposuresFiltersToggle");
   const topExposureAddressSearch = document.getElementById("topExposureAddressSearch");
-  const detailDropdownTrigger = document.getElementById("detailDropdownTrigger");
   const identityGroupDropdownTrigger = document.getElementById("identityGroupDropdownTrigger");
   const identityDropdownTrigger = document.getElementById("identityDropdownTrigger");
-  const disabledTooltip = "ECO mode disables top-exposure filtering for faster loading. Run locally in FULL mode to enable top-exposure filters.";
-  const behavior = quantumSnapshotProvenance().label_version === "chain-behavior-v1";
-  const searchLabel = document.getElementById("topExposureSearchLabel");
-  const detailLabel = document.getElementById("topExposureDetailLabel");
+  const disabledTooltip = "Entity filters are available locally in FULL mode.";
   const hasLabels = Boolean(entityCatalogFor(quantumSnapshotProvenance()));
   document.querySelectorAll("#topExposuresFilters .entity-filter").forEach(el => { el.hidden = !hasLabels; });
-  if (searchLabel) searchLabel.textContent = "Address / Pubkey";
-  if (detailLabel) detailLabel.textContent = behavior ? "On-chain behavior" : "Exposure Pattern";
-  const ecoHistoricalSearchTooltip = behavior
-    ? "Search is available on the latest snapshot in ECO mode."
-    : "Address/pubkey search is only available on the latest snapshot in ECO mode.";
+  const ecoHistoricalSearchTooltip = "Search is available on the latest snapshot in ECO mode.";
 
   if (container) {
-    container.classList.toggle("is-disabled", disableTagFilters);
-    container.classList.toggle("eco-search-enabled", allowEcoLatestSearch);
+    container.classList.toggle("is-disabled", disableAddressSearch);
   }
 
   if (topExposuresFiltersToggle) {
@@ -317,13 +304,13 @@ function updateTopExposureFilterControlAvailability() {
     }
   }
 
-  [detailDropdownTrigger, identityGroupDropdownTrigger, identityDropdownTrigger].forEach((el) => {
+  [identityGroupDropdownTrigger, identityDropdownTrigger].forEach((el) => {
     if (!el) return;
     el.disabled = disableTagFilters;
     setCustomTooltip(el, disableTagFilters ? disabledTooltip : "");
   });
 
-  document.querySelectorAll("#detailDropdownMenu input, #identityGroupDropdownMenu input, #identityDropdownMenu input").forEach((el) => {
+  document.querySelectorAll("#identityGroupDropdownMenu input, #identityDropdownMenu input").forEach((el) => {
     el.disabled = disableTagFilters;
     setCustomTooltip(el, disableTagFilters ? disabledTooltip : "");
   });
@@ -1298,9 +1285,6 @@ function applyPersistedFilterState(prefs) {
     applyCheckedValues(getSpendCheckboxes(), spendActivities, "all");
   }
 
-  if (Array.isArray(prefs.detailTags)) {
-    state.selectedDetailTags = prefs.detailTags;
-  }
   if (Array.isArray(prefs.identityGroups)) {
     state.selectedIdentityGroups = prefs.identityGroups;
   }
@@ -1368,7 +1352,6 @@ function persistFilters(filters) {
       inactiveThresholdYears: !isLiteMode() ? Math.max(INACTIVE_THRESHOLD_MIN_YEARS, Math.min(INACTIVE_THRESHOLD_MAX_YEARS, Number(state.inactiveThresholdYears) || INACTIVE_THRESHOLD_MIN_YEARS)) : INACTIVE_THRESHOLD_MIN_YEARS,
       spendActivities: filters.spendActivities,
       scriptTypes: filters.scriptTypes,
-      detailTags: filters.detailTags,
       identityGroups: filters.identityGroups,
       identityTags: filters.identityTags,
       topExposureAddressQuery: filters.topExposureAddressQuery,
@@ -1477,7 +1460,6 @@ function buildShareableDashboardUrl() {
     balance: filters.balance,
     scriptTypes: filters.scriptTypes,
     spendActivities: filters.spendActivities,
-    detailTags: filters.detailTags,
     identityGroups: filters.identityGroups,
     identityTags: ["All"],
     topExposureAddressQuery: String(filters.topExposureAddressQuery || "").trim(),
@@ -1494,7 +1476,6 @@ function buildShareableDashboardUrl() {
       : INACTIVE_THRESHOLD_MIN_YEARS,
     s: normalizeSelectionForShare(filters.scriptTypes, "All"),
     p: normalizeSelectionForShare(filters.spendActivities, "all"),
-    d: normalizeTagSelectionForShare(filters.detailTags, allTagOptions.details),
     g: normalizeTagSelectionForShare(filters.identityGroups, allTagOptions.identityGroups),
     i: normalizeExplicitTagSelectionForShare(filters.identityTags, scopedTagOptions.identities),
     v: panelMode,
@@ -1523,7 +1504,7 @@ function readFiltersFromUrl() {
 
     const prefs = {
       balance: "all", balanceBtc: 0, inactiveThresholdYears: 1,
-      scriptTypes: ["All"], spendActivities: ["all"], detailTags: ["All"],
+      scriptTypes: ["All"], spendActivities: ["all"],
       identityGroups: ["All"], identityTags: ["All"], topExposureAddressQuery: "",
       scriptPanelMode: "bars", supplyDisplayMode: "total",
       topExposuresFiltersCollapsed: false, scriptPanelDetailsCollapsed: false,
@@ -1549,9 +1530,6 @@ function readFiltersFromUrl() {
     }
     if (Array.isArray(decoded.p)) {
       prefs.spendActivities = decoded.p;
-    }
-    if (Array.isArray(decoded.d)) {
-      prefs.detailTags = decoded.d;
     }
     if (Array.isArray(decoded.g)) {
       prefs.identityGroups = decoded.g;
@@ -1598,7 +1576,6 @@ function readFiltersFromUrl() {
     "inactiveThresholdYears",
     "scriptTypes",
     "spendActivities",
-    "detailTags",
     "identityGroups",
     "identityTags",
     "addr",
@@ -1638,11 +1615,6 @@ function readFiltersFromUrl() {
   const spendActivities = parseArrayParam(params, "spendActivities", ALLOWED_SPEND_FILTERS, "all");
   if (spendActivities !== null) {
     prefs.spendActivities = spendActivities;
-  }
-
-  const detailTags = parseArrayParam(params, "detailTags");
-  if (detailTags !== null) {
-    prefs.detailTags = detailTags;
   }
 
   const identityGroups = parseArrayParam(params, "identityGroups");
@@ -2297,10 +2269,6 @@ function getSpendCheckboxes() {
   return Array.from(document.querySelectorAll(".spend-check"));
 }
 
-function getDetailCheckboxes() {
-  return Array.from(document.querySelectorAll(".detail-check"));
-}
-
 function getIdentityCheckboxes() {
   return Array.from(document.querySelectorAll(".identity-check"));
 }
@@ -2352,9 +2320,6 @@ function updateSpendTriggerLabel() {
 function updateTagTriggerLabel(triggerId, checkedValues) {
   const trigger = document.getElementById(triggerId);
   const displayValues = checkedValues.map((value) => {
-    if (triggerId === "detailDropdownTrigger" && value === UNLABELED_DETAIL_FILTER_VALUE) {
-      return "Unlabeled";
-    }
     if (triggerId === "identityGroupDropdownTrigger" && value === UNIDENTIFIED_IDENTITY_GROUP_FILTER_VALUE) {
       return UNIDENTIFIED_IDENTITY_GROUP_FILTER_LABEL;
     }
@@ -2480,7 +2445,6 @@ function identityBelongsToSelectedGroups(identityValue, selectedIdentityGroups) 
 }
 
 function buildTagOptionsFromGe1Rows(selectedIdentityGroups = state.selectedIdentityGroups, orderingFilters = null) {
-  const detailSet = new Set();
   // The initial 100 rows can omit entire categories that exist in full search.
   const identityGroupSet = new Set(Object.keys(state.identityGroupsByName));
   const identityGroupSupplySats = new Map();
@@ -2489,17 +2453,10 @@ function buildTagOptionsFromGe1Rows(selectedIdentityGroups = state.selectedIdent
   const orderingAddressQuery = String(orderingFilters?.topExposureAddressQuery || "").trim().toLowerCase();
   const rowMatchesOrderingAddressQuery = row => rowMatchesTopExposureAddressQuery(row, orderingAddressQuery);
   const hasIdentityGroupMap = Object.keys(state.identityToGroupNames).length > 0;
-  let hasUnlabeledDetail = false;
   let hasUnlabeledIdentity = false;
   let hasUnidentifiedGroup = false;
   state.ge1Rows.forEach((row) => {
-    const details = detailTagsForRow(row.details, row.details_quality);
     const identity = formatIdentityTag(row.identity || "");
-    if (details.length) {
-      details.forEach((tag) => detailSet.add(tag));
-    } else {
-      hasUnlabeledDetail = true;
-    }
     if (!identity) {
       hasUnlabeledIdentity = true;
       hasUnidentifiedGroup = true;
@@ -2564,11 +2521,6 @@ function buildTagOptionsFromGe1Rows(selectedIdentityGroups = state.selectedIdent
 
   const sorter = (a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
 
-  const detailOptions = Array.from(detailSet).sort(sorter);
-  if (hasUnlabeledDetail) {
-    detailOptions.unshift(UNLABELED_DETAIL_FILTER_VALUE);
-  }
-
   const identityGroupOptions = Array.from(identityGroupSet).sort((a, b) => {
     const supplyDiff = (identityGroupSupplySats.get(b) || 0) - (identityGroupSupplySats.get(a) || 0);
     if (supplyDiff !== 0) return supplyDiff;
@@ -2591,7 +2543,6 @@ function buildTagOptionsFromGe1Rows(selectedIdentityGroups = state.selectedIdent
   }
 
   return {
-    details: detailOptions,
     identityGroups: identityGroupOptions,
     identities: identityOptions,
   };
@@ -2600,22 +2551,17 @@ function buildTagOptionsFromGe1Rows(selectedIdentityGroups = state.selectedIdent
 function renderTagMenu(menuId, checkboxClass, options, selectedValues) {
   const menu = document.getElementById(menuId);
   const useAll = selectedValues.includes("All");
-  const showAllAsCheckedSelections =
-    useAll &&
-    (checkboxClass === "detail-check" || checkboxClass === "identity-group-check" || checkboxClass === "identity-check");
   const selectedSet = new Set(selectedValues);
   const optionHtml = options
     .map((value) => {
       const label =
-        checkboxClass === "detail-check" && value === UNLABELED_DETAIL_FILTER_VALUE
-          ? UNLABELED_DETAIL_FILTER_LABEL
-          : checkboxClass === "identity-group-check" && value === UNIDENTIFIED_IDENTITY_GROUP_FILTER_VALUE
+        checkboxClass === "identity-group-check" && value === UNIDENTIFIED_IDENTITY_GROUP_FILTER_VALUE
           ? UNIDENTIFIED_IDENTITY_GROUP_FILTER_LABEL
           : checkboxClass === "identity-check" && value === UNIDENTIFIED_IDENTITY_FILTER_VALUE
           ? UNIDENTIFIED_IDENTITY_FILTER_LABEL
           : value;
       return `<label class="script-option"><input type="checkbox" class="${checkboxClass}" value="${escapeHtmlAttr(value)}" ${
-        showAllAsCheckedSelections || (!useAll && selectedSet.has(value)) ? "checked" : ""
+        useAll || selectedSet.has(value) ? "checked" : ""
       }> ${escapeHtml(label)}</label>`;
     })
     .join("");
@@ -2627,16 +2573,12 @@ function renderTagMenu(menuId, checkboxClass, options, selectedValues) {
 }
 
 function tagStateKeyForTrigger(triggerId) {
-  if (triggerId === "detailDropdownTrigger") return "selectedDetailTags";
   if (triggerId === "identityGroupDropdownTrigger") return "selectedIdentityGroups";
   if (triggerId === "identityDropdownTrigger") return "selectedIdentityTags";
   return null;
 }
 
 function getAllTagValuesForTrigger(triggerId) {
-  if (triggerId === "detailDropdownTrigger") {
-    return buildTagOptionsFromGe1Rows(state.selectedIdentityGroups).details;
-  }
   if (triggerId === "identityGroupDropdownTrigger") {
     return buildTagOptionsFromGe1Rows(["All"]).identityGroups;
   }
@@ -2650,7 +2592,6 @@ function handleTagCheckboxChange(changedEl, checkboxGetter, triggerId) {
   const checkboxes = checkboxGetter();
   const stateKey = tagStateKeyForTrigger(triggerId);
   const allowEmptyAllToggle =
-    triggerId === "detailDropdownTrigger" ||
     triggerId === "identityGroupDropdownTrigger" ||
     triggerId === "identityDropdownTrigger";
   const previousValues = stateKey && Array.isArray(state[stateKey]) ? state[stateKey] : ["All"];
@@ -2729,12 +2670,10 @@ function handleTagCheckboxChange(changedEl, checkboxGetter, triggerId) {
 
 function renderTopExposureTagFilters() {
   if (isLiteMode()) {
-    state.selectedDetailTags = ["All"];
     state.selectedIdentityGroups = ["All"];
     state.selectedIdentityTags = ["All"];
     state.pendingIdentityTagExclusions = null;
     state.identityTagFilterQuery = "";
-    updateTagTriggerLabel("detailDropdownTrigger", state.selectedDetailTags);
     updateTagTriggerLabel("identityGroupDropdownTrigger", state.selectedIdentityGroups);
     updateTagTriggerLabel("identityDropdownTrigger", state.selectedIdentityTags);
     updateTopExposureFilterControlAvailability();
@@ -2755,14 +2694,12 @@ function renderTopExposureTagFilters() {
       : ((state.fullBalanceThresholdBtc > 0 ? `btc:${state.fullBalanceThresholdBtc}` : "all")),
     scriptTypes: getCheckedScriptValues(),
     spendActivities: getCheckedSpendValues(),
-    detailTags: state.selectedDetailTags,
     identityGroups: state.selectedIdentityGroups,
     identityTags: ["All"],
     topExposureAddressQuery: String(state.topExposureAddressQuery || "").trim(),
   };
 
   const options = buildTagOptionsFromGe1Rows(state.selectedIdentityGroups, optionOrderingFilters);
-  state.selectedDetailTags = normalizeTagSelections(state.selectedDetailTags, options.details, true, true);
   const deferIdentityExcludeResolution =
     state.selectedIdentityTags.includes(SHARE_EXCLUDE_TOKEN) &&
     !state.ge1Rows.length;
@@ -2776,13 +2713,9 @@ function renderTopExposureTagFilters() {
     applyPendingIdentityTagExclusions(options.identities);
   }
 
-  renderTagMenu("detailDropdownMenu", "detail-check", options.details, state.selectedDetailTags);
   renderTagMenu("identityGroupDropdownMenu", "identity-group-check", options.identityGroups, state.selectedIdentityGroups);
   renderIdentityTagMenu(options.identities, state.selectedIdentityTags);
 
-  getDetailCheckboxes().forEach((el) => {
-    el.addEventListener("change", () => handleTagCheckboxChange(el, getDetailCheckboxes, "detailDropdownTrigger"));
-  });
   getIdentityGroupCheckboxes().forEach((el) => {
     el.addEventListener("change", () =>
       handleTagCheckboxChange(el, getIdentityGroupCheckboxes, "identityGroupDropdownTrigger")
@@ -2790,7 +2723,6 @@ function renderTopExposureTagFilters() {
   });
   attachIdentityCheckboxListeners();
 
-  updateTagTriggerLabel("detailDropdownTrigger", state.selectedDetailTags);
   updateTagTriggerLabel("identityGroupDropdownTrigger", state.selectedIdentityGroups);
   updateTagTriggerLabel("identityDropdownTrigger", state.selectedIdentityTags);
   updateTopExposureFilterControlAvailability();
@@ -2855,7 +2787,6 @@ function buildScriptBarsData(filters) {
         balanceThresholdBtc: 0,
         balanceThresholdSats: 0,
         inactiveThresholdYears: INACTIVE_THRESHOLD_MIN_YEARS,
-        detailTags: ["All"],
         identityGroups: ["All"],
         identityTags: ["All"],
         topExposureAddressQuery: "",
@@ -2911,7 +2842,6 @@ function buildScriptBarsData(filters) {
     // For in-between values, use ge1Rows path
     const baselineFilters = {
       ...filters,
-      detailTags: ["All"],
       identityGroups: ["All"],
       identityTags: ["All"],
     };
@@ -3603,7 +3533,6 @@ async function ensureHistoricalSeriesLoaded() {
 
 function historicalGe1FilterKey(filters) {
   const sortedScripts = [...filters.scriptTypes].sort();
-  const sortedDetailTags = [...filters.detailTags].sort();
   const sortedIdentityGroups = [...filters.identityGroups].sort();
   const sortedIdentityTags = [...filters.identityTags].sort();
   const balanceThresholdSats = Number.isFinite(filters.balanceThresholdSats)
@@ -3617,7 +3546,6 @@ function historicalGe1FilterKey(filters) {
       Math.min(INACTIVE_THRESHOLD_MAX_YEARS, Number(filters.inactiveThresholdYears) || INACTIVE_THRESHOLD_MIN_YEARS)
     ),
     scriptTypes: sortedScripts,
-    detailTags: sortedDetailTags,
     identityGroups: sortedIdentityGroups,
     identityTags: sortedIdentityTags,
   });
@@ -3629,7 +3557,6 @@ function buildHistoricalFullReferenceFilters(filters, inactiveThresholdYears) {
     balance: "all",
     balanceThresholdSats: balanceMinSats("all"),
     scriptTypes: ["All"],
-    detailTags: ["All"],
     identityGroups: ["All"],
     identityTags: ["All"],
     inactiveThresholdYears,
@@ -3740,8 +3667,6 @@ function buildFilteredExposedFromGe1Csv(csvText, filters, snapshotUnixTimeOverri
     ? filters.balanceThresholdSats
     : balanceMinSats(filters.balance);
 
-  const idxDetails = indexByName.get("details");
-  const idxQuality = indexByName.get("details_quality");
   const idxGroup = indexByName.get("display_group_ids");
   const catalog = entityCatalogFor(quantumSnapshotProvenance());
   const idxSpend = indexByName.get("spend_activity");
@@ -3759,9 +3684,7 @@ function buildFilteredExposedFromGe1Csv(csvText, filters, snapshotUnixTimeOverri
     if (!line) continue;
     const values = parseCsvLine(line);
 
-    const details = idxDetails === undefined ? "" : (values[idxDetails] || "");
     const identity = catalog?.byGroup.get(values[idxGroup]) || "";
-    if (!detailTagPassesFilters(filters.detailTags, details, values[idxQuality])) continue;
     if (!identityBelongsToSelectedGroups(identity, filters.identityGroups)) continue;
     if (!identityTagPassesFilters(filters.identityTags, identity)) continue;
 
@@ -4566,7 +4489,6 @@ function captureFilterSnapshot() {
   const snapshotFilter = document.getElementById("snapshotFilter");
   const supplyModeSelect = document.getElementById("scriptPanelSupplyMode");
   const topExposureAddressSearch = document.getElementById("topExposureAddressSearch");
-  const detailCheckedValues = getDetailCheckboxes().filter((el) => el.checked).map((el) => el.value);
   const identityGroupCheckedValues = getIdentityGroupCheckboxes().filter((el) => el.checked).map((el) => el.value);
   const identityCheckedValues = getIdentityCheckboxes().filter((el) => el.checked).map((el) => el.value);
   return {
@@ -4578,10 +4500,8 @@ function captureFilterSnapshot() {
     topExposureAddressSearchValue: topExposureAddressSearch ? topExposureAddressSearch.value : state.topExposureAddressQuery,
     scriptCheckedValues: getCheckedScriptValues(),
     spendCheckedValues: getCheckedSpendValues(),
-    selectedDetailTags: state.selectedDetailTags.slice(),
     selectedIdentityGroups: state.selectedIdentityGroups.slice(),
     selectedIdentityTags: state.selectedIdentityTags.slice(),
-    detailCheckedValues,
     identityGroupCheckedValues,
     identityCheckedValues,
     topExposureAddressQuery: state.topExposureAddressQuery,
@@ -4618,9 +4538,6 @@ async function applyFilterSnapshot(snapshot) {
   getScriptCheckboxes().forEach((el) => { el.checked = snapshot.scriptCheckedValues.includes(el.value); });
   getSpendCheckboxes().forEach((el) => { el.checked = snapshot.spendCheckedValues.includes(el.value); });
 
-  state.selectedDetailTags = Array.isArray(snapshot.detailCheckedValues) && snapshot.detailCheckedValues.length
-    ? snapshot.detailCheckedValues.slice()
-    : snapshot.selectedDetailTags.slice();
   state.selectedIdentityGroups = Array.isArray(snapshot.identityGroupCheckedValues) && snapshot.identityGroupCheckedValues.length
     ? snapshot.identityGroupCheckedValues.slice()
     : snapshot.selectedIdentityGroups.slice();
@@ -4679,7 +4596,6 @@ function isDefaultFilterState() {
   if (!spendChecked.includes("all")) return false;
 
   const arraysEqualAll = (arr) => arr.length === 1 && arr[0] === "All";
-  if (!arraysEqualAll(state.selectedDetailTags)) return false;
   if (!arraysEqualAll(state.selectedIdentityGroups)) return false;
   if (!arraysEqualAll(state.selectedIdentityTags)) return false;
 
@@ -4729,7 +4645,6 @@ async function resetDashboardToDefaults() {
   setAllScriptChecks(true);
   setAllSpendChecks(true);
 
-  state.selectedDetailTags = ["All"];
   state.selectedIdentityGroups = ["All"];
   state.selectedIdentityTags = ["All"];
   state.topExposureAddressQuery = "";
@@ -4780,7 +4695,6 @@ async function resetDashboardToDefaults() {
 
 function resetAllFilters() {
   // Clear tag-based filters to show the initial lite-mode subset unfiltered.
-  state.selectedDetailTags = ["All"];
   state.selectedIdentityGroups = ["All"];
   state.selectedIdentityTags = ["All"];
   state.topExposureAddressQuery = "";
@@ -4813,7 +4727,6 @@ function topExposuresCacheKey(filters) {
     `inactive_years:${Math.max(INACTIVE_THRESHOLD_MIN_YEARS, Math.min(INACTIVE_THRESHOLD_MAX_YEARS, Number(filters.inactiveThresholdYears) || INACTIVE_THRESHOLD_MIN_YEARS))}`,
     normalizedFilterValuesForCache(filters.scriptTypes),
     normalizedFilterValuesForCache(filters.spendActivities),
-    normalizedFilterValuesForCache(filters.detailTags),
     normalizedFilterValuesForCache(filters.identityGroups),
     normalizedFilterValuesForCache(filters.identityTags),
     String(filters.topExposureAddressQuery || "").trim().toLowerCase(),
@@ -4850,9 +4763,6 @@ function buildTopExposuresData(filters) {
       if (spendPassAll) return true;
       const spend = getRowSpendActivityForFilters(row, filters);
       return filters.spendActivities.includes(spend);
-    })
-    .filter((row) => {
-      return detailTagPassesFilters(filters.detailTags, row.details, row.details_quality);
     })
     .filter((row) => {
       return identityBelongsToSelectedGroups(row.identity || "", filters.identityGroups);
@@ -4898,7 +4808,6 @@ function buildTopExposuresData(filters) {
 
 function isTagFilterActive(filters) {
   return (
-    !filters.detailTags.includes("All") ||
     !filters.identityGroups.includes("All") ||
     !filters.identityTags.includes("All")
   );
@@ -4907,7 +4816,6 @@ function isTagFilterActive(filters) {
 function areTopExposureTagFiltersConstrained() {
   if (isLiteMode()) return false;
   return (
-    !state.selectedDetailTags.includes("All") ||
     !state.selectedIdentityGroups.includes("All") ||
     !state.selectedIdentityTags.includes("All")
   );
@@ -4946,10 +4854,6 @@ function rowPassesTopExposureFilters(row, filters, includeTagFilters = true) {
   }
 
   if (!includeTagFilters) return true;
-
-  if (!detailTagPassesFilters(filters.detailTags, row.details, row.details_quality)) {
-    return false;
-  }
 
   if (!identityBelongsToSelectedGroups(row.identity || "", filters.identityGroups)) {
     return false;
@@ -5206,16 +5110,6 @@ function estimateMigrationBlocksFromRow(row, selectedScriptTypes = ["All"]) {
   return (totalVBytes * 4) / 4_000_000;
 }
 
-function getDetailTagThresholdPubkeyCount(detailValue) {
-  const detailTag = formatDetailTag(detailValue || "");
-  const multisigMatch = detailTag.match(/^Multisig\s+(\d+)\s+of\s+(\d+)$/i);
-  if (!multisigMatch) return 1;
-
-  const thresholdPubkeys = Number(multisigMatch[2]);
-  if (!Number.isFinite(thresholdPubkeys) || thresholdPubkeys <= 0) return 1;
-  return Math.max(1, Math.floor(thresholdPubkeys));
-}
-
 function aggregateKpisFromGe1(filters, includeTagFilters) {
   const acc = {
     supply_sats: 0,
@@ -5225,9 +5119,6 @@ function aggregateKpisFromGe1(filters, includeTagFilters) {
     estimated_migration_blocks: 0,
   };
   const exposedPubkeyGroupIds = new Set();
-  const detailFilterActive =
-    Array.isArray(filters.detailTags) && filters.detailTags.length > 0 && !filters.detailTags.includes("All");
-  const useThresholdPubkeyCounting = state.ge1Rows[0]?.current_supply_sats === undefined && !isLiteMode() && includeTagFilters && detailFilterActive;
 
   state.ge1Rows.forEach((row) => {
     if (!rowPassesTopExposureFilters(row, filters, includeTagFilters)) return;
@@ -5238,22 +5129,13 @@ function aggregateKpisFromGe1(filters, includeTagFilters) {
     acc.supply_sats += exposedSupply;
     acc.exposed_supply_sats += exposedSupply;
     acc.exposed_utxo_count += totalExposedUtxos;
-    if (useThresholdPubkeyCounting) {
-      // For exposure-pattern filtering, approximate exposed pubkeys by threshold size per row.
-      acc.exposed_pubkey_count += getDetailTagThresholdPubkeyCount(row.details);
-    } else {
-      const rowPrimaryId = row.current_supply_sats !== undefined && row.group_id
-        ? row.group_id : getRowPrimaryGroupId(row);
-      if (rowPrimaryId) {
-        exposedPubkeyGroupIds.add(rowPrimaryId);
-      }
-    }
+    const rowPrimaryId = row.current_supply_sats !== undefined && row.group_id
+      ? row.group_id : getRowPrimaryGroupId(row);
+    if (rowPrimaryId) exposedPubkeyGroupIds.add(rowPrimaryId);
     acc.estimated_migration_blocks += estimateMigrationBlocksFromRow(row, filters.scriptTypes);
   });
 
-  if (!useThresholdPubkeyCounting) {
-    acc.exposed_pubkey_count = exposedPubkeyGroupIds.size;
-  }
+  acc.exposed_pubkey_count = exposedPubkeyGroupIds.size;
 
   return acc;
 }
@@ -5401,17 +5283,6 @@ function detailTagsForRow(detailValue, quality) {
   return values.map(formatDetailTag).filter(Boolean);
 }
 
-function detailTagPassesFilters(selectedDetailTags, detailValue, quality) {
-  if (selectedDetailTags.includes("All")) return true;
-
-  const tags = detailTagsForRow(detailValue, quality);
-  if (!tags.length) {
-    return selectedDetailTags.includes(UNLABELED_DETAIL_FILTER_VALUE);
-  }
-
-  return tags.some((tag) => selectedDetailTags.includes(tag));
-}
-
 function identityTagPassesFilters(selectedIdentityTags, identityValue) {
   if (selectedIdentityTags.includes("All")) return true;
 
@@ -5423,7 +5294,7 @@ function identityTagPassesFilters(selectedIdentityTags, identityValue) {
   return selectedIdentityTags.includes(identityTag);
 }
 
-// Keep these filters available. Rows already show UTXO counts, spend activity and script types.
+// Rows already show UTXO counts, spend activity and script types.
 const REDUNDANT_EXPOSURE_TAGS = new Set([
   "One open output", "Multiple open outputs", "100+ open outputs",
   "Prior spend", "No observed spend", "Multiple script formats",
@@ -6266,13 +6137,11 @@ function renderSupplyBreakdownBar(total, filters) {
 function readFilters() {
   const selectedScriptTypes = getCheckedScriptValues();
   const selectedSpendActivities = getCheckedSpendValues();
-  let selectedDetailTags = Array.isArray(state.selectedDetailTags) ? state.selectedDetailTags : ["All"];
   let selectedIdentityGroups = Array.isArray(state.selectedIdentityGroups) ? state.selectedIdentityGroups : ["All"];
   let selectedIdentityTags = Array.isArray(state.selectedIdentityTags) ? state.selectedIdentityTags : ["All"];
   const topExposureAddressSearch = document.getElementById("topExposureAddressSearch");
 
   if (isLiteMode()) {
-    selectedDetailTags = ["All"];
     selectedIdentityGroups = ["All"];
     selectedIdentityTags = ["All"];
   }
@@ -6280,14 +6149,12 @@ function readFilters() {
   // If selections are exclusion-encoded from share-state, resolve them as soon
   // as the option universe is known so filtering logic never sees raw tokens.
   const hasExcludeEncoding =
-    selectedDetailTags.includes(SHARE_EXCLUDE_TOKEN) ||
     selectedIdentityGroups.includes(SHARE_EXCLUDE_TOKEN) ||
     selectedIdentityTags.includes(SHARE_EXCLUDE_TOKEN);
   if (hasExcludeEncoding && state.ge1Rows.length) {
     const allOptions = buildTagOptionsFromGe1Rows(["All"]);
     selectedIdentityGroups = normalizeTagSelections(selectedIdentityGroups, allOptions.identityGroups, true, true);
     const scopedOptions = buildTagOptionsFromGe1Rows(selectedIdentityGroups);
-    selectedDetailTags = normalizeTagSelections(selectedDetailTags, scopedOptions.details, true, true);
     selectedIdentityTags = normalizeTagSelections(selectedIdentityTags, scopedOptions.identities, true, true);
   }
 
@@ -6318,10 +6185,6 @@ function readFilters() {
     }
   }
 
-  const detailFiltered = selectedDetailTags.length > 0 && !selectedDetailTags.includes("All");
-  const identityGroupFiltered = selectedIdentityGroups.length > 0 && !selectedIdentityGroups.includes("All");
-  const identityFiltered = selectedIdentityTags.length > 0 && !selectedIdentityTags.includes("All");
-  const topExposureFiltersActive = detailFiltered || identityGroupFiltered || identityFiltered;
   const shouldAutoForceBalanceFromAll = isBalanceGe1Required(inactiveThresholdYears);
 
   syncBalanceAllTickLabelAvailability(!isLiteMode() && shouldAutoForceBalanceFromAll);
@@ -6358,7 +6221,6 @@ function readFilters() {
 
   const balanceThresholdSats = balanceMinSats(isLiteMode() ? balanceValue : balanceThresholdBtc);
 
-  state.selectedDetailTags = selectedDetailTags;
   state.selectedIdentityGroups = selectedIdentityGroups;
   state.selectedIdentityTags = selectedIdentityTags;
   state.topExposureAddressQuery = topExposureAddressQuery;
@@ -6374,7 +6236,6 @@ function readFilters() {
     snapshotUnixTime,
     spendActivities: selectedSpendActivities,
     scriptTypes: selectedScriptTypes,
-    detailTags: state.selectedDetailTags,
     identityGroups: state.selectedIdentityGroups,
     identityTags: state.selectedIdentityTags,
     topExposureAddressQuery: state.topExposureAddressQuery,
@@ -8592,9 +8453,6 @@ function attachEvents() {
   const spendDropdown = document.getElementById("spendDropdown");
   const spendTrigger = document.getElementById("spendDropdownTrigger");
   const spendMenu = document.getElementById("spendDropdownMenu");
-  const detailDropdown = document.getElementById("detailDropdown");
-  const detailTrigger = document.getElementById("detailDropdownTrigger");
-  const detailMenu = document.getElementById("detailDropdownMenu");
   const identityGroupDropdown = document.getElementById("identityGroupDropdown");
   const identityGroupTrigger = document.getElementById("identityGroupDropdownTrigger");
   const identityGroupMenu = document.getElementById("identityGroupDropdownMenu");
@@ -8626,10 +8484,6 @@ function attachEvents() {
 
   spendTrigger.addEventListener("click", () => {
     setDropdownOpen(spendDropdown, spendMenu, !spendMenu.classList.contains("open"));
-  });
-
-  detailTrigger.addEventListener("click", () => {
-    setDropdownOpen(detailDropdown, detailMenu, !detailMenu.classList.contains("open"));
   });
 
   snapshotDropdownTrigger.addEventListener("click", () => {
@@ -8728,9 +8582,6 @@ function attachEvents() {
     }
     if (!spendDropdown.contains(event.target)) {
       setDropdownOpen(spendDropdown, spendMenu, false);
-    }
-    if (!detailDropdown.contains(event.target)) {
-      setDropdownOpen(detailDropdown, detailMenu, false);
     }
     if (!snapshotDropdown.contains(event.target)) {
       setDropdownOpen(snapshotDropdown, snapshotDropdownMenu, false);
