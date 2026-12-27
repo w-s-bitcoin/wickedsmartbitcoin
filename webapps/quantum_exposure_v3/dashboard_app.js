@@ -5423,6 +5423,9 @@ function identityTagPassesFilters(selectedIdentityTags, identityValue) {
   return selectedIdentityTags.includes(identityTag);
 }
 
+// Keep these behaviors available as filters. The row already shows UTXOs and spend activity.
+const REDUNDANT_EXPOSURE_TAGS = new Set(["One open output", "Multiple open outputs", "Prior spend"]);
+
 let _lastTopExposuresRows = null;
 let _lastTopExposuresVisibleCount = 0;
 
@@ -5503,7 +5506,8 @@ function renderTopExposures(rows) {
     const scriptTypeTags = row.scriptTypes
       .map((st) => `<span class="tag">${st}</span>`)
       .join("");
-    const detailTags = detailTagsForRow(row.detail, row.detailQuality);
+    const detailTags = detailTagsForRow(row.detail, row.detailQuality)
+      .filter(tag => !REDUNDANT_EXPOSURE_TAGS.has(tag));
     const identityTag = formatIdentityTag(row.identity || "");
     const utxoLabel = row.exposedUtxoCount === 1 ? "1 UTXO" : `${formatInt(row.exposedUtxoCount)} UTXOs`;
     const showFilteredBalance =
