@@ -197,11 +197,9 @@
     const yMaxSats = Math.max(maxTotal / Math.max(1 - clearanceRatio, 0.08), 1);
     const yAt = (value) => margin.top + (1 - value / yMaxSats) * plotHeight;
 
-    const pointsWithIndex = points.map((point, index) => ({
+    const pointsWithIndex = points.map((point) => ({
       ...point,
-      x: milestones
-        ? margin.left + (index / Math.max(points.length - 1, 1)) * plotWidth
-        : xAtHeight(point.snapshotHeight),
+      x: xAtHeight(point.snapshotHeight),
     }));
 
     const nonExposedPath = areaPath(

@@ -259,6 +259,38 @@ def run(args, profile, first=None):
                      "!!document.querySelector('.historical-svg') && !document.getElementById('balanceFilterSlider').offsetWidth")
                 if args.regression:
                     assert layout() == initial_layout, "history moved dashboard controls"
+                    wait_for(lambda: frame("!!document.getElementById('historicalHoverTarget')"),
+                             timeout=30, description="verified historical chart")
+                    metrics["heightAxis"] = frame("""(() => {
+                      const series = state.historicalSeries, tip = Number(series.at(-1).snapshot);
+                      const heights = series.map(p => Number(p.snapshot));
+                      const target = document.getElementById('historicalHoverTarget');
+                      const rect = target.getBoundingClientRect();
+                      const axis = document.querySelectorAll('.historical-axis')[1];
+                      const left = axis.x1.baseVal.value, span = axis.x2.baseVal.value - left;
+                      const check = h => {
+                        const x = left + span * h / tip;
+                        const clientX = rect.left + rect.width * (x-target.x.baseVal.value)/target.width.baseVal.value;
+                        const e = new Event('mousemove');
+                        Object.defineProperties(e,{clientX:{value:clientX},clientY:{value:rect.top+20}});
+                        target.dispatchEvent(e);
+                        const actual = Number(document.getElementById('historicalHoverLine').getAttribute('x1'));
+                        const text = document.querySelector('#historicalHoverTooltip strong').textContent;
+                        return Math.abs(x-actual)<0.01 && text.endsWith(formatInt(h));
+                      };
+                      const hit = [0,10000,500000,heights.at(-2),tip].every(check);
+                      target.dispatchEvent(new Event('mouseleave'));
+                      // Simulate two refreshes while history is closed and an old load arriving late.
+                      const lastLoad = quantumHistoricalSeriesLoadSequence;
+                      const prior = [...series.slice(0,-1), {...series.at(-1),snapshot:String(tip-1)}];
+                      installQuantumHistory({historicalSeries:null,historicalEcoSeries:prior});
+                      installQuantumHistory({historicalSeries:null,historicalEcoSeries:series});
+                      const rejected = !installLoadedQuantumHistoricalSeries(prior,lastLoad);
+                      const exact = state.historicalSeries === series && heights.length === Math.ceil(tip/10000)
+                        && heights.slice(0,-1).every((h,i)=>h===(i+1)*10000);
+                      return {tip, hit, exact, rejected};
+                    })()""")
+                    assert all(metrics["heightAxis"].values()), metrics["heightAxis"]
                 step("restore", "document.getElementById('scriptPanelModeToggle').click()",
                      "!!explorer.result?.summary && readFilters().inactiveThresholdYears===3 && readFilters().balanceThresholdBtc===7")
                 if args.regression:

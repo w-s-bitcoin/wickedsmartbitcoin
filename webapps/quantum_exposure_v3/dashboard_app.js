@@ -61,7 +61,6 @@ let quantumLastRefreshDeferredReason = "";
 let quantumLastRefreshValidationReason = "";
 let quantumArchiveVerificationRequired = false;
 let quantumArchiveTogglePending = false;
-const quantumHistoricalRefreshPointsPending = new Map();
 
 const QUANTUM_META_REQUIRED_COLUMNS = [
   "snapshot_blockheight",
@@ -2928,7 +2927,6 @@ function historicalStackedAreas(points, yAt, { showFilteredOnly, showNonExposed 
 
 function resetHistoricalSeriesState() {
   quantumHistoricalSeriesLoadSequence += 1;
-  quantumHistoricalRefreshPointsPending.clear();
   state.historicalSeries = [];
   state.historicalSeriesLoading = false;
   state.historicalSeriesError = "";
@@ -2941,29 +2939,17 @@ function quantumHistoricalRefreshPoint(snapshot, aggregatesRows) {
   };
 }
 
-function upsertQuantumHistoricalPoint(series, point) {
-  if (!point?.snapshot || !Array.isArray(series)) return;
-  const existingIndex = series.findIndex(
-    (candidate) => String(candidate.snapshot) === point.snapshot
-  );
-  if (existingIndex >= 0) {
-    series[existingIndex] = point;
-  } else {
-    series.push(point);
-  }
-  series.sort(
-    (left, right) => Number.parseInt(left.snapshot, 10) - Number.parseInt(right.snapshot, 10)
-  );
-}
-
 function installLoadedQuantumHistoricalSeries(series, loadId) {
   if (loadId !== quantumHistoricalSeriesLoadSequence) return false;
-  quantumHistoricalRefreshPointsPending.forEach((point) => {
-    upsertQuantumHistoricalPoint(series, point);
-  });
-  quantumHistoricalRefreshPointsPending.clear();
   state.historicalSeries = series;
   return true;
+}
+
+function installQuantumHistory(candidate) {
+  // The verified grid is complete even when history has not been opened.
+  // Replacing it also invalidates any in-flight read of an earlier tip.
+  resetHistoricalSeriesState();
+  state.historicalSeries = candidate.historicalSeries ?? candidate.historicalEcoSeries;
 }
 
 async function loadHistoricalAggregateCsvRowsBySnapshot({ includeArchived = false } = {}) {
@@ -3268,20 +3254,16 @@ function renderHistoricalStackedChart(filters) {
   const compactWidth = width < 520;
   const margin = {
     top: 12,
-    right: compactWidth ? 18 : 26,
+    right: 34,
     bottom: Math.min(30, Math.max(18, Math.floor(height * 0.15))),
     left: compactWidth ? 56 : 68,
   };
   const plotWidth = Math.max(width - margin.left - margin.right, 80);
   const plotHeight = Math.max(height - margin.top - margin.bottom, 56);
 
-  // Align the endpoints with the axes while keeping the tip one interval
-  // away from the last milestone, even if only one block separates them.
-  const spacing = plotWidth / (points.length - 1);
+  const xAtHeight = h => margin.left + (h - minHeight) / (maxHeight - minHeight) * plotWidth;
   // Give the two endpoints room for a tap beyond the edge of the plot.
   const hitPadding = 8;
-  const snapshotIndex = new Map(points.map((point, i) => [Number(point.snapshot), i]));
-  const xAtHeight = h => margin.left + snapshotIndex.get(h) * spacing;
 
   const { showNonExposed, showFilteredOnly } = getSupplyDisplayFlags();
 
@@ -3379,7 +3361,7 @@ function renderHistoricalStackedChart(filters) {
   if (maxHeight !== minHeight) xTicks.push(maxHeight);
   const xTickLabelY = Math.min(margin.top + plotHeight + 14, height - 4);
   const xTickLabels = xTicks.map(h => {
-    const x = Math.min(width - 32, xAtHeight(h));
+    const x = xAtHeight(h);
     return `<text class="historical-tick-label" x="${x}" y="${xTickLabelY}" text-anchor="middle">${formatInt(h)}</text>`;
   }).join("");
 
@@ -3461,9 +3443,9 @@ function renderHistoricalStackedChart(filters) {
 
   const nearestPointForEvent = (event) => {
     const rect = hoverTarget.getBoundingClientRect();
-    const fraction = (event.clientX - rect.left - hitPadding) / (rect.width - 2 * hitPadding);
-    const index = Math.round(fraction * (stackedPoints.length - 1));
-    return stackedPoints[Math.max(0, Math.min(index, stackedPoints.length - 1))];
+    const x = margin.left - hitPadding + (event.clientX - rect.left) / rect.width * (plotWidth + 2 * hitPadding);
+    return stackedPoints.reduce((nearest, point) =>
+      Math.abs(point.x - x) <= Math.abs(nearest.x - x) ? point : nearest);
   };
 
   const showHoverForEvent = (event) => {
@@ -6188,15 +6170,7 @@ function commitQuantumDataRefresh(candidate) {
     state.snapshotDataCache.set(candidate.fixedSnapshot.requestedSnapshot, fixedCacheEntry);
   }
 
-  if (candidate.historicalSeries) {
-    resetHistoricalSeriesState();
-    state.historicalSeries = candidate.historicalSeries;
-  } else {
-    quantumHistoricalRefreshPointsPending.set(
-      candidate.latestSnapshot,
-      quantumHistoricalRefreshPoint(candidate.latestSnapshot, candidate.aggregatesRows)
-    );
-  }
+  installQuantumHistory(candidate);
 
   invalidateSnapshotReportRequest();
   state.aggregatesRows = selectedData.aggregatesRows;
