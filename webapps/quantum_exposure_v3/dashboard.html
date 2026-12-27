@@ -682,14 +682,28 @@
       font-size: 14px;
     }
 
-    .filters {
+    /* Share five tracks so a spanning status message can't create empty
+       columns or shift the thresholds away from the cards below them. */
+    .filters,
+    .kpis {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(186px, 1fr));
+      grid-template-columns: minmax(266px, 1fr) minmax(208px, 1fr) minmax(0, 1fr)
+        minmax(218px, 1fr) minmax(0, 1fr);
       gap: 8px;
+    }
+
+    .filters {
       margin-top: 2px;
     }
 
-    .filters > * {
+    .filters > :is(label, .filter-label) {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto minmax(38px, auto);
+      align-items: center;
+    }
+
+    .filters > *,
+    .script-dropdown {
       min-width: 0;
     }
 
@@ -735,8 +749,21 @@
       justify-items: start;
     }
 
-    .inactive-threshold-filter {
+    .preset-value {
       display: none;
+    }
+
+    .snapshot-presets .preset-value {
+      display: flex;
+      align-items: center;
+      width: 100%;
+      min-height: 38px;
+      padding: 0 12px;
+      color: var(--muted);
+      background: var(--surface-soft);
+      border: 1px solid var(--panel-border);
+      border-radius: 10px;
+      font-size: 14px;
     }
 
     .latest-controls .balance-slider-wrap {
@@ -744,10 +771,6 @@
     }
 
     .latest-controls .inactive-threshold-slider-wrap {
-      display: grid;
-    }
-
-    .latest-controls .inactive-threshold-filter {
       display: grid;
     }
 
@@ -849,15 +872,16 @@
       );
     }
 
-    .balance-filter-header {
+    .balance-filter-header,
+    .inactive-threshold-header {
       display: inline-flex;
       align-items: baseline;
-      justify-content: flex-start;
-      gap: 10px;
-      width: auto;
+      justify-content: space-between;
+      gap: 4px;
     }
 
-    .balance-slider-value {
+    .balance-slider-value,
+    .inactive-threshold-slider-value {
       display: none;
       font-family: "IBM Plex Mono", monospace;
       font-size: 12px;
@@ -866,13 +890,14 @@
       white-space: nowrap;
     }
 
-    .latest-controls .balance-slider-value {
+    .latest-controls .balance-slider-value,
+    .latest-controls .inactive-threshold-slider-value {
       display: inline;
     }
 
     .balance-slider-track-wrap {
       --balance-slider-tick-inset: 8px;
-      width: min(100%, 400px);
+      width: 100%;
       position: relative;
       display: grid;
       gap: 1px;
@@ -926,30 +951,9 @@
       opacity: 0.9;
     }
 
-    .inactive-threshold-header {
-      display: inline-flex;
-      align-items: baseline;
-      justify-content: flex-start;
-      gap: 10px;
-      width: auto;
-    }
-
-    .inactive-threshold-slider-value {
-      display: none;
-      font-family: "IBM Plex Mono", monospace;
-      font-size: 12px;
-      color: var(--ink);
-      font-weight: 600;
-      white-space: nowrap;
-    }
-
-    .latest-controls .inactive-threshold-slider-value {
-      display: inline;
-    }
-
     .inactive-threshold-slider-track-wrap {
       --inactive-threshold-slider-tick-inset: 8px;
-      width: min(100%, 400px);
+      width: 100%;
       position: relative;
       display: grid;
       gap: 1px;
@@ -1199,9 +1203,6 @@
     }
 
     .kpis {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 8px;
       min-height: 0;
     }
 
@@ -1222,7 +1223,7 @@
     }
 
     .kpi-value {
-      font-size: clamp(0.9rem, calc(0.55rem + 4.8cqw), 1.65rem);
+      font-size: clamp(0.9rem, calc(2vw - 8px), 1.65rem);
       font-weight: 700;
       line-height: 1.15;
       white-space: normal;
@@ -1236,7 +1237,19 @@
       font-size: 12px;
     }
 
+    @media (max-width: 1181px) {
+      .kpi-value {
+        font-size: clamp(0.9rem, calc(0.55rem + 4.8cqw), 1.65rem);
+      }
+      #kpiExposedSupply { font-size: min(8cqw, 1.65rem); }
+    }
+
+    @container (max-width: 229px) {
+      #kpiExposedPubkeysShare { min-height: 2lh; }
+    }
+
     .kpi-supply-breakdown {
+      min-height: 16px;
       margin-top: 8px;
       display: flex;
       flex-direction: column;
@@ -1871,11 +1884,11 @@
       filter: none;
     }
 
-    #scriptPanel.is-historical .bar-legend-colors strong {
+    .bar-legend-colors strong {
       white-space: nowrap;
     }
 
-    #scriptPanel.is-historical .bar-legend-colors strong::before {
+    .bar-legend-colors strong::before {
       content: "";
       display: inline-block;
       width: 10px;
@@ -2441,6 +2454,14 @@
       }
     }
 
+    @media (min-width: 751px) and (max-width: 1181px) {
+      .filters, .kpis {
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+      }
+      :is(.filters, .kpis) > :nth-child(-n+5) { grid-column: span 2; }
+      :is(.filters, .kpis) > :nth-child(-n+2) { grid-column: span 3; }
+    }
+
     @media (max-width: 860px) {
       .topbar {
         padding: 10px;
@@ -2455,9 +2476,9 @@
         grid-template-columns: minmax(0, 1fr) auto;
         grid-template-areas:
           "title toggle"
-          "filters"
-          "divider"
-          "kpis";
+          "filters filters"
+          "divider divider"
+          "kpis kpis";
         column-gap: calc(12px - clamp(0px, (860px - 100vw) * 0.04, 8px));
         row-gap: calc(12px - clamp(0px, (860px - 100vw) * 0.025, 5px));
       }
@@ -2470,10 +2491,6 @@
         gap: calc(8px - clamp(0px, (860px - 100vw) * 0.05, 5px));
         margin-top: calc(-1px - clamp(0px, (860px - 100vw) * 0.04, 3px));
         margin-right: calc(-1 * clamp(0px, (860px - 100vw) * 0.06, 6px));
-      }
-
-      .filters {
-        grid-template-columns: minmax(0, 1fr);
       }
 
       .analysis-split {
@@ -2509,6 +2526,14 @@
     }
 
     @media (max-width: 750px) {
+      .filters {
+        grid-template-columns: minmax(0, 1fr);
+      }
+
+      .kpis {
+        grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+      }
+
       .title-panel {
         grid-template-columns: minmax(0, 1fr);
         grid-template-areas:
@@ -2660,7 +2685,8 @@
       }
     }
 
-    @media (max-width: 400px) {
+    /* Both chart titles must fit above the switch on a narrow screen. */
+    @media (max-width: 500px) {
       #scriptPanel .panel-title-row {
         grid-template-columns: 1fr;
       }
@@ -2668,7 +2694,9 @@
       #scriptPanel .panel-view-controls {
         justify-self: start;
       }
+    }
 
+    @media (max-width: 400px) {
       .title-panel {
         grid-template-columns: 1fr;
         grid-template-areas:
@@ -3037,8 +3065,14 @@
   </style>
   <style>
     #snapshotReportButton,
-    .snapshot-presets #topExposuresFilters .entity-filter,
+    .snapshot-presets .entity-filter .script-dropdown,
     #topExposuresFilters .entity-filter[hidden] { display: none !important; }
+    .entity-filter .script-trigger,
+    .snapshot-presets .entity-filter .preset-value {
+      min-height: 34px;
+      padding-inline: 10px;
+      font-size: 13px;
+    }
     .explorer-pagination {
       display: flex;
       align-items: center;
@@ -3059,8 +3093,17 @@
       cursor: pointer;
     }
     .explorer-pagination button:disabled { cursor: default; opacity: .45; }
-    #thresholdHint { grid-column: 1 / -1; font-size: 12px; color: var(--muted); }
-    #thresholdHint:empty { display: none; }
+    /* Reserve the same space for a short update, an explanation or no hint. */
+    #thresholdHint {
+      grid-column: 1 / -1;
+      font-size: 12px;
+      line-height: 16px;
+      min-height: 1lh;
+      color: var(--muted);
+    }
+    @media (max-width: 500px) {
+      #thresholdHint { min-height: 2lh; }
+    }
     @media (max-width: 820px) {
       .explorer-pagination button { min-height: 40px; }
       .top-exposure-filters { grid-template-columns: minmax(0,1fr); }
@@ -3213,6 +3256,7 @@
             <span>Inactive Threshold</span>
             <span id="inactiveThresholdSliderValue" class="inactive-threshold-slider-value">≥ 1 Year</span>
           </span>
+          <span class="preset-value">≥ 1 Year</span>
           <div id="inactiveThresholdSliderWrap" class="inactive-threshold-slider-wrap" aria-hidden="true">
             <div class="inactive-threshold-slider-track-wrap">
               <input
@@ -3398,6 +3442,7 @@
           </label>
           <div class="filter-label entity-filter" hidden>
             Entity category
+            <span class="preset-value">All</span>
             <div id="identityGroupDropdown" class="script-dropdown">
               <button id="identityGroupDropdownTrigger" type="button" class="script-trigger">All</button>
               <div id="identityGroupDropdownMenu" class="script-menu">
@@ -3407,6 +3452,7 @@
           </div>
           <div class="filter-label entity-filter" hidden>
             Entity label
+            <span class="preset-value">All</span>
             <div id="identityDropdown" class="script-dropdown">
               <input id="identityDropdownTrigger" type="text" class="script-trigger script-trigger-input script-trigger-has-arrow" value="" placeholder="All" autocomplete="off" spellcheck="false">
               <div id="identityDropdownMenu" class="script-menu">

@@ -182,6 +182,26 @@ def run(args, profile, first=None):
             def clear():
                 step("clear" if "clear" not in metrics else "clear"+str(1+sum(k.startswith("clear") for k in metrics)), "setInput('topExposureAddressSearch','')", "document.querySelectorAll('.top-item').length>=50")
 
+            def layout():
+                return frame("""(() => {
+                    const fields = [...document.querySelectorAll('.top-filters > :is(label,.filter-label)')];
+                    const slots = [...fields, ...document.querySelectorAll(
+                        '.top-kpis .kpi, #scriptPanelModeToggle, #topExposuresFilters, .explorer-pagination, #topExposuresList')];
+                    const overlap = fields.some((field, i) => {
+                        const a = field.getBoundingClientRect();
+                        return !a.width || field.scrollWidth > field.clientWidth + 2 ||
+                            fields.slice(i+1).some(next => {
+                                const b = next.getBoundingClientRect();
+                                return a.right > b.left && a.bottom > b.top && a.top < b.bottom;
+                            });
+                    });
+                    if (overlap || fields.length !== 5) throw Error('Misaligned threshold controls');
+                    return slots.map(node => {
+                        const box = node.getBoundingClientRect();
+                        return [box.left, box.top + scrollY, box.width].map(Math.round);
+                    });
+                })()""")
+
             visit("cold")
             if args.search_trial or first:
                 # Wait for initial marker checks outside each query timing window.
@@ -227,14 +247,24 @@ def run(args, profile, first=None):
                 search("repeat")
                 clear()
             if not args.baseline:
+                if args.regression:
+                    initial_layout = layout()
                 step("balance", "setInput('balanceFilterSlider',1667,'change')",
                      "document.getElementById('balanceFilterSliderValue').textContent.includes('7') && !!explorer.result?.summary")
                 step("years", "setInput('inactiveThresholdSlider',3,'change')",
                      "!!explorer.result?.summary && readFilters().inactiveThresholdYears===3")
+                if args.regression:
+                    assert layout() == initial_layout, "thresholds moved dashboard controls"
                 step("history", "document.getElementById('scriptPanelModeToggle').click()",
                      "!!document.querySelector('.historical-svg') && !document.getElementById('balanceFilterSlider').offsetWidth")
+                if args.regression:
+                    assert layout() == initial_layout, "history moved dashboard controls"
                 step("restore", "document.getElementById('scriptPanelModeToggle').click()",
                      "!!explorer.result?.summary && readFilters().inactiveThresholdYears===3 && readFilters().balanceThresholdBtc===7")
+                if args.regression:
+                    step("maxThresholds", "setInput('balanceFilterSlider',5000,'change');setInput('inactiveThresholdSlider',10,'change')",
+                         "readFilters().balanceThresholdBtc===10000 && readFilters().inactiveThresholdYears===10 && !explorer.pending")
+                    assert layout() == initial_layout, "maximum thresholds moved dashboard controls"
                 step("defaults", "setInput('inactiveThresholdSlider',1,'change');setInput('balanceFilterSlider',0,'change')",
                      "document.querySelectorAll('.top-item').length===50")
                 step("next", "document.getElementById('explorerNext').click()", "explorer.offset===50 && !explorer.pending")
