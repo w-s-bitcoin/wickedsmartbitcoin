@@ -21,7 +21,6 @@
       }
 
       const isLocalRuntime = ['localhost', '127.0.0.1', '::1'].includes(window.location.hostname);
-      const isLiteMode = !isLocalRuntime;
       if (window.self === window.top && !isLocalRuntime && location.protocol === 'https:') {
         const page = new URL('../../bitcoin_quantum_exposure', location.href);
         page.search = location.search;
@@ -32,7 +31,7 @@
       if (window.self !== window.top) {
         document.documentElement.classList.add('embedded-dashboard');
       }
-      document.documentElement.classList.add(isLiteMode ? 'lite-mode' : 'full-mode');
+      document.documentElement.classList.add('snapshot-presets');
     }());
   </script>
   <script src="../shared/dashboard_embed_modal.js"></script>
@@ -404,25 +403,6 @@
       color: var(--ink);
     }
 
-    .runtime-mode-btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
-      min-width: 84px;
-      padding: 8px 8px;
-      border-radius: 999px;
-      border: 1px solid transparent;
-      background: var(--surface);
-      color: var(--ink);
-      font-size: 12px;
-      font-weight: 700;
-      letter-spacing: 0.2px;
-      cursor: pointer;
-      transition: background 160ms ease, border-color 160ms ease, color 160ms ease, opacity 160ms ease;
-      white-space: nowrap;
-    }
-
     .auto-update-toggle {
       display: inline-flex;
       align-items: center;
@@ -546,54 +526,6 @@
       display: none;
     }
 
-    .runtime-mode-btn.is-eco {
-      background: transparent;
-      border-color: #5eae73;
-      color: #1f6d2c;
-    }
-
-    .runtime-mode-btn.is-eco:hover {
-      background: transparent;
-      border-color: #4a955f;
-      color: #145224;
-    }
-
-    .runtime-mode-btn.is-full {
-      background: transparent;
-      border-color: #d38a42;
-      color: #8c4d12;
-    }
-
-    .runtime-mode-btn.is-full:hover {
-      background: transparent;
-      border-color: #ba7531;
-      color: #6f3d0a;
-    }
-
-    :root[data-theme="dark"] .runtime-mode-btn.is-eco {
-      background: transparent;
-      border-color: #4f8f61;
-      color: #a8e3b8;
-    }
-
-    :root[data-theme="dark"] .runtime-mode-btn.is-eco:hover {
-      background: transparent;
-      border-color: #67ab77;
-      color: #c2f0cd;
-    }
-
-    :root[data-theme="dark"] .runtime-mode-btn.is-full {
-      background: transparent;
-      border-color: #a96e35;
-      color: #f2c08c;
-    }
-
-    :root[data-theme="dark"] .runtime-mode-btn.is-full:hover {
-      background: transparent;
-      border-color: #c0874f;
-      color: #ffd8ae;
-    }
-
     .title-actions button .btn-icon {
       display: inline-flex;
       align-items: center;
@@ -623,19 +555,6 @@
     .title-actions button .btn-label {
       display: inline-block;
       line-height: 1;
-    }
-
-    .runtime-mode-btn:hover {
-      background: var(--surface-soft);
-      color: var(--ink);
-    }
-
-    .runtime-mode-btn:disabled,
-    .runtime-mode-btn.is-online-locked {
-      opacity: 0.58;
-      cursor: pointer;
-      pointer-events: auto;
-      border-style: dashed;
     }
 
     .reset-dashboard-btn:hover {
@@ -765,7 +684,7 @@
 
     .filters {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(186px, 1fr));
       gap: 8px;
       margin-top: 2px;
     }
@@ -820,23 +739,23 @@
       display: none;
     }
 
-    .full-mode .balance-slider-wrap {
+    .latest-controls .balance-slider-wrap {
       display: grid;
     }
 
-    .full-mode .inactive-threshold-slider-wrap {
+    .latest-controls .inactive-threshold-slider-wrap {
       display: grid;
     }
 
-    .full-mode .inactive-threshold-filter {
+    .latest-controls .inactive-threshold-filter {
       display: grid;
     }
 
-    .full-mode #balanceFilter {
+    .latest-controls #balanceFilter {
       display: none;
     }
 
-    .full-mode #balanceDropdown {
+    .latest-controls #balanceDropdown {
       display: none;
     }
 
@@ -947,7 +866,7 @@
       white-space: nowrap;
     }
 
-    .full-mode .balance-slider-value {
+    .latest-controls .balance-slider-value {
       display: inline;
     }
 
@@ -1024,7 +943,7 @@
       white-space: nowrap;
     }
 
-    .full-mode .inactive-threshold-slider-value {
+    .latest-controls .inactive-threshold-slider-value {
       display: inline;
     }
 
@@ -2617,43 +2536,6 @@
         max-width: 100%;
       }
 
-      .runtime-mode-btn {
-        width: 30px;
-        min-width: 30px;
-        height: 30px;
-        min-height: 30px;
-        padding: 0;
-        border-radius: 999px;
-        font-size: 0;
-        line-height: 0;
-        letter-spacing: 0;
-      }
-
-      .runtime-mode-btn::before {
-        content: '';
-        width: 15px;
-        height: 15px;
-        display: block;
-        margin: 0 auto;
-        background-color: currentColor;
-        -webkit-mask-repeat: no-repeat;
-        -webkit-mask-position: center;
-        -webkit-mask-size: contain;
-        mask-repeat: no-repeat;
-        mask-position: center;
-        mask-size: contain;
-      }
-
-      .runtime-mode-btn.is-eco::before {
-        -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cpath fill='black' fill-rule='evenodd' d='M31.197 33.609c-3.86 3.313-10.505 4.373-16.005.214 1.282-2.014 6.075-8.804 14.26-12.078l-.556-1.393c-7.977 3.191-12.782 9.372-14.573 12.047-1.513-3.531-1.792-6.971-.775-10.021.947-2.846 2.998-5.146 5.774-6.477 3.986-1.91 6.896-2.212 9.977-2.531 2.933-.304 5.949-.616 9.79-2.346-.387 6.263-2.22 17.714-7.892 22.585zm8.749-26.372c-4.455 2.475-7.613 2.803-10.957 3.149-3.199.331-6.508.675-10.963 2.81-3.516 1.684-6.118 4.609-7.325 8.234-1.316 3.954-.899 8.355 1.16 12.788-2.209 2.801-4.268 6.68-4.861 7.83h3.402c.816-1.487 2.102-3.694 3.441-5.486 2.951 2.087 6.151 2.986 9.209 2.986 3.858 0 7.489-1.421 10.099-3.664 7.137-6.128 9.023-20.56 9.023-27.336V6l-2.228 1.237z'/%3E%3C/svg%3E");
-        mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cpath fill='black' fill-rule='evenodd' d='M31.197 33.609c-3.86 3.313-10.505 4.373-16.005.214 1.282-2.014 6.075-8.804 14.26-12.078l-.556-1.393c-7.977 3.191-12.782 9.372-14.573 12.047-1.513-3.531-1.792-6.971-.775-10.021.947-2.846 2.998-5.146 5.774-6.477 3.986-1.91 6.896-2.212 9.977-2.531 2.933-.304 5.949-.616 9.79-2.346-.387 6.263-2.22 17.714-7.892 22.585zm8.749-26.372c-4.455 2.475-7.613 2.803-10.957 3.149-3.199.331-6.508.675-10.963 2.81-3.516 1.684-6.118 4.609-7.325 8.234-1.316 3.954-.899 8.355 1.16 12.788-2.209 2.801-4.268 6.68-4.861 7.83h3.402c.816-1.487 2.102-3.694 3.441-5.486 2.951 2.087 6.151 2.986 9.209 2.986 3.858 0 7.489-1.421 10.099-3.664 7.137-6.128 9.023-20.56 9.023-27.336V6l-2.228 1.237z'/%3E%3C/svg%3E");
-      }
-
-      .runtime-mode-btn.is-full::before {
-        -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 8V5M11 5H17M6 12H3M3 9V15M21 11V19M9 12H9.01M12 12H12.01M15 12H15.01M6 8V16H8L10 19H18V10L16 8H6Z'/%3E%3C/svg%3E");
-        mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 8V5M11 5H17M6 12H3M3 9V15M21 11V19M9 12H9.01M12 12H12.01M15 12H15.01M6 8V16H8L10 19H18V10L16 8H6Z'/%3E%3C/svg%3E");
-      }
-
       .copy-link-btn,
       .reset-dashboard-btn,
       .auto-update-toggle:not(#archivedSnapshotsToggle) {
@@ -2701,8 +2583,6 @@
         transform: translateX(10px);
       }
 
-      .title-actions .runtime-mode-btn .btn-icon,
-      .title-actions .runtime-mode-btn .btn-label,
       .title-actions .auto-update-toggle:not(#archivedSnapshotsToggle) .auto-update-toggle-label,
       .title-actions .copy-link-btn .btn-icon,
       .title-actions .copy-link-btn .btn-label,
@@ -3157,8 +3037,34 @@
   </style>
   <style>
     #snapshotReportButton,
-    .lite-mode #topExposuresFilters .entity-filter,
+    .snapshot-presets #topExposuresFilters .entity-filter,
     #topExposuresFilters .entity-filter[hidden] { display: none !important; }
+    .explorer-pagination {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--muted);
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+      margin: 0 0 8px;
+    }
+    #explorerStatus { flex: 1; }
+    .explorer-pagination button {
+      padding: 6px 10px;
+      border: 1px solid var(--panel-border);
+      border-radius: 8px;
+      background: var(--surface-soft);
+      color: var(--ink);
+      font: inherit;
+      cursor: pointer;
+    }
+    .explorer-pagination button:disabled { cursor: default; opacity: .45; }
+    #thresholdHint { grid-column: 1 / -1; font-size: 12px; color: var(--muted); }
+    #thresholdHint:empty { display: none; }
+    @media (max-width: 820px) {
+      .explorer-pagination button { min-height: 40px; }
+      .top-exposure-filters { grid-template-columns: minmax(0,1fr); }
+    }
   </style>
 </head>
 <body>
@@ -3214,18 +3120,6 @@
             </span>
             <span class="archived-toggle-text">Archived</span>
           </span>
-        </button>
-        <button
-          id="runtimeModeToggle"
-          class="runtime-mode-btn"
-          type="button"
-          aria-pressed="true"
-          data-tooltip="ECO mode is locked on deployed sites for faster loading. FULL mode is only available when running this webapp locally."
-        >
-          <span class="btn-icon" aria-hidden="true">
-            <svg id="runtimeModeIcon" class="icon-fill" viewBox="0 0 48 48" focusable="false" aria-hidden="true"><path d="M31.197 33.609c-3.86 3.313-10.505 4.373-16.005.214 1.282-2.014 6.075-8.804 14.26-12.078l-.556-1.393c-7.977 3.191-12.782 9.372-14.573 12.047-1.513-3.531-1.792-6.971-.775-10.021.947-2.846 2.998-5.146 5.774-6.477 3.986-1.91 6.896-2.212 9.977-2.531 2.933-.304 5.949-.616 9.79-2.346-.387 6.263-2.22 17.714-7.892 22.585zm8.749-26.372c-4.455 2.475-7.613 2.803-10.957 3.149-3.199.331-6.508.675-10.963 2.81-3.516 1.684-6.118 4.609-7.325 8.234-1.316 3.954-.899 8.355 1.16 12.788-2.209 2.801-4.268 6.68-4.861 7.83h3.402c.816-1.487 2.102-3.694 3.441-5.486 2.951 2.087 6.151 2.986 9.209 2.986 3.858 0 7.489-1.421 10.099-3.664 7.137-6.128 9.023-20.56 9.023-27.336V6l-2.228 1.237z"></path></svg>
-          </span>
-          <span class="btn-label">ECO</span>
         </button>
         <button id="copyDashboardLink" class="copy-link-btn" type="button" data-tooltip="Copy shareable dashboard link">
           <span class="btn-icon" aria-hidden="true">
@@ -3363,6 +3257,7 @@
             </div>
           </div>
         </div>
+        <div id="thresholdHint" role="status"></div>
       </div>
       <div class="title-kpi-divider" aria-hidden="true"></div>
 
@@ -3520,6 +3415,12 @@
             </div>
           </div>
         </div>
+        <nav class="explorer-pagination" aria-label="Exposure results">
+          <span id="explorerStatus" role="status" aria-live="polite">Loading results…</span>
+          <button type="button" id="explorerRetry" hidden>Retry</button>
+          <button type="button" id="explorerPrevious" disabled>Previous</button>
+          <button type="button" id="explorerNext" disabled>Next</button>
+        </nav>
         <div id="topExposuresList" class="top-list">
           <div class="bar-empty" style="padding: 12px;">Loading top exposures...</div>
         </div>
@@ -3545,7 +3446,7 @@
     window.WSBWebappDataAutoRefresh = { urls: ["webapp_data/published_generation.json"] };
   </script>
   <script src="../shared/webapp_data_auto_refresh.js"></script>
-  <script src="v3_transport.js?v=20261227-addresses"></script>
-  <script src="dashboard_app.js?v=20261227-exposure-search"></script>
+  <script src="v3_transport.js?v=unified2"></script>
+  <script src="dashboard_app.js?v=unified2"></script>
 </body>
 </html>

@@ -98,6 +98,7 @@ function preloadAllThanksImagesOnce() {
 }
 
 function scheduleThanksImagesIdlePreload() {
+    if (document.body?.hasAttribute('data-defer-thanks-images')) return;
     if (allThanksImagesPreloaded || thanksIdlePreloadHandle) return;
     const run = () => {
         thanksIdlePreloadHandle = null;

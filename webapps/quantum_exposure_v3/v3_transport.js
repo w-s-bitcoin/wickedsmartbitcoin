@@ -50,6 +50,47 @@
     }
     return output;
   }
+  // The mutable marker is never cached here. Every hit is verified again.
+  // Failed writes (private browsing, quota) leave the network path usable.
+  const store = "wsb-quantum-objects-1";
+  let writes = Promise.resolve();
+  async function cachedObject(url, read, check) {
+    let cache;
+    if (root.caches && root.location) {
+      try {
+        cache = await caches.open(store);
+        const hit = await cache.match(url);
+        if (hit) {
+          try { return await check(new Uint8Array(await hit.arrayBuffer())); }
+          catch (_) { await cache.delete(url); }
+        }
+      } catch (_) { cache = null; }
+    }
+    const bytes = await read();
+    const value = await check(bytes);
+    if (cache) {
+      writes = writes.then(async () => {
+        const keys = await cache.keys();
+        for (const key of keys.slice(0,Math.max(0,keys.length-47))) await cache.delete(key);
+        await cache.put(url,new Response(bytes));
+      }).catch(()=>{});
+    }
+    return value;
+  }
+  async function loadPacked(spec, signal, binary = false) {
+    const [hash,size,raw] = spec;
+    requireValid(/^[a-f0-9]{64}$/.test(hash) && Number.isSafeInteger(size) && size > 0 && size <= 8000000
+      && Number.isSafeInteger(raw) && raw > 0 && raw <= 32000000, "invalid explorer object");
+    const url = "explore/"+hash+".bin";
+    const packed = await cachedObject(url,async()=>{
+      const response=await fetch(url,{signal,cache:"no-store"});
+      requireValid(response.ok, "explorer object unavailable");
+      return readStream(response.body,size);
+    }, bytes=>verified(bytes,hash,size));
+    const json=await inflate(packed,raw);
+    requireValid(json.length===raw, "incomplete explorer data");
+    return binary ? json : JSON.parse(new TextDecoder().decode(json));
+  }
   async function download(fetcher, key, limit) {
     const response = await fetcher("webapp_data/" + key);
     requireValid(response.ok && response.body, "file unavailable");
@@ -62,8 +103,8 @@
     const name = path(base.sha256, ".csv.bin");
     requireValid(Number.isSafeInteger(base.bytes) && base.bytes > 0 && base.bytes <= maxDetail, "invalid checkpoint size");
     if (checkpoint?.name === name && checkpoint.bytes.length === base.bytes) return checkpoint.bytes;
-    const bytes = await inflate(await download(fetcher, name, 12000000), base.bytes);
-    await verified(bytes, base.sha256, base.bytes);
+    const bytes = await cachedObject("webapp_data/"+name, () => download(fetcher,name,12000000),
+      async packed => verified(await inflate(packed,base.bytes),base.sha256,base.bytes));
     checkpoint = {name, bytes};
     return bytes;
   }
@@ -117,8 +158,9 @@
       requireValid(packed === spec.path, "invalid object path");
       const split = !delta && spec.latest_grid !== undefined;
       const encoded = split && historyPrefix?.path === packed
-        ? historyPrefix.data : await download(fetcher, packed, delta ? 12000000 : 1000000);
-      await verified(encoded, spec.wire_sha256, encoded.length);
+        ? historyPrefix.data : await cachedObject("webapp_data/"+packed,
+          () => download(fetcher, packed, delta ? 12000000 : 1000000),
+          data => verified(data,spec.wire_sha256,data.length));
       if (delta) {
         const gap = Number(logical.split("/")[0]) - spec.checkpoint?.height;
         requireValid(Number.isSafeInteger(spec.checkpoint?.height) && spec.checkpoint.height > 0
@@ -152,12 +194,16 @@
   }
   // The label revision is independent of block publications. Verify it before
   // exposing any associations, just as we do for each snapshot object.
+  const labelDigest = "7b7a228238e30e689f2750ad8998370d28945452909e12d0562b9c5b5d3d68d6";
   async function fetchEntityLabels(fetcher = fetch) {
-    const sha = "7b7a228238e30e689f2750ad8998370d28945452909e12d0562b9c5b5d3d68d6";
+    const sha = labelDigest;
     const size = 869295;
-    const response = await fetcher("assets/entity-labels-" + sha + ".json", {signal: AbortSignal.timeout(10000)});
-    requireValid(response.ok && response.body, "entity labels unavailable");
-    const bytes = await verified(await readStream(response.body, size), sha, size);
+    const url = "assets/entity-labels-" + sha + ".json";
+    const bytes = await cachedObject(url,async()=>{
+      const response=await fetcher(url,{signal:AbortSignal.timeout(30000)});
+      requireValid(response.ok && response.body, "entity labels unavailable");
+      return readStream(response.body,size);
+    },data=>verified(data,sha,size));
     const payload = JSON.parse(new TextDecoder().decode(bytes));
     requireValid(payload.grouping_version === "v3-group-key-v1", "incompatible group identifiers");
     const byGroup = new Map();
@@ -187,10 +233,12 @@
 
   async function fetchDestinations(tier, fetcher = fetch) {
     const { sha, bytes, decoded } = destinations[tier];
-    const response = await fetcher("assets/destinations-" + sha + ".json.bin",
-      { signal: AbortSignal.timeout(tier === "summary" ? 10000 : 45000) });
-    requireValid(response.ok && response.body, "explorer destinations unavailable");
-    const packed = await verified(await readStream(response.body, bytes), sha, bytes);
+    const url = "assets/destinations-" + sha + ".json.bin";
+    const packed = await cachedObject(url,async()=>{
+      const response=await fetcher(url,{signal:AbortSignal.timeout(tier==="summary"?30000:150000)});
+      requireValid(response.ok && response.body, "explorer destinations unavailable");
+      return readStream(response.body,bytes);
+    },data=>verified(data,sha,bytes));
     const data = await inflate(packed, decoded);
     requireValid(data.length === decoded, "incomplete explorer destinations");
     const catalog = JSON.parse(new TextDecoder().decode(data));
@@ -199,5 +247,6 @@
     return catalog;
   }
 
-  root.QuantumV3Transport = Object.freeze({fetchArtifact, fetchEntityLabels, fetchDestinations});
+  const catalogVersion = [labelDigest,destinations.summary.sha,destinations.detail.sha].join(".");
+  root.QuantumV3Transport = Object.freeze({fetchArtifact, fetchEntityLabels, fetchDestinations, loadPacked, catalogVersion});
 })(globalThis);

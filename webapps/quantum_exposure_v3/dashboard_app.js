@@ -12,15 +12,6 @@ const state = {
   historicalSeries: [],
   historicalSeriesLoading: false,
   historicalSeriesError: "",
-  historicalSeriesGe1Loading: false,
-  historicalSeriesGe1AbortController: null,
-  historicalSeriesGe1ActiveFilterKey: null,
-  historicalSeriesGe1LoadProgress: null,
-  historicalSeriesGe1LastCompletedFilterKey: null,
-  historicalSeriesGe1FallbackFilterKey: null,
-  historicalSeriesGe1LastCompletedLoadKeys: null,
-  historicalSeriesGe1FallbackLoadKeys: null,
-  historicalProgressiveYMaxSats: null,
   blockDatetimeByHeight: {},
   snapshotLabelDatetimeByHeight: {},
   snapshotUnixTimeByHeight: {},
@@ -37,8 +28,6 @@ const state = {
   identityTagFilterQuery: "",
   snapshotDataCache: new Map(),
   topExposuresDataCache: new Map(),
-  topExposuresVisibleCount: 250,
-  topExposuresTotalCount: 0,
   topExposuresLoading: false,
   topExposuresFiltersCollapsed: false,
   scriptPanelDetailsCollapsed: false,
@@ -52,8 +41,6 @@ const state = {
   snapshotLocationByHeight: {},
   preResetStateSnapshot: null,
   pendingIdentityTagExclusions: null,
-  ge1FullDataLoadTriggered: false,
-  ge1IsUsingEcoSubset: false,
   snapshotReportCache: new Map(),
   publishedGenerationSignature: "",
   publishedSnapshotHeight: "",
@@ -70,9 +57,6 @@ let quantumSnapshotIndexLoadSequence = 0;
 let quantumSnapshotIndexLoadActive = null;
 let quantumSnapshotLookupLoadSequence = 0;
 let quantumSnapshotLookupLoadActive = null;
-let quantumFullDataLoadSequence = 0;
-let quantumFullDataLoadActive = null;
-let quantumTopExposureDelaySequence = 0;
 let quantumLastRefreshDeferredReason = "";
 let quantumLastRefreshValidationReason = "";
 let quantumArchiveVerificationRequired = false;
@@ -121,11 +105,7 @@ const QUANTUM_EXPOSURE_REQUIRED_COLUMNS = [
 const QUANTUM_INDEX_REQUIRED_COLUMNS = ["snapshot_blockheight", "snapshot_time"];
 const QUANTUM_MIN_AGGREGATE_ROWS = 8;
 
-const TOP_EXPOSURES_PAGE_SIZE = 250;
-const ECO_TOP_EXPOSURES_INITIAL_COUNT = 50;
-const ECO_TOP_EXPOSURES_PREFETCH_COUNT = 100;
-const TOP_EXPOSURES_BOTTOM_THRESHOLD_PX = 4;
-const TOP_EXPOSURES_LOAD_DELAY_MS = 250;
+const TOP_EXPOSURES_PAGE_SIZE = 50;
 const SHARE_EXCLUDE_TOKEN = "__share_exclude__";
 const ANALYSIS_MIN_HEIGHT_PX = 500;
 const UNIDENTIFIED_IDENTITY_FILTER_VALUE = "__unidentified__";
@@ -133,10 +113,8 @@ const UNIDENTIFIED_IDENTITY_FILTER_LABEL = "Unidentified";
 const UNIDENTIFIED_IDENTITY_GROUP_FILTER_VALUE = "__unidentified_group__";
 const UNIDENTIFIED_IDENTITY_GROUP_FILTER_LABEL = "Unidentified";
 const THEME_STORAGE_KEY = "quantum-research-dashboard-theme";
-const RUNTIME_MODE_STORAGE_KEY = "quantum-v3-dashboard-runtime-mode-v1";
 const ARCHIVED_SNAPSHOTS_ENABLED_STORAGE_KEY = "quantum-v3-archived-snapshots-enabled-v1";
 const FILTERS_STORAGE_KEY = "quantum-v3-dashboard-filters-v1";
-const HISTORICAL_GE1_CACHE_STORAGE_KEY = "quantum-v3-historical-ge1-v1";
 const SNAPSHOT_PREF_LATEST = "latest";
 const SNAPSHOT_PREF_SPECIFIC = "specific";
 const ALLOWED_BALANCE_FILTERS = new Set(["all", "ge1", "ge10", "ge100", "ge1000"]);
@@ -151,11 +129,8 @@ const ALLOWED_SUPPLY_DISPLAY_MODES = new Set(["total", "exposed", "filtered"]);
 const SHARE_NONE_TOKEN = "__none__";
 const LOCAL_RUNTIME_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
 const IS_LOCAL_RUNTIME = LOCAL_RUNTIME_HOSTS.has(window.location.hostname);
-let runtimeLiteMode = true;
 
 const ICONS = {
-  runtimeEco: '<svg class="icon-fill" viewBox="0 0 48 48" focusable="false" aria-hidden="true"><path d="M31.197 33.609c-3.86 3.313-10.505 4.373-16.005.214 1.282-2.014 6.075-8.804 14.26-12.078l-.556-1.393c-7.977 3.191-12.782 9.372-14.573 12.047-1.513-3.531-1.792-6.971-.775-10.021.947-2.846 2.998-5.146 5.774-6.477 3.986-1.91 6.896-2.212 9.977-2.531 2.933-.304 5.949-.616 9.79-2.346-.387 6.263-2.22 17.714-7.892 22.585zm8.749-26.372c-4.455 2.475-7.613 2.803-10.957 3.149-3.199.331-6.508.675-10.963 2.81-3.516 1.684-6.118 4.609-7.325 8.234-1.316 3.954-.899 8.355 1.16 12.788-2.209 2.801-4.268 6.68-4.861 7.83h3.402c.816-1.487 2.102-3.694 3.441-5.486 2.951 2.087 6.151 2.986 9.209 2.986 3.858 0 7.489-1.421 10.099-3.664 7.137-6.128 9.023-20.56 9.023-27.336V6l-2.228 1.237z"></path></svg>',
-  runtimeFull: '<svg viewBox="0 0 24 24" focusable="false" aria-hidden="true"><path d="M14 8V5"></path><path d="M11 5H17"></path><path d="M6 12H3"></path><path d="M3 9V15"></path><path d="M21 11V19"></path><path d="M9 12H9.01"></path><path d="M12 12H12.01"></path><path d="M15 12H15.01"></path><path d="M6 8V16H8L10 19H18V10L16 8H6Z"></path></svg>',
   copyLink: '<svg viewBox="0 0 24 24" focusable="false" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>',
   copyCopied: '<svg viewBox="0 0 24 24" focusable="false" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg>',
   resetDefaults: '<svg viewBox="0 0 24 24" focusable="false" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"></path><path d="M21 3v5h-5"></path></svg>',
@@ -172,33 +147,8 @@ function isMobileUiViewport() {
   return window.matchMedia("(max-width: 820px)").matches;
 }
 
-function resolveInitialRuntimeLiteMode() {
-  if (!IS_LOCAL_RUNTIME) return true;
-  try {
-    const storedMode = window.localStorage.getItem(RUNTIME_MODE_STORAGE_KEY);
-    if (storedMode === "lite") return true;
-    if (storedMode === "full") return false;
-  } catch (err) {
-    console.warn("Could not read stored runtime mode preference", err);
-  }
-  return true;
-}
-
-function isLiteMode() {
-  return IS_LOCAL_RUNTIME ? runtimeLiteMode : true;
-}
-
-function hasFullGe1Data() {
-  return Array.isArray(state.ge1Rows) && state.ge1Rows.length > 0 && !state.ge1IsUsingEcoSubset;
-}
-
-function persistRuntimeMode() {
-  if (!IS_LOCAL_RUNTIME) return;
-  try {
-    window.localStorage.setItem(RUNTIME_MODE_STORAGE_KEY, isLiteMode() ? "lite" : "full");
-  } catch (err) {
-    console.warn("Could not persist runtime mode preference", err);
-  }
+function usesSnapshotPresets() {
+  return state.scriptPanelMode === "historical" || !isLatestSnapshotSelected();
 }
 
 function persistArchivedSnapshotsEnabled() {
@@ -222,33 +172,6 @@ function loadArchivedSnapshotsEnabled() {
   }
 }
 
-function updateRuntimeModeButton() {
-  const modeButton = document.getElementById("runtimeModeToggle");
-  if (!modeButton) return;
-
-  const lite = isLiteMode();
-  const modeLabel = lite ? "ECO" : "FULL";
-  setButtonIcon("runtimeModeIcon", lite ? ICONS.runtimeEco : ICONS.runtimeFull);
-  const modeLabelEl = modeButton.querySelector(".btn-label");
-  if (modeLabelEl) {
-    modeLabelEl.textContent = modeLabel;
-  } else {
-    modeButton.textContent = modeLabel;
-  }
-  modeButton.setAttribute("aria-label", lite ? "Runtime mode: ECO" : "Runtime mode: FULL");
-  modeButton.setAttribute("aria-pressed", lite ? "true" : "false");
-  modeButton.classList.toggle("is-eco", lite);
-  modeButton.classList.toggle("is-full", !lite);
-
-  const tooltipLocal = "Toggle between ECO mode and FULL mode";
-  const tooltipOnline = "ECO mode is locked on deployed sites for faster loading. FULL mode is only available when running this webapp locally.";
-  const tooltip = IS_LOCAL_RUNTIME ? tooltipLocal : tooltipOnline;
-
-  setCustomTooltip(modeButton, tooltip);
-  modeButton.disabled = false;
-  modeButton.classList.toggle("is-online-locked", !IS_LOCAL_RUNTIME);
-}
-
 function latestSnapshotHeight() {
   const publishedHeight = String(state.publishedSnapshotHeight || "").trim();
   if (/^\d+$/.test(publishedHeight)) {
@@ -269,25 +192,23 @@ function isLatestSnapshotSelected() {
 }
 
 function updateTopExposureFilterControlAvailability() {
-  const isEco = isLiteMode();
-  const disableTagFilters = isEco;
-  const disableAddressSearch = isEco && !isLatestSnapshotSelected();
+  const disableTagFilters = usesSnapshotPresets();
+  const disableAddressSearch = !isLatestSnapshotSelected();
   const container = document.getElementById("topExposuresFilters");
   const topExposuresFiltersToggle = document.getElementById("topExposuresFiltersToggle");
   const topExposureAddressSearch = document.getElementById("topExposureAddressSearch");
   const identityGroupDropdownTrigger = document.getElementById("identityGroupDropdownTrigger");
   const identityDropdownTrigger = document.getElementById("identityDropdownTrigger");
-  const disabledTooltip = "Entity filters are available locally in FULL mode.";
+  const disabledTooltip = "Entity filters are available on the latest snapshot.";
   const hasLabels = Boolean(entityCatalogFor(quantumSnapshotProvenance()));
   document.querySelectorAll("#topExposuresFilters .entity-filter").forEach(el => { el.hidden = !hasLabels; });
-  const ecoHistoricalSearchTooltip = "Search is available on the latest snapshot in ECO mode.";
+  const searchTooltip = "Search is available on the latest snapshot.";
 
   if (container) {
     container.classList.toggle("is-disabled", disableAddressSearch);
   }
 
   if (topExposuresFiltersToggle) {
-    // Keep the collapse control available in ECO mode even when filters are disabled.
     topExposuresFiltersToggle.disabled = false;
     if (!disableTagFilters) {
       setCustomTooltip(topExposuresFiltersToggle, "Collapse top exposure filters");
@@ -298,7 +219,7 @@ function updateTopExposureFilterControlAvailability() {
     topExposureAddressSearch.placeholder = hasLabels ? "Search address, pubkey or label" : "Search address or pubkey";
     topExposureAddressSearch.disabled = disableAddressSearch;
     if (disableAddressSearch) {
-      setCustomTooltip(topExposureAddressSearch, ecoHistoricalSearchTooltip);
+      setCustomTooltip(topExposureAddressSearch, searchTooltip);
     } else {
       setCustomTooltip(topExposureAddressSearch, "");
     }
@@ -316,13 +237,16 @@ function updateTopExposureFilterControlAvailability() {
   });
 }
 
-function applyRuntimeModeUi() {
-  const lite = isLiteMode();
-  document.documentElement.classList.toggle("lite-mode", lite);
-  document.documentElement.classList.toggle("full-mode", !lite);
+function syncSnapshotControls() {
+  const presets = usesSnapshotPresets();
+  const root = document.documentElement.classList;
+  root.toggle("snapshot-presets", presets);
+  root.toggle("latest-controls", !presets);
+  document.getElementById("thresholdHint").textContent = !state.snapshotHeight ? "" : presets
+    ? "Historical views use preset balances and one year of inactivity."
+    : isBalanceGe1Required() ? "Custom inactivity and entity filters cover balances of 1 BTC or more." : "";
   updateBalanceFilterUi();
   updateInactiveThresholdUi();
-  updateRuntimeModeButton();
   updateArchivedSnapshotsToggleUi();
   updateTopExposureFilterControlAvailability();
 }
@@ -402,7 +326,7 @@ function setFullBalanceThresholdBtc(thresholdBtc, options = {}) {
     updateSelect = true,
   } = options;
 
-  const normalized = Math.max(0, Math.min(FULL_BALANCE_MAX_BTC, Number(thresholdBtc) || 0));
+  const normalized = sliderRawToThresholdBtc(thresholdBtcToSliderRaw(thresholdBtc), true);
   state.fullBalanceThresholdBtc = normalized;
 
   const slider = document.getElementById("balanceFilterSlider");
@@ -412,6 +336,7 @@ function setFullBalanceThresholdBtc(thresholdBtc, options = {}) {
   if (updateSlider && slider) {
     slider.value = String(thresholdBtcToSliderRaw(normalized));
     syncSliderTrack(slider);
+    slider.setAttribute("aria-valuetext", formatBalanceThresholdLabel(normalized));
   }
   if (sliderValue) {
     sliderValue.textContent = formatBalanceThresholdLabel(normalized);
@@ -425,10 +350,10 @@ function setFullBalanceThresholdBtc(thresholdBtc, options = {}) {
 function updateBalanceFilterUi() {
   const sliderWrap = document.getElementById("balanceFilterSliderWrap");
   if (sliderWrap) {
-    sliderWrap.setAttribute("aria-hidden", isLiteMode() ? "true" : "false");
+    sliderWrap.setAttribute("aria-hidden", usesSnapshotPresets() ? "true" : "false");
   }
 
-  if (!isLiteMode()) {
+  if (!usesSnapshotPresets()) {
     setFullBalanceThresholdBtc(state.fullBalanceThresholdBtc, {
       updateSlider: true,
       updateSelect: true,
@@ -456,7 +381,7 @@ function syncInactiveThresholdSliderTrack(slider) {
 }
 
 function syncSpendActivityThresholdLabels() {
-  const years = Math.max(
+  const years = usesSnapshotPresets() ? 1 : Math.max(
     INACTIVE_THRESHOLD_MIN_YEARS,
     Math.min(INACTIVE_THRESHOLD_MAX_YEARS, Math.round(Number(state.inactiveThresholdYears) || INACTIVE_THRESHOLD_MIN_YEARS))
   );
@@ -485,6 +410,7 @@ function setInactiveThresholdYears(years, options = {}) {
   if (updateSlider && slider) {
     slider.value = String(normalized);
     syncInactiveThresholdSliderTrack(slider);
+    slider.setAttribute("aria-valuetext", formatInactiveThresholdLabel(normalized));
   }
   if (valueLabel) {
     valueLabel.textContent = formatInactiveThresholdLabel(normalized);
@@ -495,11 +421,11 @@ function setInactiveThresholdYears(years, options = {}) {
 function updateInactiveThresholdUi() {
   const sliderWrap = document.getElementById("inactiveThresholdSliderWrap");
   if (sliderWrap) {
-    sliderWrap.setAttribute("aria-hidden", isLiteMode() ? "true" : "false");
+    sliderWrap.setAttribute("aria-hidden", usesSnapshotPresets() ? "true" : "false");
   }
 
-  if (isLiteMode()) {
-    setInactiveThresholdYears(INACTIVE_THRESHOLD_MIN_YEARS, { updateSlider: true });
+  if (usesSnapshotPresets()) {
+    syncSpendActivityThresholdLabels();
     return;
   }
 
@@ -1155,32 +1081,6 @@ function toggleTheme() {
   persistTheme(nextTheme);
 }
 
-// Lazy-loaded in-memory mirror of the localStorage ge1 sums cache.
-// Structure: { [snapshot]: { [filterKey]: { never_spent, inactive, active } } }
-let _ge1PersistentCache = null;
-
-function loadGe1PersistentCache() {
-  if (_ge1PersistentCache !== null) return _ge1PersistentCache;
-  try {
-    const raw = window.localStorage.getItem(HISTORICAL_GE1_CACHE_STORAGE_KEY);
-    _ge1PersistentCache = raw ? JSON.parse(raw) : {};
-  } catch (err) {
-    _ge1PersistentCache = {};
-  }
-  return _ge1PersistentCache;
-}
-
-function saveGe1PersistentSum(snapshot, filterKey, sums) {
-  const cache = loadGe1PersistentCache();
-  if (!cache[snapshot]) cache[snapshot] = {};
-  cache[snapshot][filterKey] = sums;
-  try {
-    window.localStorage.setItem(HISTORICAL_GE1_CACHE_STORAGE_KEY, JSON.stringify(cache));
-  } catch (err) {
-    // localStorage may be full or unavailable — non-critical, in-memory cache still works
-  }
-}
-
 function readPersistedFilters() {
   try {
     const raw = window.localStorage.getItem(FILTERS_STORAGE_KEY);
@@ -1262,7 +1162,7 @@ function applyPersistedFilterState(prefs) {
     balanceFilter.value = prefs.balance;
     syncBalanceDropdownTrigger();
   }
-  if (Number.isFinite(prefs.balanceBtc)) {
+  if (Number.isFinite(prefs.balanceBtc) && (prefs.balanceBtc > 0 || prefs.balance === "all")) {
     state.fullBalanceThresholdBtc = Math.max(0, Math.min(FULL_BALANCE_MAX_BTC, prefs.balanceBtc));
   } else if (balanceFilter) {
     state.fullBalanceThresholdBtc = Math.round(balanceMinSats(balanceFilter.value) / SATS_PER_BTC);
@@ -1348,13 +1248,13 @@ function persistFilters(filters) {
 
     const payload = {
       balance: filters.balance,
-      balanceBtc: !isLiteMode() ? Math.max(0, Number(state.fullBalanceThresholdBtc) || 0) : 0,
-      inactiveThresholdYears: !isLiteMode() ? Math.max(INACTIVE_THRESHOLD_MIN_YEARS, Math.min(INACTIVE_THRESHOLD_MAX_YEARS, Number(state.inactiveThresholdYears) || INACTIVE_THRESHOLD_MIN_YEARS)) : INACTIVE_THRESHOLD_MIN_YEARS,
+      balanceBtc: state.fullBalanceThresholdBtc,
+      inactiveThresholdYears: state.inactiveThresholdYears,
       spendActivities: filters.spendActivities,
       scriptTypes: filters.scriptTypes,
-      identityGroups: filters.identityGroups,
-      identityTags: filters.identityTags,
-      topExposureAddressQuery: filters.topExposureAddressQuery,
+      identityGroups: state.selectedIdentityGroups,
+      identityTags: state.selectedIdentityTags,
+      topExposureAddressQuery: state.topExposureAddressQuery,
       scriptPanelMode: state.scriptPanelMode,
       supplyDisplayMode: normalizeSupplyDisplayMode(state.supplyDisplayMode),
       topExposuresFiltersCollapsed: state.topExposuresFiltersCollapsed,
@@ -1470,8 +1370,8 @@ function buildShareableDashboardUrl() {
   const snapshotHeight = String(state.snapshotHeight || snapshotFilter?.value || "").trim();
   const payload = {
     b: filters.balance,
-    bb: !isLiteMode() ? Math.max(0, Number(filters.balanceThresholdBtc) || 0) : 0,
-    iy: !isLiteMode()
+    bb: !usesSnapshotPresets() ? Math.max(0, Number(filters.balanceThresholdBtc) || 0) : 0,
+    iy: !usesSnapshotPresets()
       ? Math.max(INACTIVE_THRESHOLD_MIN_YEARS, Math.min(INACTIVE_THRESHOLD_MAX_YEARS, Number(filters.inactiveThresholdYears) || INACTIVE_THRESHOLD_MIN_YEARS))
       : INACTIVE_THRESHOLD_MIN_YEARS,
     s: normalizeSelectionForShare(filters.scriptTypes, "All"),
@@ -1488,9 +1388,7 @@ function buildShareableDashboardUrl() {
   payload.q = filters.topExposureAddressQuery || "";
   payload.h = snapshotHeight;
   // A copied view pins the displayed snapshot, including when it is currently latest.
-  payload.r = isLiteMode() ? "lite" : "full";
   payload.a = state.archivedSnapshotsEnabled ? 1 : 0;
-  payload.n = state.topExposuresVisibleCount;
   return window.WSBDashboardShare.buildShareUrl({ slug: "bitcoin_quantum_exposure", state: payload });
 }
 
@@ -1508,9 +1406,8 @@ function readFiltersFromUrl() {
       identityGroups: ["All"], identityTags: ["All"], topExposureAddressQuery: "",
       scriptPanelMode: "bars", supplyDisplayMode: "total",
       topExposuresFiltersCollapsed: false, scriptPanelDetailsCollapsed: false,
-      snapshotPreference: SNAPSHOT_PREF_LATEST, runtimeMode: decoded.r === "full" ? "full" : "lite",
+      snapshotPreference: SNAPSHOT_PREF_LATEST,
       archivedSnapshotsEnabled: decoded.a === 1,
-      topExposuresVisibleCount: Number.isFinite(decoded.n) ? Math.max(1, Math.min(100000, Math.round(decoded.n))) : null,
     };
 
     if (ALLOWED_BALANCE_FILTERS.has(decoded.b)) {
@@ -2664,16 +2561,12 @@ function handleTagCheckboxChange(changedEl, checkboxGetter, triggerId) {
   resetTopExposurePagination();
   updateTagTriggerLabel(triggerId, checkedValues);
   clearPreResetSnapshot();
-  if (areTopExposureTagFiltersConstrained()) triggerEcoFullDataLoadIfEligible();
   update();
 }
 
 function renderTopExposureTagFilters() {
-  if (isLiteMode()) {
-    state.selectedIdentityGroups = ["All"];
-    state.selectedIdentityTags = ["All"];
-    state.pendingIdentityTagExclusions = null;
-    state.identityTagFilterQuery = "";
+  syncSnapshotControls();
+  if (usesSnapshotPresets() || !state.ge1Rows.length) {
     updateTagTriggerLabel("identityGroupDropdownTrigger", state.selectedIdentityGroups);
     updateTagTriggerLabel("identityDropdownTrigger", state.selectedIdentityTags);
     updateTopExposureFilterControlAvailability();
@@ -2689,7 +2582,7 @@ function renderTopExposureTagFilters() {
   );
 
   const optionOrderingFilters = {
-    balance: isLiteMode()
+    balance: usesSnapshotPresets()
       ? (document.getElementById("balanceFilter")?.value || "all")
       : ((state.fullBalanceThresholdBtc > 0 ? `btc:${state.fullBalanceThresholdBtc}` : "all")),
     scriptTypes: getCheckedScriptValues(),
@@ -2759,95 +2652,8 @@ function getAggregateFloat(balanceFilter, scriptType, spendType, fieldName) {
 }
 
 function buildScriptBarsData(filters) {
-  const barsBalanceKey = state.balanceAutoForcedFromAllByTopFilters
-    ? (isLiteMode() ? "all" : 0)
-    : (isLiteMode() ? filters.balance : (filters.balanceThresholdSats || 0));
-
-  // In FULL mode, convert numeric sats to discrete balance key for aggregate lookups
-  const aggregateBalanceKey = !isLiteMode() && typeof barsBalanceKey === "number"
-    ? discreteBalanceKeyForThresholdBtc(barsBalanceKey / SATS_PER_BTC)
-    : barsBalanceKey;
-
-  // Check if balance value is exactly at a discrete threshold in FULL mode
-  const discreteThresholds = [0, 1 * SATS_PER_BTC, 10 * SATS_PER_BTC, 100 * SATS_PER_BTC, 1000 * SATS_PER_BTC];
-  const isDiscreteBalanceValue = !isLiteMode() && discreteThresholds.includes(filters.balanceThresholdSats);
-  const useCustomInactiveThreshold = !isLiteMode() && Number(filters.inactiveThresholdYears || INACTIVE_THRESHOLD_MIN_YEARS) !== INACTIVE_THRESHOLD_MIN_YEARS;
-  const useGe1RowsPath = !isLiteMode() && hasFullGe1Data() && (!isDiscreteBalanceValue || useCustomInactiveThreshold);
-
-  if (useGe1RowsPath) {
-    let baselineRows = [];
-    const needsBaselineReference =
-      isTagFilterActive(filters) ||
-      balanceMinSats(barsBalanceKey) > 0 ||
-      useCustomInactiveThreshold;
-    if (needsBaselineReference) {
-      baselineRows = buildScriptBarsData({
-        ...filters,
-        balance: "all",
-        balanceThresholdBtc: 0,
-        balanceThresholdSats: 0,
-        inactiveThresholdYears: INACTIVE_THRESHOLD_MIN_YEARS,
-        identityGroups: ["All"],
-        identityTags: ["All"],
-        topExposureAddressQuery: "",
-      });
-    }
-    return buildScriptBarsDataFromGe1(filters, barsBalanceKey, baselineRows);
-  }
-
-  if (isTagFilterActive(filters)) {
-    // For discrete balance values in FULL mode, use aggregates directly
-    if (isDiscreteBalanceValue) {
-      const highlightAllScripts = filters.scriptTypes.includes("All");
-      const highlightAllSpends = filters.spendActivities.includes("all");
-      const showFullReference = aggregateBalanceKey !== "all";
-
-      return SCRIPT_TYPES_ORDER.map((script) => {
-        const totalSupplySats = getAggregate(aggregateBalanceKey, script, "all", "supply_sats");
-        const exposedNever = getAggregate(aggregateBalanceKey, script, "never_spent", "exposed_supply_sats");
-        const exposedInactive = getAggregate(aggregateBalanceKey, script, "inactive", "exposed_supply_sats");
-        const exposedActive = getAggregate(aggregateBalanceKey, script, "active", "exposed_supply_sats");
-        const fullTotalSupplySats = getAggregate("all", script, "all", "supply_sats");
-        const fullExposedNever = getAggregate("all", script, "never_spent", "exposed_supply_sats");
-        const fullExposedInactive = getAggregate("all", script, "inactive", "exposed_supply_sats");
-        const fullExposedActive = getAggregate("all", script, "active", "exposed_supply_sats");
-        const fullExposedTotal = fullExposedNever + fullExposedInactive + fullExposedActive;
-        const fullNonExposedSupplySats = Math.max(fullTotalSupplySats - fullExposedTotal, 0);
-
-        return {
-          scriptType: script,
-          totalSupplySats,
-          exposedNever,
-          exposedInactive,
-          exposedActive,
-          exposedTotal: exposedNever + exposedInactive + exposedActive,
-          nonExposedSupplySats: Math.max(totalSupplySats - (exposedNever + exposedInactive + exposedActive), 0),
-          fullTotalSupplySats,
-          fullExposedNever,
-          fullExposedInactive,
-          fullExposedActive,
-          fullExposedTotal,
-          fullNonExposedSupplySats,
-          showFullReference,
-          scriptHighlighted: highlightAllScripts || filters.scriptTypes.includes(script),
-          spendHighlighted: {
-            never_spent: highlightAllSpends || filters.spendActivities.includes("never_spent"),
-            inactive: highlightAllSpends || filters.spendActivities.includes("inactive"),
-            active: highlightAllSpends || filters.spendActivities.includes("active"),
-          },
-        };
-      });
-    }
-
-    // For in-between values, use ge1Rows path
-    const baselineFilters = {
-      ...filters,
-      identityGroups: ["All"],
-      identityTags: ["All"],
-    };
-    const baselineRows = buildScriptBarsData(baselineFilters);
-    return buildScriptBarsDataFromGe1(filters, barsBalanceKey, baselineRows);
-  }
+  const summary = explorer.result?.summary;
+  const aggregateBalanceKey = summary ? "all" : filters.balance;
 
   const highlightAllScripts = filters.scriptTypes.includes("All");
   const highlightAllSpends = filters.spendActivities.includes("all");
@@ -2870,6 +2676,8 @@ function buildScriptBarsData(filters) {
     const fullExposedTotal = fullExposedNever + fullExposedInactive + fullExposedActive;
     const fullNonExposedSupplySats = Math.max(fullTotalSupplySats - fullExposedTotal, 0);
 
+    const selected = summary?.byScript[SCRIPT_TYPES_ORDER.indexOf(script)];
+    const selectedTotal = selected ? selected.never_spent + selected.inactive + selected.active : 0;
     return {
       scriptType: script,
       totalSupplySats,
@@ -2884,7 +2692,11 @@ function buildScriptBarsData(filters) {
       fullExposedActive,
       fullExposedTotal,
       fullNonExposedSupplySats,
-      showFullReference,
+      showFullReference: !!selected || showFullReference,
+      ...(selected && {
+        totalSupplySats: selectedTotal, exposedTotal: selectedTotal, nonExposedSupplySats: 0,
+        exposedNever: selected.never_spent, exposedActive: selected.active, exposedInactive: selected.inactive,
+      }),
       scriptHighlighted: highlightAllScripts || filters.scriptTypes.includes(script),
       spendHighlighted: {
         never_spent: highlightAllSpends || filters.spendActivities.includes("never_spent"),
@@ -2893,204 +2705,6 @@ function buildScriptBarsData(filters) {
       },
     };
   });
-}
-
-function buildScriptBarsDataFromGe1(
-  filters,
-  barsBalanceKey = state.balanceAutoForcedFromAllByTopFilters ? "all" : filters.balance,
-  baselineRows = []
-) {
-  const highlightAllScripts = filters.scriptTypes.includes("All");
-  const highlightAllSpends = filters.spendActivities.includes("all");
-  const tagFiltered = isTagFilterActive(filters);
-  const useCustomInactiveThreshold =
-    !isLiteMode() &&
-    Number(filters.inactiveThresholdYears || INACTIVE_THRESHOLD_MIN_YEARS) !== INACTIVE_THRESHOLD_MIN_YEARS;
-  const rowsByScript = new Map();
-  const baselineByScript = new Map(
-    (Array.isArray(baselineRows) ? baselineRows : []).map((row) => [row.scriptType, row])
-  );
-
-  const ge1ReferenceByScript = new Map();
-  if (useCustomInactiveThreshold) {
-    SCRIPT_TYPES_ORDER.forEach((scriptType) => {
-      ge1ReferenceByScript.set(scriptType, {
-        currentNever: 0,
-        currentInactive: 0,
-        currentActive: 0,
-        defaultNever: 0,
-        defaultInactive: 0,
-        defaultActive: 0,
-      });
-    });
-
-    const defaultThresholdFilters = {
-      ...filters,
-      inactiveThresholdYears: INACTIVE_THRESHOLD_MIN_YEARS,
-    };
-
-    state.ge1Rows.forEach((row) => {
-      const supplyByScriptType = getRowSupplyByScriptType(row);
-      const scriptTypes = getRowScriptTypes(row);
-      const uniqueScriptTypes = Array.from(new Set(scriptTypes));
-      const targets = uniqueScriptTypes.length ? uniqueScriptTypes : ["Other"];
-      const exposedSupply = getRowExposedSupplySats(row);
-      if (!exposedSupply) return;
-
-      const spendCurrent = getRowSpendActivityForFilters(row, filters);
-      const spendDefault = getRowSpendActivityForFilters(row, defaultThresholdFilters);
-
-      targets.forEach((scriptType) => {
-        const reference = ge1ReferenceByScript.get(scriptType);
-        if (!reference) return;
-
-        const supplyShare = supplyByScriptType[scriptType] !== undefined
-          ? toInt(supplyByScriptType[scriptType])
-          : exposedSupply / targets.length;
-
-        if (spendCurrent === "never_spent") {
-          reference.currentNever += supplyShare;
-        } else if (spendCurrent === "inactive") {
-          reference.currentInactive += supplyShare;
-        } else if (spendCurrent === "active") {
-          reference.currentActive += supplyShare;
-        }
-
-        if (spendDefault === "never_spent") {
-          reference.defaultNever += supplyShare;
-        } else if (spendDefault === "inactive") {
-          reference.defaultInactive += supplyShare;
-        } else if (spendDefault === "active") {
-          reference.defaultActive += supplyShare;
-        }
-      });
-    });
-  }
-
-  SCRIPT_TYPES_ORDER.forEach((scriptType) => {
-    const baselineRow = baselineByScript.get(scriptType);
-    const baselineShowFullReference = baselineRow
-      ? baselineRow.showFullReference
-      : balanceMinSats(barsBalanceKey) > 0;
-    // Baseline is always built with "all" balance, so use its full values directly
-    const fullTotalSupplySats = baselineRow
-      ? baselineRow.fullTotalSupplySats
-      : getAggregate("all", scriptType, "all", "supply_sats");
-    const fullExposedNever = baselineRow
-      ? baselineRow.fullExposedNever
-      : getAggregate("all", scriptType, "never_spent", "exposed_supply_sats");
-    const fullExposedInactive = baselineRow
-      ? baselineRow.fullExposedInactive
-      : getAggregate("all", scriptType, "inactive", "exposed_supply_sats");
-    const fullExposedActive = baselineRow
-      ? baselineRow.fullExposedActive
-      : getAggregate("all", scriptType, "active", "exposed_supply_sats");
-    const fullExposedTotal = fullExposedNever + fullExposedInactive + fullExposedActive;
-
-    let adjustedFullExposedNever = fullExposedNever;
-    let adjustedFullExposedInactive = fullExposedInactive;
-    let adjustedFullExposedActive = fullExposedActive;
-
-    if (useCustomInactiveThreshold) {
-      const reference = ge1ReferenceByScript.get(scriptType);
-      if (reference) {
-        const missingNever = Math.max(0, fullExposedNever - reference.defaultNever);
-        const adjustedNever = Math.max(0, reference.currentNever + missingNever);
-        const availableInactiveActive = Math.max(0, fullExposedTotal - adjustedNever);
-        const currentInactiveActive = Math.max(0, reference.currentInactive + reference.currentActive);
-        const missingInactiveActive = Math.max(0, availableInactiveActive - currentInactiveActive);
-
-        const currentSplitDenom = reference.currentInactive + reference.currentActive;
-        const baselineSplitDenom = reference.defaultInactive + reference.defaultActive;
-        const inactiveShare = currentSplitDenom > 0
-          ? (reference.currentInactive / currentSplitDenom)
-          : baselineSplitDenom > 0
-            ? (reference.defaultInactive / baselineSplitDenom)
-            : 0.5;
-        const missingInactive = missingInactiveActive * inactiveShare;
-
-        adjustedFullExposedNever = adjustedNever;
-        adjustedFullExposedInactive = Math.max(0, reference.currentInactive + missingInactive);
-        adjustedFullExposedInactive = Math.min(adjustedFullExposedInactive, availableInactiveActive);
-        adjustedFullExposedActive = Math.max(0, availableInactiveActive - adjustedFullExposedInactive);
-      }
-    }
-
-    const adjustedFullExposedTotal =
-      adjustedFullExposedNever + adjustedFullExposedInactive + adjustedFullExposedActive;
-
-    rowsByScript.set(scriptType, {
-      scriptType,
-      totalSupplySats: 0,
-      exposedNever: 0,
-      exposedInactive: 0,
-      exposedActive: 0,
-      exposedTotal: 0,
-      nonExposedSupplySats: 0,
-      fullTotalSupplySats,
-      fullExposedNever: adjustedFullExposedNever,
-      fullExposedInactive: adjustedFullExposedInactive,
-      fullExposedActive: adjustedFullExposedActive,
-      fullExposedTotal: adjustedFullExposedTotal,
-      fullNonExposedSupplySats: Math.max(fullTotalSupplySats - adjustedFullExposedTotal, 0),
-      showFullReference: tagFiltered || balanceMinSats(barsBalanceKey) > 0 || useCustomInactiveThreshold,
-      scriptHighlighted: highlightAllScripts || filters.scriptTypes.includes(scriptType),
-      spendHighlighted: {
-        never_spent: highlightAllSpends || filters.spendActivities.includes("never_spent"),
-        inactive: highlightAllSpends || filters.spendActivities.includes("inactive"),
-        active: highlightAllSpends || filters.spendActivities.includes("active"),
-      },
-    });
-  });
-
-  state.ge1Rows.forEach((row) => {
-    if (!rowPassesBalanceFilter(row, barsBalanceKey)) return;
-
-    const exposedSupply = getRowExposedSupplySats(row);
-    if (!exposedSupply) return;
-
-    const matchesTagFilter = rowPassesTopExposureFilters(row, filters);
-
-    const scriptTypes = getRowScriptTypes(row);
-    const uniqueScriptTypes = Array.from(new Set(scriptTypes));
-    const targets = uniqueScriptTypes.length ? uniqueScriptTypes : ["Other"];
-    const spend = getRowSpendActivityForFilters(row, filters);
-
-    const supplyByScriptType = getRowSupplyByScriptType(row);
-
-    targets.forEach((scriptType) => {
-      const bucket = rowsByScript.get(scriptType);
-      if (!bucket) return;
-
-      // When a script type filter is active, only accumulate into the selected script type buckets.
-      // Multi-script rows that pass the filter (because they have one matching type) should not
-      // bleed their other script type shares into non-selected bars.
-      if (matchesTagFilter && (!highlightAllScripts && !filters.scriptTypes.includes(scriptType))) return;
-
-      if (matchesTagFilter) {
-        // Use actual per-script-type supply from breakdown, or fallback to dividing evenly if not available
-        const supplyShare = supplyByScriptType[scriptType] !== undefined
-          ? toInt(supplyByScriptType[scriptType])
-          : exposedSupply / targets.length;
-
-        bucket.totalSupplySats += supplyShare;
-        if (spend === "never_spent") {
-          bucket.exposedNever += supplyShare;
-        } else if (spend === "inactive") {
-          bucket.exposedInactive += supplyShare;
-        } else if (spend === "active") {
-          bucket.exposedActive += supplyShare;
-        }
-      }
-    });
-  });
-
-  return Array.from(rowsByScript.values())
-    .map((row) => ({
-      ...row,
-      // Keep exposed total anchored to the filtered total supply for this row.
-      exposedTotal: row.totalSupplySats,
-    }));
 }
 
 function renderScriptBars(rows) {
@@ -3315,26 +2929,15 @@ function historicalStackedAreas(points, yAt, { showFilteredOnly, showNonExposed 
 function resetHistoricalSeriesState() {
   quantumHistoricalSeriesLoadSequence += 1;
   quantumHistoricalRefreshPointsPending.clear();
-  state.historicalSeriesGe1AbortController?.abort();
   state.historicalSeries = [];
   state.historicalSeriesLoading = false;
   state.historicalSeriesError = "";
-  state.historicalSeriesGe1Loading = false;
-  state.historicalSeriesGe1AbortController = null;
-  state.historicalSeriesGe1ActiveFilterKey = null;
-  state.historicalSeriesGe1LoadProgress = null;
-  state.historicalSeriesGe1LastCompletedFilterKey = null;
-  state.historicalSeriesGe1FallbackFilterKey = null;
-  state.historicalSeriesGe1LastCompletedLoadKeys = null;
-  state.historicalSeriesGe1FallbackLoadKeys = null;
-  state.historicalProgressiveYMaxSats = null;
 }
 
 function quantumHistoricalRefreshPoint(snapshot, aggregatesRows) {
   return {
     snapshot: String(snapshot || "").trim(),
     aggregatesRows,
-    ge1FilteredSumsByKey: {},
   };
 }
 
@@ -3426,98 +3029,40 @@ async function ensureHistoricalSeriesLoaded() {
   state.historicalSeriesError = "";
   state.historicalSeriesLoading = true;
   try {
-    if (isLiteMode()) {
-      const groupedBySnapshot = await loadHistoricalAggregateCsvRowsBySnapshot({
-        includeArchived: state.archivedSnapshotsEnabled,
-      });
-
-      if (state.archivedSnapshotsEnabled) {
-        // Fallback: if archived mode is enabled but the historical_archived.csv
-        // merge yielded nothing, load archived snapshot aggregates directly.
-        if (!Array.from(groupedBySnapshot.keys()).some((snapshot) => state.snapshotLocationByHeight[snapshot] === "archived")) {
-          const archivedSnapshots = Object.entries(state.snapshotLocationByHeight || {})
-            .filter(([, location]) => location === "archived")
-            .map(([height]) => String(height).trim())
-            .filter((height) => /^\d+$/.test(height));
-
-          await Promise.all(
-            archivedSnapshots.map(async (snapshot) => {
-              if (!snapshot || groupedBySnapshot.has(snapshot)) return;
-              try {
-                const resp = await quantumFetch(`webapp_data/archived/${snapshot}/dashboard_pubkeys_aggregates.csv`, { cache: "no-store" });
-                if (!resp.ok) return;
-                groupedBySnapshot.set(snapshot, parseCsv(await resp.text()));
-              } catch (_err) {
-                // Keep best-effort behavior; missing archived points won't block rendering.
-              }
-            })
-          );
-        }
-      }
-
-      const series = Array.from(groupedBySnapshot.entries())
-        .sort((left, right) => Number.parseInt(left[0], 10) - Number.parseInt(right[0], 10))
-        .map(([snapshot, aggregatesRows]) => ({
-          snapshot,
-          aggregatesRows,
-          ge1FilteredSumsByKey: {},
-        }));
-      installLoadedQuantumHistoricalSeries(series, loadId);
-      return;
-    }
-
-    const aggregateRowsBySnapshot = await loadHistoricalAggregateCsvRowsBySnapshot({
+    const groupedBySnapshot = await loadHistoricalAggregateCsvRowsBySnapshot({
       includeArchived: state.archivedSnapshotsEnabled,
     });
-    const historicalSnapshots = new Set(state.availableSnapshots);
+
     if (state.archivedSnapshotsEnabled) {
-      aggregateRowsBySnapshot.forEach((_rows, snapshot) => {
-        if (snapshot) historicalSnapshots.add(String(snapshot));
-      });
+      // Fallback: if archived mode is enabled but the historical_archived.csv
+      // merge yielded nothing, load archived snapshot aggregates directly.
+      if (!Array.from(groupedBySnapshot.keys()).some((snapshot) => state.snapshotLocationByHeight[snapshot] === "archived")) {
+        const archivedSnapshots = Object.entries(state.snapshotLocationByHeight || {})
+          .filter(([, location]) => location === "archived")
+          .map(([height]) => String(height).trim())
+          .filter((height) => /^\d+$/.test(height));
+
+        await Promise.all(
+          archivedSnapshots.map(async (snapshot) => {
+            if (!snapshot || groupedBySnapshot.has(snapshot)) return;
+            try {
+              const resp = await quantumFetch(`webapp_data/archived/${snapshot}/dashboard_pubkeys_aggregates.csv`, { cache: "no-store" });
+              if (!resp.ok) return;
+              groupedBySnapshot.set(snapshot, parseCsv(await resp.text()));
+            } catch (_err) {
+              // Keep best-effort behavior; missing archived points won't block rendering.
+            }
+          })
+        );
+      }
     }
-    const snapshotsAsc = [...historicalSnapshots].sort(
-      (left, right) => Number.parseInt(left, 10) - Number.parseInt(right, 10)
-    );
 
-    const series = [];
-    const summaryHeights = new Set(quantumArchiveSummaryCoverage().heights);
-    for (const snapshot of snapshotsAsc) {
-      let aggregatesRows = summaryHeights.has(snapshot) ? aggregateRowsBySnapshot.get(snapshot) : null;
-      try {
-        if (!aggregatesRows) {
-          const resp = await quantumFetch(`${snapshotBasePath(snapshot)}/dashboard_pubkeys_aggregates.csv`, { cache: "no-store" });
-          if (resp.ok) aggregatesRows = parseCsv(await resp.text());
-        }
-      } catch (_err) {
-        // Fall back to compact historical CSV aggregates below.
-      }
-
-      if (!aggregatesRows) {
-        aggregatesRows = aggregateRowsBySnapshot.get(String(snapshot)) || null;
-      }
-
-      if (!aggregatesRows) {
-        throw new Error(`Could not load historical aggregates for snapshot ${snapshot}`);
-      }
-
-      series.push({
+    const series = Array.from(groupedBySnapshot.entries())
+      .sort((left, right) => Number.parseInt(left[0], 10) - Number.parseInt(right[0], 10))
+      .map(([snapshot, aggregatesRows]) => ({
         snapshot,
         aggregatesRows,
-        ge1FilteredSumsByKey: {},
-      });
-      // Yield between files to keep the renderer responsive on first load.
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    }
-
-    // Restore any previously persisted ge1 filter sums so the first
-    // filtered render is instant without re-fetching all ge_1btc CSVs.
-    const persistedGe1 = loadGe1PersistentCache();
-    for (const point of series) {
-      const stored = persistedGe1[point.snapshot];
-      if (stored && typeof stored === "object") {
-        Object.assign(point.ge1FilteredSumsByKey, stored);
-      }
-    }
+      }));
     installLoadedQuantumHistoricalSeries(series, loadId);
   } catch (error) {
     if (loadId === quantumHistoricalSeriesLoadSequence) {
@@ -3531,263 +3076,26 @@ async function ensureHistoricalSeriesLoaded() {
   }
 }
 
-function historicalGe1FilterKey(filters) {
-  const sortedScripts = [...filters.scriptTypes].sort();
-  const sortedIdentityGroups = [...filters.identityGroups].sort();
-  const sortedIdentityTags = [...filters.identityTags].sort();
-  const balanceThresholdSats = Number.isFinite(filters.balanceThresholdSats)
-    ? filters.balanceThresholdSats
-    : balanceMinSats(filters.balance);
-  return JSON.stringify({
-    balance: filters.balance,
-    balanceThresholdSats,
-    inactiveThresholdYears: Math.max(
-      INACTIVE_THRESHOLD_MIN_YEARS,
-      Math.min(INACTIVE_THRESHOLD_MAX_YEARS, Number(filters.inactiveThresholdYears) || INACTIVE_THRESHOLD_MIN_YEARS)
-    ),
-    scriptTypes: sortedScripts,
-    identityGroups: sortedIdentityGroups,
-    identityTags: sortedIdentityTags,
-  });
-}
-
-function buildHistoricalFullReferenceFilters(filters, inactiveThresholdYears) {
-  return {
-    ...filters,
-    balance: "all",
-    balanceThresholdSats: balanceMinSats("all"),
-    scriptTypes: ["All"],
-    identityGroups: ["All"],
-    identityTags: ["All"],
-    inactiveThresholdYears,
-  };
-}
-
-function buildHistoricalThresholdAwareFullReferenceSpendSplit(point, filters, fallbackLoadKeys = null) {
-  const rows = point.aggregatesRows;
-  const fullNever = getAggregateFromRows(rows, "all", "All", "never_spent", "exposed_supply_sats");
-  const fullInactive = getAggregateFromRows(rows, "all", "All", "inactive", "exposed_supply_sats");
-  const fullActive = getAggregateFromRows(rows, "all", "All", "active", "exposed_supply_sats");
-
-  const useCustomInactiveThreshold =
-    !isLiteMode() &&
-    Number(filters?.inactiveThresholdYears || INACTIVE_THRESHOLD_MIN_YEARS) !== INACTIVE_THRESHOLD_MIN_YEARS;
-
-  if (!useCustomInactiveThreshold) {
-    return {
-      never_spent: fullNever,
-      inactive: fullInactive,
-      active: fullActive,
-    };
-  }
-
-  const fullCurrentFilters = buildHistoricalFullReferenceFilters(filters, filters.inactiveThresholdYears);
-  const fullBaselineFilters = buildHistoricalFullReferenceFilters(filters, INACTIVE_THRESHOLD_MIN_YEARS);
-  const currentKey = historicalGe1FilterKey(fullCurrentFilters);
-  const baselineKey = historicalGe1FilterKey(fullBaselineFilters);
-  const fallbackCurrentKey = fallbackLoadKeys?.fullCurrent || null;
-  const fallbackBaselineKey = fallbackLoadKeys?.fullBaseline || null;
-  const current =
-    point.ge1FilteredSumsByKey?.[currentKey] ||
-    (fallbackCurrentKey ? point.ge1FilteredSumsByKey?.[fallbackCurrentKey] : null) ||
-    null;
-  const baseline =
-    point.ge1FilteredSumsByKey?.[baselineKey] ||
-    (fallbackBaselineKey ? point.ge1FilteredSumsByKey?.[fallbackBaselineKey] : null) ||
-    null;
-
-  if (!current || !baseline) {
-    return {
-      never_spent: fullNever,
-      inactive: fullInactive,
-      active: fullActive,
-    };
-  }
-
-  const fullExposedTotal = fullNever + fullInactive + fullActive;
-  const missingNever = Math.max(0, fullNever - baseline.never_spent);
-  const adjustedNever = Math.max(0, current.never_spent + missingNever);
-  const availableInactiveActive = Math.max(0, fullExposedTotal - adjustedNever);
-  const currentInactiveActive = Math.max(0, current.inactive + current.active);
-  const missingInactiveActive = Math.max(0, availableInactiveActive - currentInactiveActive);
-
-  const currentSplitDenom = current.inactive + current.active;
-  const baselineSplitDenom = baseline.inactive + baseline.active;
-  const inactiveShare = currentSplitDenom > 0
-    ? (current.inactive / currentSplitDenom)
-    : baselineSplitDenom > 0
-      ? (baseline.inactive / baselineSplitDenom)
-      : 0.5;
-  const missingInactive = missingInactiveActive * inactiveShare;
-
-  const adjustedInactive = Math.min(
-    availableInactiveActive,
-    Math.max(0, current.inactive + missingInactive)
-  );
-  const adjustedActive = Math.max(0, availableInactiveActive - adjustedInactive);
-
-  return {
-    never_spent: adjustedNever,
-    inactive: adjustedInactive,
-    active: adjustedActive,
-  };
-}
-
-function buildFilteredExposedFromGe1Csv(csvText, filters, snapshotUnixTimeOverride = 0) {
-  const sums = {
-    never_spent: 0,
-    inactive: 0,
-    active: 0,
-  };
-
-  if (!csvText) {
-    return sums;
-  }
-
-  let cursor = 0;
-  const readLine = () => {
-    if (cursor >= csvText.length) return null;
-    let end = csvText.indexOf("\n", cursor);
-    if (end === -1) end = csvText.length;
-    let line = csvText.slice(cursor, end);
-    if (line.endsWith("\r")) line = line.slice(0, -1);
-    cursor = end + 1;
-    return line;
-  };
-
-  const headerLine = readLine();
-  if (!headerLine) {
-    return sums;
-  }
-
-  const header = parseCsvLine(headerLine);
-  const indexByName = new Map(header.map((name, idx) => [name, idx]));
-  const scriptPassAll = filters.scriptTypes.includes("All");
-  const minSats = Number.isFinite(filters.balanceThresholdSats)
-    ? filters.balanceThresholdSats
-    : balanceMinSats(filters.balance);
-
-  const idxGroup = indexByName.get("display_group_ids");
-  const catalog = entityCatalogFor(quantumSnapshotProvenance());
-  const idxSpend = indexByName.get("spend_activity");
-  const idxLastSpendUnix = indexByName.get("last_spend_unix_time");
-  const idxLastSpendHeight = indexByName.get("last_spend_blockheight");
-  const idxCurrentBalance = indexByName.get("current_supply_sats");
-  const idxSupplyByScript = indexByName.get("exposed_supply_sats_by_script_type");
-  const effectiveSnapshotUnixTime = snapshotUnixTimeOverride > 0
-    ? snapshotUnixTimeOverride
-    : Number(filters.snapshotUnixTime) || 0;
-
-  while (true) {
-    const line = readLine();
-    if (line === null) break;
-    if (!line) continue;
-    const values = parseCsvLine(line);
-
-    const identity = catalog?.byGroup.get(values[idxGroup]) || "";
-    if (!identityBelongsToSelectedGroups(identity, filters.identityGroups)) continue;
-    if (!identityTagPassesFilters(filters.identityTags, identity)) continue;
-
-    const supplyByScriptRaw = idxSupplyByScript === undefined ? "" : (values[idxSupplyByScript] || "");
-    const supplyByScriptType = parseScriptSupplyMap(supplyByScriptRaw);
-    const scriptTypes = SCRIPT_TYPES_ORDER.filter((type) => toInt(supplyByScriptType[type]) > 0);
-    const targets = scriptTypes.length ? scriptTypes : ["Other"];
-    const exposedSupply = targets.reduce((sum, scriptType) => sum + toInt(supplyByScriptType[scriptType]), 0);
-    const currentBalance = idxCurrentBalance === undefined ? exposedSupply : toInt(values[idxCurrentBalance]);
-    if (currentBalance < minSats) continue;
-    if (!exposedSupply) continue;
-
-    const rawSpend = idxSpend === undefined ? "" : (values[idxSpend] || "");
-    const lastSpendUnix = idxLastSpendUnix === undefined ? 0 : toInt(values[idxLastSpendUnix]);
-    const activityRow = { spend_activity: rawSpend, last_spend_unix_time: lastSpendUnix,
-      last_spend_blockheight: idxLastSpendHeight === undefined ? "" : values[idxLastSpendHeight] };
-    if (idxCurrentBalance !== undefined) activityRow.current_supply_sats = values[idxCurrentBalance];
-    const spend = getRowSpendActivityForFilters(activityRow, { ...filters, snapshotUnixTime: effectiveSnapshotUnixTime });
-    if (!SPEND_TYPES_ORDER.includes(spend)) continue;
-
-    targets.forEach((scriptType) => {
-      if (!scriptPassAll && !filters.scriptTypes.includes(scriptType)) {
-        return;
-      }
-
-      const value = supplyByScriptType[scriptType] !== undefined
-        ? toInt(supplyByScriptType[scriptType])
-        : exposedSupply / targets.length;
-
-      sums[spend] += value;
-    });
-  }
-
-  return sums;
-}
-
 function buildHistoricalStackedData(filters) {
   const selectedScripts = filters.scriptTypes.includes("All")
     ? SCRIPT_TYPES_ORDER
     : filters.scriptTypes.filter((value) => value !== "All");
-  const tagFiltersActive = isTagFilterActive(filters);
-
-  // Check if balance value is exactly at a discrete threshold in FULL mode
-  const discreteThresholds = [0, 1 * SATS_PER_BTC, 10 * SATS_PER_BTC, 100 * SATS_PER_BTC, 1000 * SATS_PER_BTC];
-  const isDiscreteBalanceValue = !isLiteMode() && discreteThresholds.includes(filters.balanceThresholdSats);
-  const useContinuousBalanceData = !isLiteMode() && !isDiscreteBalanceValue;
-  const useCustomInactiveThreshold = !isLiteMode() && Number(filters.inactiveThresholdYears || INACTIVE_THRESHOLD_MIN_YEARS) !== INACTIVE_THRESHOLD_MIN_YEARS;
-  // Historical charts stay aggregate-only. Loading every full snapshot for a
-  // dashboard filter made a single interaction download the entire archive.
-  const needsGe1Data = false;
-
   const spendFilterSet = new Set(filters.spendActivities);
   const showAllSpends = spendFilterSet.has("all");
-  const ge1FilterKey = needsGe1Data ? historicalGe1FilterKey(filters) : null;
-  const fallbackFilterKey = needsGe1Data ? state.historicalSeriesGe1FallbackFilterKey : null;
-  const fallbackLoadKeys = needsGe1Data ? state.historicalSeriesGe1FallbackLoadKeys : null;
-
   const points = state.historicalSeries.map((point) => {
     const rows = point.aggregatesRows;
 
     // Base/faded layers always show the full "all-balance" picture regardless of filter.
     const totalSupplySats = getAggregateFromRows(rows, "all", "All", "all", "supply_sats");
-    const fullReferenceBySpend = buildHistoricalThresholdAwareFullReferenceSpendSplit(point, filters, fallbackLoadKeys);
-    const fullNever = fullReferenceBySpend.never_spent;
-    const fullInactive = fullReferenceBySpend.inactive;
-    const fullActive = fullReferenceBySpend.active;
+    const fullNever = getAggregateFromRows(rows, "all", "All", "never_spent", "exposed_supply_sats");
+    const fullInactive = getAggregateFromRows(rows, "all", "All", "inactive", "exposed_supply_sats");
+    const fullActive = getAggregateFromRows(rows, "all", "All", "active", "exposed_supply_sats");
     const fullExposed = fullNever + fullInactive + fullActive;
-
-    const selectedFromGe1 = needsGe1Data && ge1FilterKey
-      ? point.ge1FilteredSumsByKey?.[ge1FilterKey] || null
-      : null;
-    const fallbackFromPreviousFilter = needsGe1Data && fallbackFilterKey
-      ? point.ge1FilteredSumsByKey?.[fallbackFilterKey] || null
-      : null;
-    const shouldUseFallbackFilter = needsGe1Data && ge1FilterKey && !selectedFromGe1 && !!fallbackFromPreviousFilter;
-
-    const selectedNever = selectedFromGe1
-      ? selectedFromGe1.never_spent
-      : shouldUseFallbackFilter
-      ? fallbackFromPreviousFilter.never_spent
-      : selectedScripts.reduce(
-          (sum, scriptType) =>
-            sum + getAggregateFromRows(rows, filters.balance, scriptType, "never_spent", "exposed_supply_sats"),
-          0
-        );
-    const selectedInactive = selectedFromGe1
-      ? selectedFromGe1.inactive
-      : shouldUseFallbackFilter
-      ? fallbackFromPreviousFilter.inactive
-      : selectedScripts.reduce(
-          (sum, scriptType) =>
-            sum + getAggregateFromRows(rows, filters.balance, scriptType, "inactive", "exposed_supply_sats"),
-          0
-        );
-    const selectedActive = selectedFromGe1
-      ? selectedFromGe1.active
-      : shouldUseFallbackFilter
-      ? fallbackFromPreviousFilter.active
-      : selectedScripts.reduce(
-          (sum, scriptType) =>
-            sum + getAggregateFromRows(rows, filters.balance, scriptType, "active", "exposed_supply_sats"),
-          0
-        );
+    const selected = spend => selectedScripts.reduce((sum, script) =>
+      sum + getAggregateFromRows(rows, filters.balance, script, spend, "exposed_supply_sats"), 0);
+    const selectedNever = selected("never_spent");
+    const selectedInactive = selected("inactive");
+    const selectedActive = selected("active");
 
     const filteredNever = showAllSpends || spendFilterSet.has("never_spent") ? selectedNever : 0;
     const filteredInactive = showAllSpends || spendFilterSet.has("inactive") ? selectedInactive : 0;
@@ -3893,22 +3201,6 @@ function renderHistoricalLoadingShell(container, message = "Loading historical c
 
 function renderHistoricalStackedChart(filters) {
   const container = document.getElementById("scriptBars");
-  const tagFiltersActive = isTagFilterActive(filters);
-
-  // Check if balance value is exactly at a discrete threshold in FULL mode
-  const discreteThresholds = [0, 1 * SATS_PER_BTC, 10 * SATS_PER_BTC, 100 * SATS_PER_BTC, 1000 * SATS_PER_BTC];
-  const isDiscreteBalanceValue = !isLiteMode() && discreteThresholds.includes(filters.balanceThresholdSats);
-  const useContinuousBalanceData = !isLiteMode() && !isDiscreteBalanceValue;
-  const useCustomInactiveThreshold = !isLiteMode() && Number(filters.inactiveThresholdYears || INACTIVE_THRESHOLD_MIN_YEARS) !== INACTIVE_THRESHOLD_MIN_YEARS;
-  // Full row archives are reserved for explicit address search/table expansion.
-  // Historical charts use compact aggregate snapshots only.
-  const needsGe1Data = false;
-
-  let isRenderingProgressively = false;
-  let loadingOverlayMessage = "Loading historical chart...";
-  const hasRenderedHistoricalChart =
-    !!container && container.classList.contains("historical-chart") && !!container.querySelector(".historical-svg");
-
   if (!state.historicalSeries.length) {
     if (state.historicalSeriesError) {
       clearHistoricalLoadingOverlay(container);
@@ -3939,96 +3231,7 @@ function renderHistoricalStackedChart(filters) {
     return;
   }
 
-  if (needsGe1Data) {
-    const selectedFilterKey = historicalGe1FilterKey(filters);
-    const requiredFilterLoads = [
-      {
-        role: "selected",
-        key: selectedFilterKey,
-        filters,
-      },
-    ];
-
-    if (useCustomInactiveThreshold) {
-      const fullCurrentFilters = buildHistoricalFullReferenceFilters(filters, filters.inactiveThresholdYears);
-      const fullBaselineFilters = buildHistoricalFullReferenceFilters(filters, INACTIVE_THRESHOLD_MIN_YEARS);
-      const fullCurrentKey = historicalGe1FilterKey(fullCurrentFilters);
-      const fullBaselineKey = historicalGe1FilterKey(fullBaselineFilters);
-
-      if (fullCurrentKey !== selectedFilterKey) {
-        requiredFilterLoads.push({
-          role: "fullCurrent",
-          key: fullCurrentKey,
-          filters: fullCurrentFilters,
-        });
-      }
-
-      if (fullBaselineKey !== selectedFilterKey && fullBaselineKey !== fullCurrentKey) {
-        requiredFilterLoads.push({
-          role: "fullBaseline",
-          key: fullBaselineKey,
-          filters: fullBaselineFilters,
-        });
-      }
-    }
-
-    const requiredLoadKeysByRole = requiredFilterLoads.reduce((acc, load) => {
-      if (load?.role) acc[load.role] = load.key;
-      return acc;
-    }, {});
-
-    const activeLoadSignature = JSON.stringify(
-      requiredFilterLoads
-        .map((load) => load.key)
-        .sort()
-    );
-
-    const missingForPlan = state.historicalSeries.some((point) =>
-      requiredFilterLoads.some(({ key }) => !point.ge1FilteredSumsByKey?.[key])
-    );
-
-    if (missingForPlan) {
-      // Start a new load only when the required load bundle changes.
-      if (state.historicalSeriesGe1ActiveFilterKey !== activeLoadSignature) {
-        const priorCompletedLoadKeys = state.historicalSeriesGe1LastCompletedLoadKeys;
-        state.historicalSeriesGe1FallbackLoadKeys = priorCompletedLoadKeys || null;
-        state.historicalSeriesGe1FallbackFilterKey = priorCompletedLoadKeys?.selected || null;
-        state.historicalProgressiveYMaxSats = null;
-
-        // Abort any in-flight load for a different filter.
-        state.historicalSeriesGe1AbortController?.abort();
-        const controller = new AbortController();
-        state.historicalSeriesGe1AbortController = controller;
-        state.historicalSeriesGe1ActiveFilterKey = activeLoadSignature;
-        state.historicalSeriesGe1ActiveFilterKey = null;
-      }
-
-      // Build a progress message for the overlay while loading.
-      const prog = state.historicalSeriesGe1LoadProgress;
-      loadingOverlayMessage = prog
-        ? `Loading filter data... (${prog.loaded}/${prog.total})`
-        : "Loading filter data...";
-      showHistoricalLoadingOverlay(container, loadingOverlayMessage);
-
-      // Fall through and render with whatever ge1 data has already arrived.
-      // Points without ge1 data yet will show their unfiltered bar values;
-      // they snap to filtered values as each snapshot finishes loading.
-      isRenderingProgressively = true;
-    } else {
-      state.historicalSeriesGe1LastCompletedFilterKey = selectedFilterKey;
-      state.historicalSeriesGe1LastCompletedLoadKeys = requiredLoadKeysByRole;
-      state.historicalSeriesGe1FallbackFilterKey = null;
-      state.historicalSeriesGe1FallbackLoadKeys = null;
-    }
-  } else {
-    state.historicalSeriesGe1LastCompletedFilterKey = null;
-    state.historicalSeriesGe1LastCompletedLoadKeys = null;
-    state.historicalSeriesGe1FallbackFilterKey = null;
-    state.historicalSeriesGe1FallbackLoadKeys = null;
-  }
-
-  // Only show generic loading state if we're not already rendering progressively.
-  if (!isRenderingProgressively && (state.historicalSeriesLoading || state.historicalSeriesGe1Loading)) {
+  if (state.historicalSeriesLoading) {
     renderHistoricalLoadingShell(container, "Loading historical chart...");
     return;
   }
@@ -4132,20 +3335,7 @@ function renderHistoricalStackedChart(filters) {
 
   const clearanceRatio = Math.min(markerClearancePx / Math.max(plotHeight, 1), 0.92);
   const computedYMaxSats = Math.max(maxStackSats / Math.max(1 - clearanceRatio, 0.08), 1);
-  const shouldLockYMaxDuringProgressiveLoad = isRenderingProgressively && state.historicalSeriesGe1Loading;
-  let yMaxSats;
-  if (shouldLockYMaxDuringProgressiveLoad) {
-    if (!state.historicalProgressiveYMaxSats) {
-      state.historicalProgressiveYMaxSats = computedYMaxSats;
-    } else if (computedYMaxSats > state.historicalProgressiveYMaxSats) {
-      // Allow upward y-scale adjustments during progressive rendering to avoid clipping.
-      state.historicalProgressiveYMaxSats = computedYMaxSats;
-    }
-    yMaxSats = state.historicalProgressiveYMaxSats;
-  } else {
-    state.historicalProgressiveYMaxSats = null;
-    yMaxSats = computedYMaxSats;
-  }
+  const yMaxSats = computedYMaxSats;
 
   const yAt = (value) => margin.top + (1 - value / yMaxSats) * plotHeight;
 
@@ -4219,7 +3409,6 @@ function renderHistoricalStackedChart(filters) {
       })()
     : "";
 
-
   container.className = "historical-chart";
   const axisLines = `
       <line class="historical-axis" x1="${margin.left}" y1="${margin.top}" x2="${margin.left}" y2="${margin.top + plotHeight}"></line>
@@ -4241,11 +3430,7 @@ function renderHistoricalStackedChart(filters) {
     </svg>
     <div id="historicalHoverTooltip" class="historical-hover-tooltip" style="display:none;"></div>
   `);
-  if (isRenderingProgressively && state.historicalSeriesGe1Loading) {
-    showHistoricalLoadingOverlay(container, loadingOverlayMessage);
-  } else {
-    clearHistoricalLoadingOverlay(container);
-  }
+  clearHistoricalLoadingOverlay(container);
 
   const hoverTarget = container.querySelector("#historicalHoverTarget");
   const hoverLine = container.querySelector("#historicalHoverLine");
@@ -4510,7 +3695,6 @@ function captureFilterSnapshot() {
     topExposuresFiltersCollapsed: state.topExposuresFiltersCollapsed,
     scriptPanelDetailsCollapsed: state.scriptPanelDetailsCollapsed,
     balanceAutoForcedFromAllByTopFilters: state.balanceAutoForcedFromAllByTopFilters,
-    topExposuresVisibleCount: state.topExposuresVisibleCount,
     snapshotHeight: state.snapshotHeight,
     scriptPanelMode: state.scriptPanelMode,
   };
@@ -4550,7 +3734,6 @@ async function applyFilterSnapshot(snapshot) {
   state.topExposuresFiltersCollapsed = snapshot.topExposuresFiltersCollapsed;
   state.scriptPanelDetailsCollapsed = snapshot.scriptPanelDetailsCollapsed;
   state.balanceAutoForcedFromAllByTopFilters = snapshot.balanceAutoForcedFromAllByTopFilters;
-  state.topExposuresVisibleCount = snapshot.topExposuresVisibleCount;
   if (snapshot.scriptPanelMode === "historical" || snapshot.scriptPanelMode === "bars") {
     state.scriptPanelMode = snapshot.scriptPanelMode;
   }
@@ -4582,8 +3765,8 @@ function isDefaultFilterState() {
   const topExposureAddressSearch = document.getElementById("topExposureAddressSearch");
 
   if (balanceFilter && balanceFilter.value !== "all") return false;
-  if (!isLiteMode() && (Number(state.fullBalanceThresholdBtc) || 0) > 0) return false;
-  if (!isLiteMode() && Math.round(Number(state.inactiveThresholdYears) || INACTIVE_THRESHOLD_MIN_YEARS) !== INACTIVE_THRESHOLD_MIN_YEARS) {
+  if (!usesSnapshotPresets() && (Number(state.fullBalanceThresholdBtc) || 0) > 0) return false;
+  if (!usesSnapshotPresets() && Math.round(Number(state.inactiveThresholdYears) || INACTIVE_THRESHOLD_MIN_YEARS) !== INACTIVE_THRESHOLD_MIN_YEARS) {
     return false;
   }
   if (supplyModeSelect && supplyModeSelect.value !== "total") return false;
@@ -4654,7 +3837,6 @@ async function resetDashboardToDefaults() {
   state.topExposuresFiltersCollapsed = false;
   state.scriptPanelDetailsCollapsed = false;
   state.balanceAutoForcedFromAllByTopFilters = false;
-  state.topExposuresVisibleCount = TOP_EXPOSURES_PAGE_SIZE;
   state.topExposuresLoading = false;
   state.pendingPersistedSnapshotPreference = null;
   state.pendingPersistedSnapshotHeight = null;
@@ -4694,7 +3876,7 @@ async function resetDashboardToDefaults() {
 }
 
 function resetAllFilters() {
-  // Clear tag-based filters to show the initial lite-mode subset unfiltered.
+  // Clear tag-based filters and return to the first page.
   state.selectedIdentityGroups = ["All"];
   state.selectedIdentityTags = ["All"];
   state.topExposureAddressQuery = "";
@@ -4814,7 +3996,7 @@ function isTagFilterActive(filters) {
 }
 
 function areTopExposureTagFiltersConstrained() {
-  if (isLiteMode()) return false;
+  if (usesSnapshotPresets()) return false;
   return (
     !state.selectedIdentityGroups.includes("All") ||
     !state.selectedIdentityTags.includes("All")
@@ -4822,7 +4004,7 @@ function areTopExposureTagFiltersConstrained() {
 }
 
 function isBalanceGe1Required(inactiveThresholdYears = state.inactiveThresholdYears) {
-  if (isLiteMode()) return false;
+  if (usesSnapshotPresets()) return false;
   const normalizedInactiveThresholdYears = Math.max(
     INACTIVE_THRESHOLD_MIN_YEARS,
     Math.min(INACTIVE_THRESHOLD_MAX_YEARS, Math.round(Number(inactiveThresholdYears) || INACTIVE_THRESHOLD_MIN_YEARS))
@@ -4898,246 +4080,6 @@ function getFilteredExposedSupplySatsForRow(row, selectedScriptTypes) {
   });
 
   return filteredSupply;
-}
-
-const PQ_MAX_INPUTS_PER_TX = 10_000;
-const PQ_TX_OVERHEAD_VBYTES = 11;
-const PQ_OUTPUT_VBYTES = 34;
-function pqInputVBytesForScriptType(scriptType) {
-
-  switch (scriptType) {
-    case "P2PK":
-      return 363;
-    case "P2PKH":
-      return 383;
-    case "P2SH":
-      return 420;
-    case "P2WPKH":
-      return 127;
-    case "P2WSH":
-      return 230;
-    case "P2TR":
-      return 123;
-    default:
-      return 383;
-  }
-}
-
-// Parse "m-of-n multisig" detail string into {m, n}, or null if not multisig.
-function parseMultisigMN(rawDetails) {
-  const match = String(rawDetails || "").match(/^(\d+)-of-(\d+)\s+multisig$/i);
-  if (!match) return null;
-  const m = parseInt(match[1], 10);
-  const n = parseInt(match[2], 10);
-  if (!Number.isFinite(m) || !Number.isFinite(n) || m < 1 || n < 1 || m > n) return null;
-  return { m, n };
-}
-
-// Compute P2SH/P2WSH input vbytes using actual Bitcoin ECDSA multisig sizing.
-// P2SH m-of-n:  41 + m*73 + n*34  (scriptSig: OP_0 + m sigs + redeemScript)
-// P2WSH m-of-n: ceil((m*73 + n*34 + 170) / 4)  (segwit discount; 170 = non-witness base weight + witness overhead)
-function pqMultisigInputVBytes(scriptType, m, n) {
-  if (scriptType === "P2SH") {
-    return 41 + m * 73 + n * 34;
-  }
-  if (scriptType === "P2WSH") {
-    return Math.ceil((m * 73 + n * 34 + 170) / 4);
-  }
-  return pqInputVBytesForScriptType(scriptType);
-}
-
-// Get the effective per-input vbytes for a script type, using multisig detail when available.
-function pqEffectiveInputVBytes(scriptType, multisigMN) {
-  if (multisigMN && (scriptType === "P2SH" || scriptType === "P2WSH")) {
-    return pqMultisigInputVBytes(scriptType, multisigMN.m, multisigMN.n);
-  }
-  return pqInputVBytesForScriptType(scriptType);
-}
-
-function estimatePqMigrationTxCount(utxoCount) {
-  if (!utxoCount) return 0;
-  return Math.ceil(utxoCount / PQ_MAX_INPUTS_PER_TX);
-}
-
-function estimateRowInputVBytesFromScriptMix(row, utxoCount) {
-  const supplyByScriptType = getRowSupplyByScriptType(row);
-  const scriptTypes = getRowScriptTypes(row);
-  const multisigMN = parseMultisigMN(row.details);
-
-  if (!scriptTypes.length || utxoCount <= 0) {
-    return utxoCount * pqInputVBytesForScriptType("Other");
-  }
-
-  const hasP2PK = scriptTypes.includes("P2PK");
-  const nonP2PKTypes = scriptTypes.filter((scriptType) => scriptType !== "P2PK");
-  if (hasP2PK && nonP2PKTypes.length > 0) {
-    const remainingUtxos = Math.max(0, utxoCount - 1);
-    if (!remainingUtxos) {
-      return pqInputVBytesForScriptType("P2PK");
-    }
-
-    const weightedNonP2PK = nonP2PKTypes.map((scriptType) => ({
-      scriptType,
-      sats: Math.max(0, toInt(supplyByScriptType[scriptType] || 0)),
-    }));
-    const totalNonP2PKSats = weightedNonP2PK.reduce((sum, item) => sum + item.sats, 0);
-
-    if (totalNonP2PKSats <= 0) {
-      const avgInputVBytes =
-        weightedNonP2PK.reduce((sum, item) => sum + pqEffectiveInputVBytes(item.scriptType, multisigMN), 0)
-        / weightedNonP2PK.length;
-      return pqInputVBytesForScriptType("P2PK") + (remainingUtxos * avgInputVBytes);
-    }
-
-    const allocations = weightedNonP2PK.map((item) => {
-      const exact = (remainingUtxos * item.sats) / totalNonP2PKSats;
-      const base = Math.floor(exact);
-      return {
-        scriptType: item.scriptType,
-        base,
-        fraction: exact - base,
-      };
-    });
-
-    let assigned = allocations.reduce((sum, item) => sum + item.base, 0);
-    let remainder = Math.max(0, remainingUtxos - assigned);
-
-    allocations
-      .sort((a, b) => b.fraction - a.fraction)
-      .forEach((item) => {
-        if (remainder <= 0) return;
-        item.base += 1;
-        remainder -= 1;
-      });
-
-    const nonP2PKInputVBytes = allocations.reduce(
-      (sum, item) => sum + (item.base * pqEffectiveInputVBytes(item.scriptType, multisigMN)),
-      0
-    );
-    return pqInputVBytesForScriptType("P2PK") + nonP2PKInputVBytes;
-  }
-
-  const inferred = scriptTypes.map((scriptType) => ({
-    scriptType,
-    sats: Math.max(0, toInt(supplyByScriptType[scriptType] || 0)),
-  }));
-
-  const totalSats = inferred.reduce((sum, item) => sum + item.sats, 0);
-  if (totalSats <= 0) {
-    const avgInputVBytes =
-      inferred.reduce((sum, item) => sum + pqEffectiveInputVBytes(item.scriptType, multisigMN), 0)
-      / inferred.length;
-    return utxoCount * avgInputVBytes;
-  }
-
-  const allocations = inferred.map((item) => {
-    const exact = (utxoCount * item.sats) / totalSats;
-    const base = Math.floor(exact);
-    return {
-      scriptType: item.scriptType,
-      base,
-      fraction: exact - base,
-    };
-  });
-
-  let assigned = allocations.reduce((sum, item) => sum + item.base, 0);
-  let remainder = Math.max(0, utxoCount - assigned);
-
-  allocations
-    .sort((a, b) => b.fraction - a.fraction)
-    .forEach((item) => {
-      if (remainder <= 0) return;
-      item.base += 1;
-      remainder -= 1;
-    });
-
-  return allocations.reduce(
-    (sum, item) => sum + (item.base * pqEffectiveInputVBytes(item.scriptType, multisigMN)),
-    0
-  );
-}
-
-function estimateCanonicalMigrationWeight(row, selectedScriptTypes = ["All"]) {
-  const counts = parseScriptSupplyMap(row.exposed_utxo_count_by_script_type);
-  const weights = { P2PK: 460, P2PKH: 596, P2SH: 1680, P2WPKH: 273, P2WSH: 920, P2TR: 231, Other: 1532 };
-  const compactLength = value => value < 253 ? 1 : value <= 65535 ? 3 : 5;
-  let total = 0, filled = 0, witness = false, inputs = 0, legacyInputs = 0;
-  for (const family of SCRIPT_TYPES_ORDER) {
-    if (!selectedScriptTypes.includes("All") && !selectedScriptTypes.includes(family)) continue;
-    let count = toInt(counts[family] || 0);
-    const weight = weights[family];
-    const familyWitness = ["P2WPKH", "P2WSH", "P2TR"].includes(family);
-    while (count > 0) {
-      const overhead = 184 + (witness || familyWitness ? 2 : 0);
-      const witnessTransition = familyWitness && !witness ? legacyInputs : 0;
-      const inputWeight = weight + (witness && !familyWitness ? 1 : 0);
-      const fit = Math.floor((400000 - overhead - filled - witnessTransition) / inputWeight);
-      if (fit <= 0) {
-        total += filled + 176 + 4 * (compactLength(inputs) - 1) + (witness ? 2 : 0);
-        filled = 0; witness = false; inputs = 0; legacyInputs = 0;
-        continue;
-      }
-      if (!inputs && count >= fit) {
-        const batches = Math.floor(count / fit);
-        total += batches * (fit * weight + 176 + 4 * (compactLength(fit) - 1) + (familyWitness ? 2 : 0));
-        count %= fit;
-        continue;
-      }
-      const take = Math.min(count, fit);
-      filled += take * inputWeight + witnessTransition;
-      inputs += take;
-      if (!familyWitness) legacyInputs += take;
-      witness ||= familyWitness;
-      count -= take;
-    }
-  }
-  if (inputs) total += filled + 176 + 4 * (compactLength(inputs) - 1) + (witness ? 2 : 0);
-  return total;
-}
-
-function estimateMigrationBlocksFromRow(row, selectedScriptTypes = ["All"]) {
-  if (row.exposed_utxo_count_by_script_type !== undefined) {
-    return estimateCanonicalMigrationWeight(row, selectedScriptTypes) / 4000000;
-  }
-  const utxoCount = toInt(row.exposed_utxo_count);
-  if (!utxoCount) return 0;
-
-  const txCount = estimatePqMigrationTxCount(utxoCount);
-  const totalInputVBytes = estimateRowInputVBytesFromScriptMix(row, utxoCount);
-  const totalVBytes =
-    totalInputVBytes
-    + (txCount * (PQ_TX_OVERHEAD_VBYTES + PQ_OUTPUT_VBYTES));
-  return (totalVBytes * 4) / 4_000_000;
-}
-
-function aggregateKpisFromGe1(filters, includeTagFilters) {
-  const acc = {
-    supply_sats: 0,
-    exposed_pubkey_count: 0,
-    exposed_utxo_count: 0,
-    exposed_supply_sats: 0,
-    estimated_migration_blocks: 0,
-  };
-  const exposedPubkeyGroupIds = new Set();
-
-  state.ge1Rows.forEach((row) => {
-    if (!rowPassesTopExposureFilters(row, filters, includeTagFilters)) return;
-
-    const exposedSupply = getFilteredExposedSupplySatsForRow(row, filters.scriptTypes);
-    const totalExposedUtxos = getRowSelectedUtxoCount(row, filters.scriptTypes);
-    if (row.exposed_utxo_count_by_script_type !== undefined ? totalExposedUtxos <= 0 : !exposedSupply) return;
-    acc.supply_sats += exposedSupply;
-    acc.exposed_supply_sats += exposedSupply;
-    acc.exposed_utxo_count += totalExposedUtxos;
-    const rowPrimaryId = row.current_supply_sats !== undefined && row.group_id
-      ? row.group_id : getRowPrimaryGroupId(row);
-    if (rowPrimaryId) exposedPubkeyGroupIds.add(rowPrimaryId);
-    acc.estimated_migration_blocks += estimateMigrationBlocksFromRow(row, filters.scriptTypes);
-  });
-
-  acc.exposed_pubkey_count = exposedPubkeyGroupIds.size;
-
-  return acc;
 }
 
 function explorerBlockUrl(height, upperBound) {
@@ -5301,64 +4243,24 @@ const REDUNDANT_EXPOSURE_TAGS = new Set([
 ]);
 
 let _lastTopExposuresRows = null;
-let _lastTopExposuresVisibleCount = 0;
 
 function renderTopExposures(rows) {
   const container = document.getElementById("topExposuresList");
   // Every published snapshot has its own verified top 100.
   const previousScrollTop = container.scrollTop;
-  state.topExposuresTotalCount = rows.length;
 
   if (!rows.length) {
     _lastTopExposuresRows = null;
-    _lastTopExposuresVisibleCount = 0;
-    if (state.topExposuresLoading) {
-      container.innerHTML = '<div class="bar-empty" style="padding: 12px;">Loading top exposure rows...</div>';
-      return;
-    }
-
-    const filters = readFilters();
-    const hasAddressQuery = Boolean(String(filters.topExposureAddressQuery || "").trim());
-
-    if (state.ge1IsUsingEcoSubset && hasAddressQuery) {
-      if (!state.ge1FullDataLoadTriggered && !state.topExposuresLoading) {
-        triggerEcoFullDataLoadIfEligible();
-      }
-
-      if (state.topExposuresLoading || state.ge1FullDataLoadTriggered) {
-        container.innerHTML = `
-          <div class="bar-empty" style="padding: 12px; display: flex; align-items: center; gap: 8px;">
-            <span class="top-list-loading" aria-label="Loading full search results" role="status"></span>
-            No matches in the ECO subset yet. Loading full top exposures and continuing search...
-          </div>`;
-        return;
-      }
-    }
-
-    // In ECO mode using the top100 subset, provide helpful guidance if filters don't match.
-    if (state.ge1IsUsingEcoSubset) {
-      if (isTagFilterActive(filters)) {
-        container.innerHTML = `<div class="bar-empty" style="padding: 12px;">
-          No groups match the current filters in the top 100.
-          <a href="javascript:void(0)" onclick="resetAllFilters(); return false;">Clear filters</a> to view top groups.
-        </div>`;
-        state.topExposuresLoading = false;
-        return;
-      }
-    }
-
-    container.innerHTML = '<div class="bar-empty" style="padding: 12px;">No exposure rows for the current filter selection.</div>';
-    state.topExposuresLoading = false;
+    const message = state.topExposuresLoading || explorer.pending ? "Loading exposure rows…"
+      : explorer.failed ? "Results unavailable. Retry above."
+      : explorer.offset ? "No more results." : "No matches for these filters.";
+    container.innerHTML = '<div class="bar-empty" style="padding:12px">' + message + '</div>';
     return;
   }
 
-  const visibleCount = Math.min(state.topExposuresVisibleCount, rows.length);
-
-  if (rows === _lastTopExposuresRows && visibleCount === _lastTopExposuresVisibleCount && !state.topExposuresLoading) {
-    return;
-  }
+  if (_lastTopExposuresRows === rows) return;
   _lastTopExposuresRows = rows;
-  _lastTopExposuresVisibleCount = visibleCount;
+  const visibleCount = Math.min(TOP_EXPOSURES_PAGE_SIZE, rows.length);
 
   const visibleRows = rows.slice(0, visibleCount);
 
@@ -5435,212 +4337,163 @@ function renderTopExposures(rows) {
     `;
   }).join("");
 
-  // Also show a footer in ECO mode while showing the lightweight subset, indicating
-  // that full data can be loaded by scrolling to the bottom of the list.
-  const ecoExpandPending = isLatestSnapshotSelected() && state.ge1IsUsingEcoSubset && !state.ge1FullDataLoadTriggered;
-  const footerHtml = visibleCount < rows.length || ecoExpandPending
-    ? `<div id="topExposuresFooter" class="top-list-footer is-hidden">${
-        state.topExposuresLoading
-          ? '<span class="top-list-loading" aria-label="Loading full results" role="status"></span>'
-          : '<span class="top-list-pull" aria-hidden="true"></span>'
-      }</div>`
-    : "";
-
-  container.innerHTML = html + footerHtml;
+  container.innerHTML = html;
   applyConditionalMiddleEllipsis(container);
   container.scrollTop = previousScrollTop;
 
-  if (visibleCount < rows.length) {
-    syncTopExposuresShowMoreVisibility();
-  }
 }
+
+// Keep the verified top 100 on the main thread. Every other result is a
+// bounded page, and a snapshot or filter change supersedes outstanding work.
+const explorer = {
+  worker: null, serial: 0, signature: "", result: null, pending: false,
+  failed: false, offset: 0, timer: null,
+};
 
 function resetTopExposurePagination() {
-  quantumTopExposureDelaySequence += 1;
-  state.topExposuresVisibleCount = TOP_EXPOSURES_PAGE_SIZE;
-  state.topExposuresTotalCount = 0;
-  state.topExposuresLoading = false;
-  state.ge1FullDataLoadTriggered = false;
+  explorer.offset = 0;
+  document.getElementById("topExposuresList").scrollTop = 0;
 }
 
-function syncTopExposuresShowMoreVisibility() {
-  const container = document.getElementById("topExposuresList");
-  const footer = document.getElementById("topExposuresFooter");
-  if (!container || !footer) {
-    return;
+function explorerRequest(filters, manifest = state.publicationManifest) {
+  if (!isLatestSnapshotSelected() || !manifest) return null;
+  const height = String(manifest.snapshot_blockheight);
+  const spec = manifest.artifacts?.[height + "/dashboard_pubkeys_ge_1btc.csv"];
+  if (!spec) return null;
+  const key = {height, sha: spec.sha256, block: manifest.metadata.block_hash, count: spec.rows};
+  if (!document.querySelector('meta[name="exposure-labels"]')) {
+    key.source = {spec, meta: manifest.artifacts[height + "/dashboard_snapshot_meta.csv"]};
   }
-
-  const remainingScroll = container.scrollHeight - container.scrollTop - container.clientHeight;
-  const atBottom = remainingScroll <= TOP_EXPOSURES_BOTTOM_THRESHOLD_PX;
-  const ecoExpandPending = isLatestSnapshotSelected() && state.ge1IsUsingEcoSubset && !state.ge1FullDataLoadTriggered;
-  footer.classList.toggle("is-hidden", !atBottom && !state.topExposuresLoading && !ecoExpandPending);
+  const tags = isTagFilterActive(filters);
+  const needSummary = tags || filters.inactiveThresholdYears !== 1 ||
+    ![0, 1, 10, 100, 1000].includes(filters.balanceThresholdBtc);
+  const needList = Boolean(filters.topExposureAddressQuery || tags || explorer.offset >= 100 ||
+    !filters.scriptTypes.includes("All") || !filters.spendActivities.includes("all") ||
+    (filters.balanceThresholdBtc > 0 && explorer.offset > 0));
+  // The snapshot time has already been applied by the packager.
+  const {snapshotUnixTime, ...query} = filters;
+  return {key, filters: query, needList, needSummary, offset: explorer.offset, limit: TOP_EXPOSURES_PAGE_SIZE};
 }
 
-function tryLoadMoreTopExposures() {
-  if (state.topExposuresLoading) {
-    return;
-  }
-
-  const container = document.getElementById("topExposuresList");
-  if (!container) {
-    return;
-  }
-
-  const remainingScroll = container.scrollHeight - container.scrollTop - container.clientHeight;
-  const atBottom = remainingScroll <= TOP_EXPOSURES_BOTTOM_THRESHOLD_PX;
-
-  // ECO mode: first reveal rows 51-100 from the lightweight subset, then start
-  // the full ge1 CSV + large lookup CSV load in the background.
-  if (isLatestSnapshotSelected() && state.ge1IsUsingEcoSubset && !state.ge1FullDataLoadTriggered) {
-    if (atBottom) {
-      const ecoPrefetchTarget = Math.min(ECO_TOP_EXPOSURES_PREFETCH_COUNT, state.topExposuresTotalCount);
-      if (state.topExposuresVisibleCount < ecoPrefetchTarget) {
-        const delayId = ++quantumTopExposureDelaySequence;
-        const snapshotHeight = String(state.snapshotHeight || "").trim();
-        state.topExposuresLoading = true;
-        update();
-
-        window.setTimeout(() => {
-          if (
-            delayId !== quantumTopExposureDelaySequence
-            || String(state.snapshotHeight || "").trim() !== snapshotHeight
-            || !state.ge1IsUsingEcoSubset
-          ) return;
-          state.topExposuresVisibleCount = ecoPrefetchTarget;
-          state.topExposuresLoading = false;
-          state.ge1FullDataLoadTriggered = true;
-          update();
-          triggerFullDataLoad();
-        }, TOP_EXPOSURES_LOAD_DELAY_MS);
-      } else {
-        state.ge1FullDataLoadTriggered = true;
-        triggerFullDataLoad();
-      }
-    }
-    return;
-  }
-
-  if (state.topExposuresVisibleCount >= state.topExposuresTotalCount) {
-    return;
-  }
-
-  if (!atBottom) {
-    return;
-  }
-
-  state.topExposuresLoading = true;
-  update();
-
-  const delayId = ++quantumTopExposureDelaySequence;
-  const snapshotHeight = String(state.snapshotHeight || "").trim();
-  window.setTimeout(() => {
-    if (
-      delayId !== quantumTopExposureDelaySequence
-      || String(state.snapshotHeight || "").trim() !== snapshotHeight
-    ) return;
-    state.topExposuresVisibleCount += TOP_EXPOSURES_PAGE_SIZE;
-    state.topExposuresLoading = false;
-    update();
-  }, TOP_EXPOSURES_LOAD_DELAY_MS);
+function explorerSignature(request) {
+  return request && (request.needSummary || request.needList) ? JSON.stringify(request) : "";
 }
 
-function triggerEcoFullDataLoadIfEligible() {
-  const canPrefetchFromFocus = isLatestSnapshotSelected() &&
-    state.ge1IsUsingEcoSubset &&
-    !state.ge1FullDataLoadTriggered &&
-    !state.topExposuresLoading;
-
-  if (!canPrefetchFromFocus) {
-    return;
-  }
-
-  state.ge1FullDataLoadTriggered = true;
-  syncTopExposuresShowMoreVisibility();
-  triggerFullDataLoad();
-}
-
-async function triggerFullDataLoad() {
-  if (!isLatestSnapshotSelected()) return;
-  const snapshotHeight = String(state.snapshotHeight || "").trim();
-  if (!snapshotHeight) return;
-  const minimumFullRowCount = Array.isArray(state.ge1Rows) ? state.ge1Rows.length : 1;
-  const loadToken = {
-    id: ++quantumFullDataLoadSequence,
-    snapshotHeight,
-    commitGeneration: quantumSnapshotDataCommitGeneration,
+function requestPage(worker, request, id, receive) {
+  worker.onmessage = ({data}) => {
+    if (data.id === id) receive(data);
   };
-  quantumFullDataLoadActive = loadToken;
-  const isCurrentLoad = () => (
-    quantumFullDataLoadActive === loadToken
-    && loadToken.id === quantumFullDataLoadSequence
-    && loadToken.commitGeneration === quantumSnapshotDataCommitGeneration
-    && String(state.snapshotHeight || "").trim() === snapshotHeight
-  );
-  let installedFullRows = false;
+  worker.onerror = event => {
+    event.preventDefault();
+    receive({error: event.message || "Could not start search"});
+  };
+  worker.postMessage({...request, id, filters: {...request.filters, categories: state.identityToGroupNames}});
+}
 
-  state.topExposuresLoading = true;
-  update();
-
-  try {
-    const basePath = snapshotBasePath(snapshotHeight);
-    // Finalized exports contain the timestamps needed by their tooltips. Keep
-    // explicit expansion proportional to this snapshot, not the entire chain.
-    const [fullResponse] = await Promise.all([
-      quantumFetch(`${basePath}/dashboard_pubkeys_ge_1btc.csv`, { cache: "no-store" }),
-      loadDestinations("summary"), loadDestinations("detail"),
-    ]);
-    if (!fullResponse.ok) throw new Error("Full exposure export is unavailable.");
-    const ge1Text = await fullResponse.text();
-
-    // Swap in full ge1 rows only if we're still on the same snapshot.
-    if (
-      ge1Text
-      && isCurrentLoad()
-    ) {
-      const ge1RowsFull = parseExposureRows(ge1Text, quantumSnapshotProvenance(snapshotHeight));
-      const currentCacheEntry = state.snapshotDataCache.get(snapshotHeight);
-      const top100Rows = currentCacheEntry?.top100Rows
-        || (state.ge1IsUsingEcoSubset ? state.ge1Rows : []);
-      if (!quantumExposureRowsAreComplete(ge1RowsFull, state.aggregatesRows, {
-        full: true,
-        top100Rows,
-        installedFullRowCount: hasFullGe1Data() ? minimumFullRowCount : 0,
-      })) {
-        throw new Error(
-          `Full exposure CSV contained ${ge1RowsFull.length} rows but failed completeness checks.`
-        );
-      }
-      state.ge1Rows = ge1RowsFull;
-      state.ge1IsUsingEcoSubset = false;
-      state.topExposuresDataCache.clear();
-      state.snapshotDataCache.set(snapshotHeight, {
-        snapshotHeight: state.snapshotHeight,
-        metaRows: currentCacheEntry?.metaRows || [],
-        aggregatesRows: state.aggregatesRows,
-        scriptCorrectionsRows: state.scriptCorrectionsRows,
-        top100Rows,
-        ge1Rows: ge1RowsFull,
-        ge1IsUsingEcoSubset: false,
-        includesFullRows: true,
-        publicationManifest: currentCacheEntry?.publicationManifest || state.publicationManifest,
-        complete: true,
-      });
-      installedFullRows = true;
-    }
-  } catch (err) {
-    console.warn(`Full data load failed: ${err.message}`);
-  } finally {
-    if (isCurrentLoad()) {
-      quantumFullDataLoadActive = null;
-      state.topExposuresLoading = false;
-      if (!installedFullRows) {
-        state.ge1FullDataLoadTriggered = false;
-      }
-      state.topExposuresVisibleCount = Math.max(state.topExposuresVisibleCount, ECO_TOP_EXPOSURES_PREFETCH_COUNT);
-      if (installedFullRows && !isLiteMode()) renderTopExposureTagFilters();
-      update();
-    }
+function syncExplorer(filters) {
+  const request = explorerRequest(filters);
+  const signature = explorerSignature(request);
+  if (explorer.signature === signature) return request;
+  const id = ++explorer.serial;
+  Object.assign(explorer, {signature, result: null, pending: Boolean(signature), failed: false});
+  if (!signature) {
+    explorer.worker?.postMessage({id, cancel: true, release: !request});
+    return request;
   }
+  function receive(result) {
+    if (id !== explorer.serial) return;
+    if (signature !== explorerSignature(explorerRequest(readFilters()))) {
+      // Input can change and then return to this query during the debounce.
+      // The discarded response must not prevent that query from running.
+      explorer.signature = null;
+      return;
+    }
+    if (result.error) {
+      console.warn("Could not verify exposure results", result.error);
+      explorer.failed = true;
+      explorer.worker?.terminate();
+      explorer.worker = null;
+    } else {
+      explorer.result = result;
+    }
+    explorer.pending = !!result.partial;
+    if (result.summary || result.error) updateKpisAndCharts();
+    updateTopExposures();
+  }
+  try {
+    explorer.worker ||= new Worker("explorer_worker.js?v=2", {type: "module"});
+    requestPage(explorer.worker, request, id, receive);
+  } catch (err) {
+    receive({error: err.message});
+  }
+  return request;
+}
+
+// Stage the next publication independently so a bad or incomplete part never
+// evicts the visible generation. Recheck the current query at commit time.
+async function prepareExplorer(manifest) {
+  const request = explorerRequest(readFilters(), manifest);
+  if (isLatestSnapshotSelected() && !request) throw new Error("Incomplete exposure publication");
+  const signature = explorerSignature(request);
+  if (!signature) return {signature, result: null};
+  const worker = new Worker("explorer_worker.js?v=2", {type: "module"});
+  try {
+    const result = await new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => reject(new Error("Exposure refresh timeout")), 175000);
+      requestPage(worker, request, 1, data => {
+        if (data.partial) return;
+        clearTimeout(timeout);
+        if (data.error) reject(new Error(data.error));
+        else resolve(data);
+      });
+    });
+    return {signature, result};
+  } finally {
+    worker.terminate();
+  }
+}
+
+function installExplorer(prepared) {
+  explorer.serial++;
+  explorer.worker?.postMessage({id: explorer.serial, cancel: true, release: true});
+  Object.assign(explorer, prepared, {pending: false, failed: false});
+}
+
+function showExposurePage(filters) {
+  const request = syncExplorer(filters);
+  const preview = buildTopExposuresData(filters);
+  const size = TOP_EXPOSURES_PAGE_SIZE;
+  const start = explorer.offset;
+  const result = explorer.result;
+  const rows = result?.rows ?? (start ? preview.slice(start, start + size) : preview);
+  const total = result?.total ?? result?.summary?.kpi.exposed_pubkey_count ??
+    (request ? (filters.balanceThresholdBtc ? aggregateAllKpis(filters).exposed_pubkey_count : request.key.count) : preview.length);
+  const status = document.getElementById("explorerStatus");
+  const busy = explorer.pending || state.topExposuresLoading;
+  const unavailable = explorer.failed;
+  const text = rows.length ? formatInt(start + 1) + "–" + formatInt(start + Math.min(size, rows.length)) + " of " + formatInt(total) :
+    (start ? "End of results" : "No matches");
+  status.textContent = unavailable ? "Couldn’t verify results." : busy ?
+    (filters.topExposureAddressQuery ? "Searching…" : "Loading results…") : text;
+  document.getElementById("explorerRetry").hidden = !unavailable;
+  document.getElementById("explorerPrevious").disabled = start === 0;
+  document.getElementById("explorerNext").disabled = busy || unavailable || start + size >= total;
+  document.getElementById("topExposuresList").setAttribute("aria-busy", String(busy));
+  renderTopExposures(rows);
+}
+
+function attachExplorer() {
+  for (const [name, delta] of [["Previous", -1], ["Next", 1]]) {
+    document.getElementById("explorer" + name).addEventListener("click", () => {
+      explorer.offset = Math.max(0, explorer.offset + delta * TOP_EXPOSURES_PAGE_SIZE);
+      document.getElementById("topExposuresList").scrollTop = 0;
+      updateTopExposures();
+    });
+  }
+  document.getElementById("explorerRetry").addEventListener("click", () => {
+    explorer.signature = "";
+    update();
+  });
 }
 
 function setAllScriptChecks(checked) {
@@ -5844,25 +4697,7 @@ function aggregateFilteredExposedSupplyBySpend(filters) {
     active: 0,
   };
   if (!filters) return sums;
-  const addressQuery = String(filters.topExposureAddressQuery || "").trim();
-  const useGe1Filtering = hasFullGe1Data() && (!isLiteMode() || isTagFilterActive(filters) || !!addressQuery);
-
-  if (useGe1Filtering) {
-    state.ge1Rows.forEach((row) => {
-      if (!rowPassesTopExposureFilters(row, filters, true)) return;
-      if (!rowMatchesTopExposureAddressQuery(row, addressQuery)) return;
-
-      const spend = getRowSpendActivityForFilters(row, filters);
-      if (!SPEND_TYPES_ORDER.includes(spend)) return;
-
-      const filteredExposed = getFilteredExposedSupplySatsForRow(row, filters.scriptTypes);
-      if (!filteredExposed) return;
-
-      sums[spend] += filteredExposed;
-    });
-    return sums;
-  }
-
+  if (explorer.result?.summary) return explorer.result.summary.sums;
   const scriptKeys = filters.scriptTypes.includes("All") ? ["All"] : filters.scriptTypes;
   const spendKeys = filters.spendActivities.includes("all")
     ? SPEND_TYPES_ORDER
@@ -5922,66 +4757,10 @@ function buildThresholdAwareFullReferenceSpendSplit(filters) {
   const fullInactive = getAggregate("all", "All", "inactive", "exposed_supply_sats");
   const fullActive = getAggregate("all", "All", "active", "exposed_supply_sats");
 
-  const useCustomInactiveThreshold =
-    !isLiteMode() &&
-    Number(filters?.inactiveThresholdYears || INACTIVE_THRESHOLD_MIN_YEARS) !== INACTIVE_THRESHOLD_MIN_YEARS;
-
-  if (!useCustomInactiveThreshold || !hasFullGe1Data()) {
-    return {
-      never_spent: fullNever,
-      inactive: fullInactive,
-      active: fullActive,
-    };
-  }
-
-  const current = { never_spent: 0, inactive: 0, active: 0 };
-  const baseline = { never_spent: 0, inactive: 0, active: 0 };
-  const baselineFilters = {
-    ...filters,
-    inactiveThresholdYears: INACTIVE_THRESHOLD_MIN_YEARS,
-  };
-
-  state.ge1Rows.forEach((row) => {
-    const rowExposed = getRowExposedSupplySats(row);
-    if (!rowExposed) return;
-
-    const spendCurrent = getRowSpendActivityForFilters(row, filters);
-    const spendBaseline = getRowSpendActivityForFilters(row, baselineFilters);
-    if (SPEND_TYPES_ORDER.includes(spendCurrent)) {
-      current[spendCurrent] += rowExposed;
-    }
-    if (SPEND_TYPES_ORDER.includes(spendBaseline)) {
-      baseline[spendBaseline] += rowExposed;
-    }
-  });
-
-  const fullExposedTotal = fullNever + fullInactive + fullActive;
-  const missingNever = Math.max(0, fullNever - baseline.never_spent);
-  const adjustedNever = Math.max(0, current.never_spent + missingNever);
-  const availableInactiveActive = Math.max(0, fullExposedTotal - adjustedNever);
-  const currentInactiveActive = Math.max(0, current.inactive + current.active);
-  const missingInactiveActive = Math.max(0, availableInactiveActive - currentInactiveActive);
-
-  const currentSplitDenom = current.inactive + current.active;
-  const baselineSplitDenom = baseline.inactive + baseline.active;
-  const inactiveShare = currentSplitDenom > 0
-    ? (current.inactive / currentSplitDenom)
-    : baselineSplitDenom > 0
-      ? (baseline.inactive / baselineSplitDenom)
-      : 0.5;
-  const missingInactive = missingInactiveActive * inactiveShare;
-
-  const adjustedInactive = Math.min(
-    availableInactiveActive,
-    Math.max(0, current.inactive + missingInactive)
-  );
-  const adjustedActive = Math.max(0, availableInactiveActive - adjustedInactive);
-
-  return {
-    never_spent: adjustedNever,
-    inactive: adjustedInactive,
-    active: adjustedActive,
-  };
+  // Only the >=1 BTC cohort can be reclassified. Keep the smaller
+  // balances in their published one-year buckets without extrapolating.
+  const shift = explorer.result?.summary?.inactiveToActive || 0;
+  return {never_spent: fullNever, inactive: fullInactive - shift, active: fullActive + shift};
 }
 
 function renderSupplyBreakdownBar(total, filters) {
@@ -6141,7 +4920,7 @@ function readFilters() {
   let selectedIdentityTags = Array.isArray(state.selectedIdentityTags) ? state.selectedIdentityTags : ["All"];
   const topExposureAddressSearch = document.getElementById("topExposureAddressSearch");
 
-  if (isLiteMode()) {
+  if (usesSnapshotPresets()) {
     selectedIdentityGroups = ["All"];
     selectedIdentityTags = ["All"];
   }
@@ -6158,7 +4937,7 @@ function readFilters() {
     selectedIdentityTags = normalizeTagSelections(selectedIdentityTags, scopedOptions.identities, true, true);
   }
 
-  const topExposureAddressQuery = (isLiteMode() && !isLatestSnapshotSelected())
+  const topExposureAddressQuery = (usesSnapshotPresets() && !isLatestSnapshotSelected())
     ? ""
     : topExposureAddressSearch
     ? topExposureAddressSearch.value.trim()
@@ -6172,7 +4951,7 @@ function readFilters() {
     Math.min(INACTIVE_THRESHOLD_MAX_YEARS, Math.round(Number(state.inactiveThresholdYears) || INACTIVE_THRESHOLD_MIN_YEARS))
   );
 
-  if (isLiteMode()) {
+  if (usesSnapshotPresets()) {
     balanceThresholdBtc = Math.round(balanceMinSats(balanceValue) / SATS_PER_BTC);
     inactiveThresholdYears = INACTIVE_THRESHOLD_MIN_YEARS;
   } else {
@@ -6187,13 +4966,13 @@ function readFilters() {
 
   const shouldAutoForceBalanceFromAll = isBalanceGe1Required(inactiveThresholdYears);
 
-  syncBalanceAllTickLabelAvailability(!isLiteMode() && shouldAutoForceBalanceFromAll);
+  syncBalanceAllTickLabelAvailability(!usesSnapshotPresets() && shouldAutoForceBalanceFromAll);
 
   if (shouldAutoForceBalanceFromAll) {
     if (balanceThresholdBtc < 1) {
       // Auto-force from sub-1 values when filters require ge1+ precision.
       balanceThresholdBtc = 1;
-      if (isLiteMode()) {
+      if (usesSnapshotPresets()) {
         balanceValue = "ge1";
         if (balanceFilterEl) {
           balanceFilterEl.value = "ge1";
@@ -6204,10 +4983,10 @@ function readFilters() {
       }
       state.balanceAutoForcedFromAllByTopFilters = true;
     }
-  } else if (state.balanceAutoForcedFromAllByTopFilters && balanceThresholdBtc > 0) {
+  } else if (!usesSnapshotPresets() && state.balanceAutoForcedFromAllByTopFilters && balanceThresholdBtc > 0) {
     // Restore All only if this session's current non-All value came from the auto-force.
     balanceThresholdBtc = 0;
-    if (isLiteMode()) {
+    if (usesSnapshotPresets()) {
       balanceValue = "all";
       if (balanceFilterEl) {
         balanceFilterEl.value = "all";
@@ -6219,12 +4998,14 @@ function readFilters() {
     state.balanceAutoForcedFromAllByTopFilters = false;
   }
 
-  const balanceThresholdSats = balanceMinSats(isLiteMode() ? balanceValue : balanceThresholdBtc);
+  const balanceThresholdSats = balanceMinSats(usesSnapshotPresets() ? balanceValue : balanceThresholdBtc);
 
-  state.selectedIdentityGroups = selectedIdentityGroups;
-  state.selectedIdentityTags = selectedIdentityTags;
-  state.topExposureAddressQuery = topExposureAddressQuery;
-  state.inactiveThresholdYears = inactiveThresholdYears;
+  if (!usesSnapshotPresets()) {
+    state.selectedIdentityGroups = selectedIdentityGroups;
+    state.selectedIdentityTags = selectedIdentityTags;
+    state.inactiveThresholdYears = inactiveThresholdYears;
+  }
+  if (isLatestSnapshotSelected()) state.topExposureAddressQuery = topExposureAddressQuery;
 
   const snapshotUnixTime = getCurrentSnapshotUnixTime();
 
@@ -6236,16 +5017,25 @@ function readFilters() {
     snapshotUnixTime,
     spendActivities: selectedSpendActivities,
     scriptTypes: selectedScriptTypes,
-    identityGroups: state.selectedIdentityGroups,
-    identityTags: state.selectedIdentityTags,
-    topExposureAddressQuery: state.topExposureAddressQuery,
+    identityGroups: selectedIdentityGroups,
+    identityTags: selectedIdentityTags,
+    topExposureAddressQuery,
   };
 }
 
-
-
 function updateKpisAndCharts() {
   const filters = readFilters();
+  const request = syncExplorer(filters);
+  const waiting = request?.needSummary && !explorer.result?.summary;
+  document.querySelector(".top-kpis").setAttribute("aria-busy", String(!!waiting && explorer.pending));
+  if (waiting) {
+    document.getElementById("thresholdHint").textContent = explorer.failed
+      ? "Filtered totals unavailable. Retry in Top Exposures." : "Updating filtered totals…";
+    renderEmptyKpis();
+    document.getElementById("scriptBars").replaceChildren();
+    return;
+  }
+  syncSnapshotControls();
 
   if (state.scriptPanelMode === "historical") {
     renderHistoricalStackedChart(filters);
@@ -6258,14 +5048,7 @@ function updateKpisAndCharts() {
     return;
   }
 
-  // Check if balance value is exactly at a discrete threshold in FULL mode
-  const discreteThresholds = [0, 1 * SATS_PER_BTC, 10 * SATS_PER_BTC, 100 * SATS_PER_BTC, 1000 * SATS_PER_BTC];
-  const isDiscreteBalanceValue = !isLiteMode() && discreteThresholds.includes(filters.balanceThresholdSats);
-
-  // Use ge1 KPIs for non-discrete (in-between) values in FULL mode, or if tag filters are active
-  const useGe1Kpis = hasFullGe1Data()
-    && ((!isLiteMode() && !isDiscreteBalanceValue) || isTagFilterActive(filters));
-  const subset = useGe1Kpis ? aggregateKpisFromGe1(filters, true) : aggregateAllKpis(filters);
+  const subset = explorer.result?.summary?.kpi ?? aggregateAllKpis(filters);
   const total = aggregateAllKpis({
     balance: "all",
     spendActivities: ["all"],
@@ -6275,11 +5058,11 @@ function updateKpisAndCharts() {
 }
 
 function updateTopExposures() {
-  const filters = readFilters();
-  renderTopExposures(buildTopExposuresData(filters));
+  showExposurePage(readFilters());
 }
 
 function update() {
+  syncSnapshotControls();
   updateAnalysisSplitHeight();
   updateResetButtonUi();
   const filters = readFilters();
@@ -6330,7 +5113,19 @@ function loadDestinations(tier) {
 async function loadEntityLabels() {
   if (state.entityCatalog) return;
   try {
-    const catalog = await window.QuantumV3Transport.fetchEntityLabels();
+    const wire = window.QuantumV3Transport;
+    const packed = document.querySelector('meta[name="exposure-labels"]')?.content;
+    let catalog;
+    if (packed) {
+      try {
+        const data = await wire.loadPacked(JSON.parse(packed), AbortSignal.timeout(15000));
+        if (data.catalogs !== wire.catalogVersion) throw new Error("Label revision changed");
+        catalog = {...data, byGroup: new Map(data.members)};
+      } catch (_) {
+        // An older page may still reference the previous build's summary.
+      }
+    }
+    catalog ||= await wire.fetchEntityLabels();
     state.entityCatalog = catalog;
     state.identityGroupsByName = catalog.groups;
     state.identityToGroupNames = catalog.categories;
@@ -6411,16 +5206,6 @@ async function loadData(preferredSnapshotOverride = "") {
       : publishedLatestSnapshot;
   await loadSnapshotData(initialSnapshot);
 
-  // In FULL mode: load the large blockheight lookup CSV in background so tooltip dates
-  // are available for every row. In ECO mode: snapshot labels come from snapshots_index.csv
-  // (populated in loadAvailableSnapshots above). The large lookup CSV and full ge1 CSV are
-  // loaded on-demand only when the user scrolls past the initial 50 rows.
-  if (!isLiteMode()) {
-    refreshSnapshotLookupUi()
-      .catch(() => {
-        // Best effort only; dropdown falls back to block-height labels.
-      });
-  }
 }
 
 function quantumRowsHaveRequiredColumns(rows, requiredColumns) {
@@ -6491,8 +5276,7 @@ function quantumAggregateExposureCount(aggregatesRows) {
 
 function quantumExposureRowsAreComplete(
   rows,
-  aggregatesRows,
-  { full = false, top100Rows = null, installedFullRowCount = 0 } = {}
+  aggregatesRows
 ) {
   if (!quantumRowsHaveRequiredColumns(rows, QUANTUM_EXPOSURE_REQUIRED_COLUMNS)) return false;
   const exposureCount = quantumAggregateExposureCount(aggregatesRows);
@@ -6527,14 +5311,6 @@ function quantumExposureRowsAreComplete(
     }
   }
 
-  if (!full) return true;
-  const topCount = Array.isArray(top100Rows) ? top100Rows.length : expectedTopCount;
-  if (rows.length < topCount) return false;
-  // Atomic refresh requests full rows only when a complete full export is
-  // already installed, so its prior count is the strongest safe truncation
-  // guard. The explicit first load is validated against top100 without making
-  // assumptions about how aggressively identities may be consolidated.
-  if (installedFullRowCount > 0 && rows.length < Math.floor(installedFullRowCount * 0.95)) return false;
   return true;
 }
 
@@ -6552,7 +5328,7 @@ function quantumSnapshotMetaIsComplete(metaRows, expectedSnapshot) {
 function quantumSnapshotDatasetIsComplete(
   dataset,
   expectedSnapshot,
-  { aggregateReferenceRows = null, installedFullRowCount = 0 } = {}
+  { aggregateReferenceRows = null } = {}
 ) {
   if (!dataset) return false;
   if (!quantumSnapshotMetaIsComplete(dataset.metaRows, expectedSnapshot)) return false;
@@ -6561,13 +5337,6 @@ function quantumSnapshotDatasetIsComplete(
       && !quantumScriptCorrectionsAreComplete(dataset.scriptCorrectionsRows, dataset.aggregatesRows)) return false;
   if (!quantumExposureRowsAreComplete(dataset.top100Rows, dataset.aggregatesRows)) return false;
   if (!Array.isArray(dataset.ge1Rows) || dataset.ge1Rows.length < dataset.top100Rows.length) return false;
-  if (dataset.includesFullRows) {
-    return quantumExposureRowsAreComplete(dataset.ge1Rows, dataset.aggregatesRows, {
-      full: true,
-      top100Rows: dataset.top100Rows,
-      installedFullRowCount,
-    });
-  }
   return dataset.ge1Rows === dataset.top100Rows
     || dataset.ge1Rows.length === dataset.top100Rows.length;
 }
@@ -6708,32 +5477,16 @@ function buildQuantumSnapshotIndexCandidate(activeRows, archivedRows, archivedSn
   };
 }
 
-function quantumRefreshNeedsFullRows() {
-  if (!isLatestSnapshotSelected()) return false;
-  return quantumSelectedSnapshotNeedsFullRows(latestSnapshotHeight());
-}
-
 function selectedQuantumSnapshotHeight() {
   const snapshotFilter = document.getElementById("snapshotFilter");
   return String(state.snapshotHeight || snapshotFilter?.value || "").trim();
 }
 
-function quantumSelectedSnapshotNeedsFullRows(snapshot) {
-  if (!isLatestSnapshotSelected()) return false;
-  if (selectedQuantumSnapshotHeight() !== String(snapshot || "").trim()) return false;
-  return Boolean(
-    String(state.topExposureAddressQuery || "").trim()
-    || state.ge1FullDataLoadTriggered
-    || (state.ge1Rows.length && !state.ge1IsUsingEcoSubset)
-  );
-}
-
-function retainedQuantumSnapshotData(snapshot, manifest, basePath, needsFullRows) {
+function retainedQuantumSnapshotData(snapshot, manifest, basePath) {
   if (Number(manifest?.format) !== 2) return null;
   const cached = state.snapshotDataCache.get(String(snapshot));
   const installed = cached?.publicationManifest || state.publicationManifest;
-  if (!cached?.complete || Number(installed?.format) !== 2
-      || (needsFullRows && cached.ge1IsUsingEcoSubset)) return null;
+  if (!cached?.complete || Number(installed?.format) !== 2) return null;
   const prefix = basePath.replace(/^webapp_data\//, "");
   const names = ["dashboard_snapshot_meta.csv", "dashboard_pubkeys_aggregates.csv", "dashboard_pubkeys_ge_1btc_top100.csv"];
   const previousPrefix = installed.artifacts?.[`${snapshot}/${names[0]}`] ? String(snapshot) : `archived/${snapshot}`;
@@ -6743,28 +5496,25 @@ function retainedQuantumSnapshotData(snapshot, manifest, basePath, needsFullRows
   if (advertisedCount !== 0 && advertisedCount !== names.length) return null;
   // A selected snapshot can age out of retention. Keep its already verified
   // in-memory view for this session. If still advertised, all compact inputs
-  // must match before an older verified full table can be reused.
+  // must match before the verified rows can be reused.
   for (const name of names) {
     const previous = installed.artifacts?.[`${previousPrefix}/${name}`];
     const next = manifest.artifacts?.[`${prefix}/${name}`];
     if (!previous || (next && next.sha256 !== previous.sha256)) return null;
   }
-  if (needsFullRows && !installed.artifacts?.[`${previousPrefix}/dashboard_pubkeys_ge_1btc.csv`]) return null;
   return { ...cached, requestedSnapshot: String(snapshot), resolvedSnapshotHeight: String(snapshot),
-    includesFullRows: needsFullRows, ge1Rows: needsFullRows ? cached.ge1Rows : cached.top100Rows,
-    ge1IsUsingEcoSubset: !needsFullRows, publicationManifest: installed };
+    publicationManifest: installed };
 }
 
-async function fetchQuantumRefreshSnapshot(context, snapshot, needsFullRows, basePathOverride = "") {
+async function fetchQuantumRefreshSnapshot(context, snapshot, basePathOverride = "") {
   const basePath = basePathOverride || snapshotBasePath(snapshot);
   const manifest = context.publicationManifest;
   const prefix = basePath.replace(/^webapp_data\//, "");
   const unavailable = Number(manifest?.format) === 2 && (
     !manifest.artifacts?.[`${prefix}/dashboard_snapshot_meta.csv`]
-    || (needsFullRows && !manifest.artifacts?.[`${prefix}/dashboard_pubkeys_ge_1btc.csv`])
   );
   if (unavailable) {
-    const retained = retainedQuantumSnapshotData(snapshot, manifest, basePath, needsFullRows);
+    const retained = retainedQuantumSnapshotData(snapshot, manifest, basePath);
     if (retained) return retained;
   }
   const requests = [
@@ -6772,11 +5522,8 @@ async function fetchQuantumRefreshSnapshot(context, snapshot, needsFullRows, bas
     context.fetchFresh(`${basePath}/dashboard_pubkeys_aggregates.csv`),
     context.fetchFresh(`${basePath}/dashboard_pubkeys_ge_1btc_top100.csv`),
   ];
-  if (needsFullRows) {
-    requests.push(context.fetchFresh(`${basePath}/dashboard_pubkeys_ge_1btc.csv`));
-  }
   const [responses] = await Promise.all([
-    Promise.all(requests), loadDestinations("summary"), needsFullRows && loadDestinations("detail"),
+    Promise.all(requests), loadDestinations("summary"),
   ]);
   const texts = await Promise.all(responses.map((response) => response.text()));
   const metaRows = parseCsv(texts[0]);
@@ -6794,9 +5541,7 @@ async function fetchQuantumRefreshSnapshot(context, snapshot, needsFullRows, bas
     aggregatesRows,
     scriptCorrectionsRows,
     top100Rows,
-    ge1Rows: needsFullRows ? parseExposureRows(texts[3], metaRows[0]) : top100Rows,
-    ge1IsUsingEcoSubset: !needsFullRows,
-    includesFullRows: needsFullRows,
+    ge1Rows: top100Rows,
     publicationManifest: manifest,
   };
 }
@@ -7094,20 +5839,11 @@ async function prepareQuantumDataRefresh(context) {
     }
   }
 
-  const preparedRuntimeLiteMode = isLiteMode();
+  const preparedPresets = usesSnapshotPresets();
   const preparedSelectedSnapshot = selectedQuantumSnapshotHeight();
   const preparedFollowsLatest = Boolean(
     preparedSelectedSnapshot
     && preparedSelectedSnapshot === latestSnapshotHeight()
-  );
-  const needsFullRows = preparedFollowsLatest
-    ? quantumSelectedSnapshotNeedsFullRows(preparedSelectedSnapshot)
-    : quantumSelectedSnapshotNeedsFullRows(latestSnapshot);
-  const fixedSnapshotNeedsFullRows = Boolean(
-    preparedSelectedSnapshot
-    && !preparedFollowsLatest
-    && preparedSelectedSnapshot !== latestSnapshot
-    && quantumSelectedSnapshotNeedsFullRows(preparedSelectedSnapshot)
   );
   const preparedSelectedSnapshotBasePath = activeSnapshots.includes(preparedSelectedSnapshot)
     ? `webapp_data/${preparedSelectedSnapshot}`
@@ -7127,14 +5863,13 @@ async function prepareQuantumDataRefresh(context) {
     && (archivedSnapshotsAvailable || summaries.heights.length)
   );
 
-  const latestSnapshotPromise = fetchQuantumRefreshSnapshot(context, latestSnapshot, needsFullRows);
+  const latestSnapshotPromise = fetchQuantumRefreshSnapshot(context, latestSnapshot);
   const fixedSnapshotPromise = preparedSelectedSnapshot
     && !preparedFollowsLatest
     && preparedSelectedSnapshot !== latestSnapshot
     ? fetchQuantumRefreshSnapshot(
         context,
         preparedSelectedSnapshot,
-        fixedSnapshotNeedsFullRows,
         preparedSelectedSnapshotBasePath
       )
     : Promise.resolve(null);
@@ -7190,7 +5925,9 @@ async function prepareQuantumDataRefresh(context) {
     reportSummary = preparedReportSummary;
   }
 
+  const preparedExplorer = await prepareExplorer(publication.marker);
   return {
+    preparedExplorer,
     publishedGenerationSignature: publication.signature,
     publishedSnapshotHeight: publication.snapshotHeight,
     publicationManifest: publication.marker,
@@ -7202,8 +5939,6 @@ async function prepareQuantumDataRefresh(context) {
     scriptCorrectionsRows: latestData.scriptCorrectionsRows,
     top100Rows: latestData.top100Rows,
     ge1Rows: latestData.ge1Rows,
-    ge1IsUsingEcoSubset: latestData.ge1IsUsingEcoSubset,
-    includesFullRows: latestData.includesFullRows,
     fixedSnapshot,
     historicalSeries,
     historicalEcoSeries: parseQuantumHistoricalSeries(historicalEcoText),
@@ -7211,7 +5946,7 @@ async function prepareQuantumDataRefresh(context) {
     preparedFollowsLatest,
     preparedHistoricalSeriesNeeded,
     preparedHistoricalArchived,
-    preparedRuntimeLiteMode,
+    preparedPresets,
     archiveVerificationComplete: true,
     index: buildQuantumSnapshotIndexCandidate(activeRows, archivedRows, archivedSnapshotsAvailable, summaries),
     reportSummary,
@@ -7226,7 +5961,6 @@ function validateQuantumDataRefresh(candidate) {
   const installedGe1Count = Array.isArray(state.ge1Rows) ? state.ge1Rows.length : 0;
   const minimumAggregateCount = Math.max(1, Math.floor(installedAggregateCount * 0.95));
   const minimumTop100Count = Math.max(1, Math.min(100, installedGe1Count || 100));
-  const installedFullRowCount = state.ge1IsUsingEcoSubset ? 0 : installedGe1Count;
   const structuralChecks = [
     ["candidate", Boolean(candidate)],
     ["publication signature", Boolean(String(candidate?.publishedGenerationSignature || "").trim())],
@@ -7240,9 +5974,7 @@ function validateQuantumDataRefresh(candidate) {
     ["active snapshot index", Array.isArray(candidate?.index?.activeSnapshots) && candidate.index.activeSnapshots[0] === candidate.latestSnapshot],
     ["archive verification", candidate?.archiveVerificationComplete === true],
     ["active index integrity", quantumIndexRowsAreComplete(candidate?.index?.activeRows, candidate?.latestSnapshot)],
-    ["snapshot dataset integrity", quantumSnapshotDatasetIsComplete(candidate, candidate?.latestSnapshot, {
-      installedFullRowCount,
-    })],
+    ["snapshot dataset integrity", quantumSnapshotDatasetIsComplete(candidate, candidate?.latestSnapshot)],
     ["historical/index coverage", quantumHistoricalSeriesIsComplete(
       candidate?.historicalEcoSeries,
       candidate?.index?.activeSnapshots,
@@ -7274,18 +6006,10 @@ function validateQuantumDataRefresh(candidate) {
       && fixed.top100Rows.length >= minimumTop100Count
       && Array.isArray(fixed.ge1Rows)
       && fixed.ge1Rows.length >= fixed.top100Rows.length
-      && quantumSnapshotDatasetIsComplete(fixed, candidate.preparedSelectedSnapshot, {
-        installedFullRowCount: fixed.includesFullRows ? installedFullRowCount : 0,
-      })
+      && quantumSnapshotDatasetIsComplete(fixed, candidate.preparedSelectedSnapshot)
     )) {
       quantumLastRefreshValidationReason = "fixed snapshot integrity";
       return false;
-    }
-    if (fixed.includesFullRows && !state.ge1IsUsingEcoSubset && installedGe1Count > 0) {
-      if (fixed.ge1Rows.length < Math.floor(installedGe1Count * 0.95)) {
-        quantumLastRefreshValidationReason = "fixed full-row baseline";
-        return false;
-      }
     }
   } else if (candidate.fixedSnapshot) {
     quantumLastRefreshValidationReason = "unexpected fixed snapshot";
@@ -7310,11 +6034,6 @@ function validateQuantumDataRefresh(candidate) {
   } else if (candidate.historicalSeries !== null) {
     quantumLastRefreshValidationReason = "unexpected historical series";
     return false;
-  }
-  if (candidate.includesFullRows && !state.ge1IsUsingEcoSubset && installedGe1Count > 0) {
-    const valid = candidate.ge1Rows.length >= Math.floor(installedGe1Count * 0.95);
-    quantumLastRefreshValidationReason = valid ? "" : "latest full-row baseline";
-    return valid;
   }
   quantumLastRefreshValidationReason = "";
   return true;
@@ -7363,7 +6082,6 @@ function commitQuantumDataRefresh(candidate) {
     quantumSnapshotDataLoadActive
     || quantumSnapshotIndexLoadActive
     || quantumSnapshotLookupLoadActive
-    || quantumFullDataLoadActive
   ) {
     return deferQuantumDataRefresh("an interactive data load is active");
   }
@@ -7372,8 +6090,8 @@ function commitQuantumDataRefresh(candidate) {
   const snapshotFilter = document.getElementById("snapshotFilter");
   const selectedSnapshot = String(state.snapshotHeight || snapshotFilter?.value || "").trim();
   const followsLatest = Boolean(previousLatest && selectedSnapshot === previousLatest);
-  if (candidate.preparedRuntimeLiteMode !== isLiteMode()) {
-    return deferQuantumDataRefresh("runtime mode changed during prepare");
+  if (candidate.preparedPresets !== usesSnapshotPresets()) {
+    return deferQuantumDataRefresh("snapshot controls changed during prepare");
   }
   if (
     selectedSnapshot !== candidate.preparedSelectedSnapshot
@@ -7401,15 +6119,13 @@ function commitQuantumDataRefresh(candidate) {
   if (!selectedData) {
     return deferQuantumDataRefresh("selected snapshot candidate is unavailable");
   }
-  const selectedNeedsFullRows = quantumSelectedSnapshotNeedsFullRows(selectedSnapshot);
-  if (selectedNeedsFullRows !== selectedData.includesFullRows) {
-    return deferQuantumDataRefresh("full-data demand changed during prepare");
+  if (candidate.preparedExplorer.signature !== explorerSignature(explorerRequest(readFilters(), candidate.publicationManifest))) {
+    return deferQuantumDataRefresh("exposure filters changed during prepare");
   }
+  installExplorer(candidate.preparedExplorer);
 
   quantumLastRefreshDeferredReason = "";
   quantumSnapshotDataCommitGeneration += 1;
-  const previousVisibleCount = state.topExposuresVisibleCount;
-  const previousFullLoadTriggered = state.ge1FullDataLoadTriggered;
   state.snapshotDataCache.clear();
   state.topExposuresDataCache.clear();
   state.snapshotReportCache.clear();
@@ -7443,8 +6159,6 @@ function commitQuantumDataRefresh(candidate) {
     scriptCorrectionsRows: candidate.scriptCorrectionsRows,
     top100Rows: candidate.top100Rows,
     ge1Rows: candidate.ge1Rows,
-    ge1IsUsingEcoSubset: candidate.ge1IsUsingEcoSubset,
-    includesFullRows: candidate.includesFullRows,
     publicationManifest: candidate.publicationManifest,
     complete: true,
   };
@@ -7460,8 +6174,6 @@ function commitQuantumDataRefresh(candidate) {
       scriptCorrectionsRows: candidate.fixedSnapshot.scriptCorrectionsRows,
       top100Rows: candidate.fixedSnapshot.top100Rows,
       ge1Rows: candidate.fixedSnapshot.ge1Rows,
-      ge1IsUsingEcoSubset: candidate.fixedSnapshot.ge1IsUsingEcoSubset,
-      includesFullRows: candidate.fixedSnapshot.includesFullRows,
       publicationManifest: candidate.fixedSnapshot.publicationManifest || candidate.publicationManifest,
       complete: true,
     };
@@ -7483,13 +6195,7 @@ function commitQuantumDataRefresh(candidate) {
   state.scriptCorrectionsRows = selectedData.scriptCorrectionsRows || [];
   state.ge1Rows = selectedData.ge1Rows;
   state.snapshotHeight = selectedData.resolvedSnapshotHeight;
-  state.ge1IsUsingEcoSubset = selectedData.ge1IsUsingEcoSubset;
   state.topExposuresLoading = false;
-  state.ge1FullDataLoadTriggered = selectedData.includesFullRows && previousFullLoadTriggered;
-  state.topExposuresVisibleCount = Math.max(
-    ECO_TOP_EXPOSURES_INITIAL_COUNT,
-    Math.min(previousVisibleCount, selectedData.ge1Rows.length)
-  );
   if (followsLatest) {
     state.pendingPersistedSnapshotPreference = null;
     state.pendingPersistedSnapshotHeight = null;
@@ -7943,17 +6649,9 @@ function populateSnapshotFilter(snapshots) {
 
 async function loadSnapshotData(snapshot) {
   const requestedSnapshot = String(snapshot || "").trim();
-  const supersededFullDataLoad = Boolean(quantumFullDataLoadActive);
-  quantumFullDataLoadSequence += 1;
-  quantumFullDataLoadActive = null;
-  if (supersededFullDataLoad) {
-    state.topExposuresLoading = false;
-    state.ge1FullDataLoadTriggered = false;
-  }
   const loadToken = {
     id: ++quantumSnapshotDataLoadSequence,
     commitGeneration: quantumSnapshotDataCommitGeneration,
-    liteMode: isLiteMode(),
   };
   quantumSnapshotDataLoadActive = loadToken;
   invalidateSnapshotReportRequest();
@@ -7961,7 +6659,6 @@ async function loadSnapshotData(snapshot) {
   const isCurrentLoad = () => (
     quantumSnapshotDataLoadActive === loadToken
     && loadToken.commitGeneration === quantumSnapshotDataCommitGeneration
-    && loadToken.liteMode === isLiteMode()
   );
 
   try {
@@ -7974,7 +6671,6 @@ async function loadSnapshotData(snapshot) {
       state.scriptCorrectionsRows = cached.scriptCorrectionsRows || [];
       state.ge1Rows = cached.ge1Rows;
       state.snapshotHeight = cached.snapshotHeight;
-      state.ge1IsUsingEcoSubset = cached.ge1IsUsingEcoSubset === true;
       state.topExposuresLoading = false;
 
       const snapshotFilter = document.getElementById("snapshotFilter");
@@ -7989,7 +6685,6 @@ async function loadSnapshotData(snapshot) {
       state.pendingPersistedSnapshotHeight = null;
       resetTopExposurePagination();
       renderTopExposureTagFilters();
-      if (state.topExposureAddressQuery || areTopExposureTagFiltersConstrained()) triggerEcoFullDataLoadIfEligible();
       update();
       return true;
     }
@@ -8050,8 +6745,7 @@ async function loadSnapshotData(snapshot) {
     updateKpisAndCharts();
     updateTopExposures();
 
-    // Phase 2: every runtime mode starts from the lightweight top-100 subset.
-    // The full row file is reserved for explicit search or table expansion.
+    // The initial page needs only the verified top 100.
     let top100Resp = null;
     try {
       top100Resp = await quantumFetch(`${basePath}/dashboard_pubkeys_ge_1btc_top100.csv`, { cache: "no-store" });
@@ -8064,7 +6758,6 @@ async function loadSnapshotData(snapshot) {
     if (!top100Resp?.ok) {
       state.topExposuresLoading = false;
       state.ge1Rows = [];
-      state.ge1IsUsingEcoSubset = false;
       console.warn(`Could not load top-100 CSV from ${basePath}/; keeping aggregate dashboard data visible.`);
       renderTopExposureTagFilters();
       updateTopExposures();
@@ -8075,8 +6768,6 @@ async function loadSnapshotData(snapshot) {
         scriptCorrectionsRows,
         top100Rows: [],
         ge1Rows: [],
-        ge1IsUsingEcoSubset: false,
-        includesFullRows: false,
         complete: false,
       });
       return false;
@@ -8086,8 +6777,7 @@ async function loadSnapshotData(snapshot) {
     if (!isCurrentLoad()) return false;
     const top100Rows = parseExposureRows(top100Text, metaRows[0]);
     state.ge1Rows = top100Rows;
-    state.ge1IsUsingEcoSubset = true;
-    state.topExposuresVisibleCount = Math.min(ECO_TOP_EXPOSURES_INITIAL_COUNT, top100Rows.length);
+    state.topExposuresDataCache.clear();
     state.topExposuresLoading = false;
     renderTopExposureTagFilters();
     updateTopExposures();
@@ -8099,15 +6789,10 @@ async function loadSnapshotData(snapshot) {
       scriptCorrectionsRows,
       top100Rows,
       ge1Rows: top100Rows,
-      ge1IsUsingEcoSubset: true,
-      includesFullRows: false,
       publicationManifest: state.publicationManifest,
     };
     initialDataset.complete = quantumSnapshotDatasetIsComplete(initialDataset, requestedSnapshot);
     state.snapshotDataCache.set(requestedSnapshot, initialDataset);
-    if (initialDataset.complete && (state.topExposureAddressQuery || areTopExposureTagFiltersConstrained())) {
-      triggerEcoFullDataLoadIfEligible();
-    }
     return initialDataset.complete;
   } finally {
     if (quantumSnapshotDataLoadActive === loadToken) {
@@ -8121,7 +6806,6 @@ function attachEvents() {
   const copyDashboardLinkButton = document.getElementById("copyDashboardLink");
   const resetDashboardButton = document.getElementById("resetDashboard");
   const archivedSnapshotsToggleButton = document.getElementById("archivedSnapshotsToggle");
-  const runtimeModeToggleButton = document.getElementById("runtimeModeToggle");
   const themeToggle = document.getElementById("themeToggle");
   const snapshotReportButton = document.getElementById("snapshotReportButton");
   const snapshotReportClose = document.getElementById("snapshotReportClose");
@@ -8135,11 +6819,12 @@ function attachEvents() {
   const inactiveThresholdSlider = document.getElementById("inactiveThresholdSlider");
   ["balanceFilter"].forEach((id) => {
     document.getElementById(id).addEventListener("change", () => {
-      if (!isLiteMode()) {
+      if (!usesSnapshotPresets()) {
         return;
       }
       // Manual balance changes should always override auto-revert behavior.
       state.balanceAutoForcedFromAllByTopFilters = false;
+      state.fullBalanceThresholdBtc = balanceMinSats(document.getElementById(id).value) / SATS_PER_BTC;
       resetTopExposurePagination();
       clearPreResetSnapshot();
       update();
@@ -8147,8 +6832,18 @@ function attachEvents() {
   });
 
   if (balanceFilterSlider) {
+    balanceFilterSlider.addEventListener("keydown", event => {
+      if (!["ArrowLeft", "ArrowDown", "ArrowUp", "ArrowRight"].includes(event.key)) return;
+      event.preventDefault();
+      const step = ["ArrowLeft", "ArrowDown"].includes(event.key) ? -1 : 1;
+      let raw = Number(balanceFilterSlider.value);
+      const initial = sliderRawToThresholdBtc(raw, true);
+      while (raw >= 0 && raw <= FULL_BALANCE_SLIDER_MAX && sliderRawToThresholdBtc(raw, true) === initial) raw += step;
+      balanceFilterSlider.value = String(raw);
+      balanceFilterSlider.dispatchEvent(new Event("change", {bubbles: true}));
+    });
     balanceFilterSlider.addEventListener("input", () => {
-      if (isLiteMode()) return;
+      if (usesSnapshotPresets()) return;
       const minRaw = isBalanceGe1Required() ? 1000 : 0;
       const currentRaw = Number(balanceFilterSlider.value) || 0;
       if (currentRaw < minRaw) {
@@ -8160,7 +6855,7 @@ function attachEvents() {
     });
 
     balanceFilterSlider.addEventListener("change", () => {
-      if (isLiteMode()) return;
+      if (usesSnapshotPresets()) return;
       const minRaw = isBalanceGe1Required() ? 1000 : 0;
       const currentRaw = Number(balanceFilterSlider.value) || 0;
       if (currentRaw < minRaw) {
@@ -8178,12 +6873,12 @@ function attachEvents() {
 
   if (inactiveThresholdSlider) {
     inactiveThresholdSlider.addEventListener("input", () => {
-      if (isLiteMode()) return;
+      if (usesSnapshotPresets()) return;
       setInactiveThresholdYears(inactiveThresholdSlider.value, { updateSlider: true });
     });
 
     inactiveThresholdSlider.addEventListener("change", () => {
-      if (isLiteMode()) return;
+      if (usesSnapshotPresets()) return;
       setInactiveThresholdYears(inactiveThresholdSlider.value, { updateSlider: true });
       resetTopExposurePagination();
       clearPreResetSnapshot();
@@ -8214,49 +6909,6 @@ function attachEvents() {
       el.addEventListener("click", () => {
         closeSnapshotReportModal();
       });
-    });
-  }
-
-  if (runtimeModeToggleButton) {
-    runtimeModeToggleButton.addEventListener("click", async () => {
-      if (!IS_LOCAL_RUNTIME) {
-        // Public pages use ECO mode.
-        return;
-      }
-
-      runtimeLiteMode = !isLiteMode();
-      if (!runtimeLiteMode && (Number(state.fullBalanceThresholdBtc) || 0) <= 0) {
-        const currentBalanceKey = document.getElementById("balanceFilter")?.value || "all";
-        state.fullBalanceThresholdBtc = Math.round(balanceMinSats(currentBalanceKey) / SATS_PER_BTC);
-      }
-      persistRuntimeMode();
-      applyRuntimeModeUi();
-
-      // Clear mode-dependent caches so full mode can fetch GE1 rows and
-      // lite mode can avoid carrying heavy data structures.
-      state.snapshotDataCache.clear();
-      state.topExposuresDataCache.clear();
-      resetHistoricalSeriesState();
-      state.ge1Rows = [];
-      state.topExposuresLoading = false;
-      resetTopExposurePagination();
-
-      const snapshotFilter = document.getElementById("snapshotFilter");
-      const targetSnapshot = String(state.snapshotHeight || snapshotFilter?.value || state.availableSnapshots[0] || "").trim();
-      if (!targetSnapshot) {
-        update();
-        return;
-      }
-
-      try {
-        await loadSnapshotData(targetSnapshot);
-        if (!isLiteMode()) {
-          await refreshSnapshotLookupUi();
-        }
-      } catch (err) {
-        console.error(err);
-        renderEmptyKpis();
-      }
     });
   }
 
@@ -8305,9 +6957,6 @@ function attachEvents() {
 
         if (previousSnapshotWasArchived || targetSnapshot !== String(state.snapshotHeight || "").trim()) {
           await loadSnapshotData(targetSnapshot);
-          if (!isLiteMode()) {
-            await refreshSnapshotLookupUi();
-          }
           return;
         }
 
@@ -8361,6 +7010,8 @@ function attachEvents() {
   if (scriptPanelModeToggle) {
     scriptPanelModeToggle.addEventListener("click", async () => {
       state.scriptPanelMode = state.scriptPanelMode === "historical" ? "bars" : "historical";
+      resetTopExposurePagination();
+      renderTopExposureTagFilters();
       updateScriptPanelModeUi();
       clearPreResetSnapshot();
 
@@ -8395,7 +7046,6 @@ function attachEvents() {
     topExposuresFiltersToggle.addEventListener("click", () => {
       state.topExposuresFiltersCollapsed = !state.topExposuresFiltersCollapsed;
       updateTopExposuresFiltersUi();
-      syncTopExposuresShowMoreVisibility();
       applyConditionalMiddleEllipsis(document.getElementById("topExposuresList"));
       clearPreResetSnapshot();
       persistFilters(readFilters());
@@ -8420,14 +7070,18 @@ function attachEvents() {
 
   if (topExposureAddressSearch) {
     topExposureAddressSearch.value = state.topExposureAddressQuery;
-    topExposureAddressSearch.addEventListener("input", () => {
+    topExposureAddressSearch.addEventListener("input", (event) => {
+      const previous = state.topExposureAddressQuery;
       state.topExposureAddressQuery = topExposureAddressSearch.value.trim();
       resetTopExposurePagination();
-      if (state.topExposureAddressQuery) {
-        triggerEcoFullDataLoadIfEligible();
-      }
       clearPreResetSnapshot();
-      update();
+      clearTimeout(explorer.timer);
+      // Submit pasted fragments immediately. Pause briefly between keystrokes
+      // so typing an address doesn't fetch every intermediate result.
+      const bulk = event.inputType === "insertFromPaste" ||
+        state.topExposureAddressQuery.length > previous.length + 1;
+      const delay = !state.topExposureAddressQuery || bulk ? 0 : 220;
+      explorer.timer = setTimeout(update, delay);
     });
   }
 
@@ -8609,10 +7263,7 @@ function attachEvents() {
     el.addEventListener("change", () => handleSpendCheckboxChange(el));
   });
 
-  document.getElementById("topExposuresList").addEventListener("scroll", () => {
-    syncTopExposuresShowMoreVisibility();
-    tryLoadMoreTopExposures();
-  });
+  attachExplorer();
 
   let resizeRafId = null;
   window.addEventListener("resize", () => {
@@ -8621,7 +7272,6 @@ function attachEvents() {
     resizeRafId = window.requestAnimationFrame(() => {
       resizeRafId = null;
       updateAnalysisSplitHeight();
-      syncTopExposuresShowMoreVisibility();
       applyConditionalMiddleEllipsis(document.getElementById("topExposuresList"));
       update();
     });
@@ -8658,18 +7308,16 @@ function attachEvents() {
 
 (async function init() {
   try {
-    runtimeLiteMode = resolveInitialRuntimeLiteMode();
     loadArchivedSnapshotsEnabled();
     const urlPrefs = readFiltersFromUrl();
     if (urlPrefs) {
-      runtimeLiteMode = urlPrefs.runtimeMode !== "full";
       state.archivedSnapshotsEnabled = IS_LOCAL_RUNTIME && urlPrefs.archivedSnapshotsEnabled === true;
       applyPersistedFilterState(urlPrefs);
     } else {
       applyPersistedFilterState(readPersistedFilters());
     }
     applyTheme(resolveInitialTheme());
-    applyRuntimeModeUi();
+    syncSnapshotControls();
     attachEvents();
     let initialPublication = null;
     try {
@@ -8681,13 +7329,6 @@ function attachEvents() {
     }
 
     await loadData(initialPublication?.snapshotHeight || "");
-    if (urlPrefs?.topExposuresVisibleCount) {
-      if (urlPrefs.topExposuresVisibleCount > state.ge1Rows.length && state.ge1IsUsingEcoSubset) {
-        await triggerFullDataLoad();
-      }
-      state.topExposuresVisibleCount = urlPrefs.topExposuresVisibleCount;
-      updateTopExposures();
-    }
 
     // Bracket initial data loading with the marker. If publication advanced (or
     // the lightweight snapshot/history/index evidence was incomplete) do not claim that generation as

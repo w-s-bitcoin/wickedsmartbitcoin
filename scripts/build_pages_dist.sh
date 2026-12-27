@@ -56,6 +56,8 @@ for app_dir in "$ROOT"/webapps/*; do
   copy_path "webapps/$app_name/dashboard_manifest.js"
   copy_path "webapps/$app_name/dashboard_app.js"
   copy_path "webapps/$app_name/v3_transport.js"
+  copy_path "webapps/$app_name/explorer_model.js"
+  copy_path "webapps/$app_name/explorer_worker.js"
   copy_path "webapps/$app_name/market_units.js"
   copy_path "webapps/$app_name/node_live.js"
   copy_path "webapps/$app_name/rank_live.js"
@@ -88,6 +90,12 @@ for app_dir in "$ROOT"/webapps/*; do
   copy_path "webapps/$app_name/preview_assets"
   copy_path "webapps/$app_name/webapp_data"
 done
+
+# The derived explorer index is bound to the verified latest CSV. It never
+# enters the Git publication, and a failed build cannot replace the live site.
+if [[ -f "$DIST/webapps/quantum_exposure_v3/explorer_model.js" ]]; then
+  node "$ROOT/scripts/build_quantum_explorer.mjs" "$DIST/webapps/quantum_exposure_v3"
+fi
 
 # Build compact, exact-height EOE references before omitting the raw histories.
 # This reads local files only and never invokes the production data producers.
