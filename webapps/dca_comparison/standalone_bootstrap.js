@@ -170,6 +170,7 @@
   function getMainRouteUrl(filename) {
     const slug = slugFromFilename(filename);
     const localStandaloneBySlug = {
+    bitcoin_quantum_exposure: 'bitcoin_quantum_exposure.html',
     quantum_exposure: 'quantum_exposure.html',
     bip110_signaling: 'bip110_signaling.html',
     node_count: 'node_count.html',
@@ -234,6 +235,7 @@
     const storedOrder = readDashboardGridOrder();
     if (!storedOrder.length) return list.slice();
     const orderIndex = new Map(storedOrder.map((filename, index) => [filename, index]));
+    if (!orderIndex.has('bitcoin_quantum_exposure.png')) orderIndex.set('bitcoin_quantum_exposure.png', -1);
     return list
       .map((item, index) => ({ item, index }))
       .sort((a, b) => {

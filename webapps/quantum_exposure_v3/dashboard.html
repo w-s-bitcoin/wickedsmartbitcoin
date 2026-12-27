@@ -4,8 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <style id="wsb-early-black">html,body{background:#000;color:#f1f5f7;}:root[data-theme="light"],:root[data-theme="light"] body{background:#f4f5f7;color:#111827;}</style>
-    <title>Bitcoin Quantum Exposure · v3 pilot</title>
-  <meta name="robots" content="noindex, nofollow"><meta name="referrer" content="no-referrer">
+  <title>Bitcoin Quantum Exposure</title>
+  <link rel="canonical" href="https://wickedsmartbitcoin.com/bitcoin_quantum_exposure" />
+  <meta name="referrer" content="no-referrer">
   <script>
     (function () {
       // Apply theme early so shared styles do not flash/fallback before dashboard_app.js initializes.
@@ -21,6 +22,18 @@
 
       const isLocalRuntime = ['localhost', '127.0.0.1', '::1'].includes(window.location.hostname);
       const isLiteMode = !isLocalRuntime;
+      if (window.self === window.top && !isLocalRuntime && location.protocol === 'https:') {
+        const page = new URL('../../bitcoin_quantum_exposure', location.href);
+        page.search = location.search;
+        page.hash = location.hash;
+        location.replace(page.href);
+        return;
+      }
+      if (isLocalRuntime) {
+        document.addEventListener('DOMContentLoaded', () => {
+          document.getElementById('frozenArchive').href = '../../quantum_exposure.html';
+        });
+      }
 
       if (window.self !== window.top) {
         document.documentElement.classList.add('embedded-dashboard');
@@ -3167,7 +3180,7 @@
     <section class="panel title-panel topbar">
       <div class="title-copy">
         <div class="title-row">
-          <h1>Bitcoin Quantum Exposure · v3</h1>
+          <h1>Bitcoin Quantum Exposure</h1>
           <div class="title-header-actions">
             <div class="info-wrap">
               <button type="button" class="info-btn" aria-label="About this dashboard" aria-describedby="quantumExposureInfoPopover">?</button>
@@ -3197,7 +3210,7 @@
             </button>
           </div>
         </div>
-        <p class="archive-notice"><strong>Public pilot.</strong> <a id="selectedBlockLink" hidden target="_blank" rel="noopener noreferrer"></a> <span id="historyCoverage"></span> Entity labels suggest associations and do not verify ownership. <span id="labelStatus" role="status"></span> <a href="/quantum_exposure">Frozen archive</a></p>
+        <p class="archive-notice"><a id="selectedBlockLink" hidden target="_blank" rel="noopener noreferrer"></a> <span id="historyCoverage"></span> Entity labels suggest associations and do not verify ownership. <span id="labelStatus" role="status"></span> <a id="frozenArchive" href="/quantum_exposure" target="_top">Frozen archive</a></p>
       </div>
       <div class="title-actions">
         <button
@@ -3555,6 +3568,6 @@
   </script>
   <script src="../shared/webapp_data_auto_refresh.js"></script>
   <script src="v3_transport.js?v=labels1"></script>
-  <script src="dashboard_app.js?v=labels1"></script>
+  <script src="dashboard_app.js?v=20261227-quantum"></script>
 </body>
 </html>

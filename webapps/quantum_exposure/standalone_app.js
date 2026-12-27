@@ -1,7 +1,11 @@
 (() => {
-  const STANDALONE_FILENAME = "quantum_exposure.png";
+  const CURRENT_SERIES = document.body.dataset.dashboardSlug === "bitcoin_quantum_exposure";
+  const SLUG = CURRENT_SERIES ? "bitcoin_quantum_exposure" : "quantum_exposure";
+  const STANDALONE_FILENAME = SLUG + ".png";
   const IMAGE_LIST_URL = "assets/image_list.json";
-  const DASHBOARD_URL = "webapps/quantum_exposure/dashboard.html";
+  const DASHBOARD_URL = CURRENT_SERIES
+    ? "webapps/quantum_exposure_v3/dashboard.html"
+    : "webapps/quantum_exposure/dashboard.html";
   const FAVORITES_STORAGE_KEY = "favorites";
   const MODAL_NAV_SNAPSHOT_KEY = "wsb_modal_nav_snapshot_v2";
   const MODAL_NAV_SNAPSHOT_VERSION = 3;
@@ -155,8 +159,8 @@
   function getStandalonePath() {
     const base = getPageBasePath();
     const path = IS_LOCAL_HOST
-      ? `${base}/quantum_exposure.html`
-      : `${base}/quantum_exposure`;
+      ? `${base}/${SLUG}.html`
+      : `${base}/${SLUG}`;
     return normalizeJoinedPath(path);
   }
 
@@ -171,6 +175,7 @@
   function getMainRouteUrl(filename) {
     const slug = slugFromFilename(filename);
     const localStandaloneBySlug = {
+      bitcoin_quantum_exposure: 'bitcoin_quantum_exposure.html',
       quantum_exposure: 'quantum_exposure.html',
       bip110_signaling: 'bip110_signaling.html',
       dca_cost_basis: 'dca_cost_basis.html',
@@ -190,12 +195,7 @@
       uoa: 'uoa.html',
     };
 
-    if (slug === "quantum_exposure") {
-      if (IS_LOCAL_HOST) {
-        return normalizeJoinedPath(`${getPageBasePath()}/quantum_exposure.html`);
-      }
-      return getStandalonePath();
-    }
+    if (slug === SLUG) return getStandalonePath();
 
     const base = getPageBasePath();
     if (IS_LOCAL_HOST) {
@@ -240,6 +240,7 @@
     const storedOrder = readDashboardGridOrder();
     if (!storedOrder.length) return list.slice();
     const orderIndex = new Map(storedOrder.map((filename, index) => [filename, index]));
+    if (!orderIndex.has('bitcoin_quantum_exposure.png')) orderIndex.set('bitcoin_quantum_exposure.png', -1);
     return list
       .map((item, index) => ({ item, index }))
       .sort((a, b) => {

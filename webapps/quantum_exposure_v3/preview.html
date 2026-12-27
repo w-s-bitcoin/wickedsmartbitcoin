@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <style id="wsb-early-black">html,body{background:#000;color:#f1f5f7;}:root[data-theme="light"],:root[data-theme="light"] body{background:#ffffff;color:#111827;}</style>
+    <title>Bitcoin Quantum Exposure Preview</title>
+  <script>
+    (function () {
+      try {
+        var stored = localStorage.getItem("quantum-research-dashboard-theme");
+        var theme = stored === "light" || stored === "dark"
+          ? stored
+          : "dark";
+        document.documentElement.dataset.theme = theme;
+      } catch (_) {
+        document.documentElement.dataset.theme = "dark";
+      }
+    })();
+  </script>
+  <style>
+    :root {
+      --bg: #000000;
+      --seg-never: #ef476f;
+      --seg-inactive: #ffd166;
+      --seg-active: #2a9d5b;
+      --seg-nonexposed: #8c8c8c;
+      --historical-current-marker: #3f3a34;
+    }
+
+    :root[data-theme="dark"] {
+      --seg-never: #ff6b8f;
+      --seg-inactive: #f7c95c;
+      --seg-active: #4fc37d;
+      --seg-nonexposed: #73808e;
+    }
+
+    :root[data-theme="light"] {
+      --bg: #ffffff;
+    }
+
+    html,
+    body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+    }
+
+    body {
+      display: flex;
+      align-items: stretch;
+      justify-content: stretch;
+    }
+
+    #historicalChart {
+      width: 100%;
+      height: 100%;
+      min-width: 0;
+      min-height: 0;
+    }
+
+    .historical-svg {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .seg-never { fill: var(--seg-never); }
+    .seg-inactive { fill: var(--seg-inactive); }
+    .seg-active { fill: var(--seg-active); }
+    .seg-nonexposed {
+      fill: var(--seg-nonexposed);
+      opacity: 0.52;
+      filter: saturate(0.75);
+    }
+  </style>
+</head>
+<body>
+  <div id="historicalChart" aria-label="Historical stacked supply chart preview"></div>
+  <script src="../shared/preview_shared.js?v=20261028-card-bottom"></script>
+  <script src="v3_transport.js?v=labels1"></script>
+  <script src="../quantum_exposure/preview_app.js?v=20261227-quantum" data-filename="bitcoin_quantum_exposure.png"></script>
+</body>
+</html>

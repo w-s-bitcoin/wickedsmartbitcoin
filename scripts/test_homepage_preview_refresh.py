@@ -167,6 +167,7 @@ STATIC_IMAGES = {
 }
 
 ALL_FILENAMES = [
+    "bitcoin_quantum_exposure.png",
     "quantum_exposure.png",
     "dca_cost_basis.png",
     "days_since_ath.png",
@@ -1366,6 +1367,19 @@ def test_homepage_integration(cdp: CdpSocket, server_port: int):
         timeout=90,
         description="all homepage previews ready",
     )
+    if not cdp.evaluate("""
+        (() => {
+          const name = 'bitcoin_quantum_exposure.png';
+          const card = rawImageList.find(item => item.filename === name);
+          const iframe = document.querySelector('iframe[data-filename="bitcoin_quantum_exposure.png"]');
+          const chart = iframe?.contentDocument?.querySelector('#historicalChart[data-preview-state="ready"]');
+          return card?.title === 'Bitcoin Quantum Exposure' && !card.archived
+            && chart?.querySelectorAll('svg path').length === 4
+            && getLocalStandaloneUrlForSlug('bitcoin_quantum_exposure') === 'bitcoin_quantum_exposure.html';
+        })()
+    """):
+        raise AssertionError("Bitcoin Quantum Exposure is missing its active card, filled preview or public route")
+
     wait_for(
         lambda: cdp.evaluate("""
           ['price_distribution.png', 'moving_average.png', 'dca_cost_basis.png', 'dca_comparison.png',

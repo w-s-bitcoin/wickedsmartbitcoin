@@ -1,6 +1,6 @@
-# Quantum Exposure v3 public pilot
+# Bitcoin Quantum Exposure
 
-The direct dashboard.html page tests publication of a small number of snapshots. It has no homepage card, weekly report or scheduled publisher. The older Quantum Exposure URL and block 961,000 snapshot remain frozen. The pilot does not establish a service level or a current chain tip.
+[Bitcoin Quantum Exposure](https://wickedsmartbitcoin.com/bitcoin_quantum_exposure) appears first on the homepage by default. Its card uses the same verified history as the dashboard and skips the full group list. The latest published snapshot can lag the chain tip. The [earlier series](https://wickedsmartbitcoin.com/quantum_exposure) is frozen at block 961,000.
 
 The selector and historical chart contain the same snapshots. They start at 10,000, advance by 10,000 blocks and end at the latest published block. A tip on a milestone appears once. The next publication keeps that milestone and replaces any intermediate tip. The historical view fills each supply category between its cumulative boundaries and connects snapshots with straight lines. Snapshots are evenly spaced so the latest one remains selectable. Hover or tap for a snapshot’s individual amounts. Dashed lines show unfiltered reference values when a filter narrows a category. Each summary includes the aggregate grid, corrections, metadata, versions and top 100. Only the latest offers full search. The frozen archive uses a different series and stays separate.
 
@@ -12,7 +12,7 @@ The exposure list shows entity labels and on-chain behavior separately. Search t
 
 The browser verifies a single versioned label catalog under `assets/` and joins it by exact group ID across all snapshots. It applies the same lookup after each refresh. A missing match stays blank. Behavior, balance and transaction proximity never transfer a name to a new group. If verification fails, the dashboard shows the exposure data with a label availability warning.
 
-The offline builder `scripts/build_quantum_v3_labels.py` reads the frozen public label set and uses the producer’s existing group identifiers. It rejects ambiguous rows and conflicting names. Keep the private alias file outside the site. Review a new catalog against the current publication before updating its digest and size in `v3_transport.js`. Ordinary block updates need no catalog rebuild.
+The offline builder for entity labels reads the frozen public label set and uses the producer’s existing group identifiers. It rejects ambiguous rows and conflicting names. Keep the private alias file outside the site. Review a new catalog against the current publication before updating its digest and size in the dashboard transport script. Ordinary block updates need no catalog rebuild.
 
 A block is eligible after the local node and read-only ingestion snapshot agree, inputs are settled, and the updater reconciles counts and satoshis. The manifest records the latest matching genesis-rooted audit separately. Records after that height have block checks only. This experimental measure uses observed script behavior and pseudonymous groups. It cannot identify owners or predict losses.
 

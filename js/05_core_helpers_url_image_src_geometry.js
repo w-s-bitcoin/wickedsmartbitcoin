@@ -393,6 +393,7 @@ function getVisualizationUrl(filename) {
     if (!slug) return `${base || ''}/`.replace(/\/{2,}/g, '/');
     if (location.hostname === 'localhost' || location.hostname === '127.0.0.1' || location.hostname === '::1') {
         const localStandaloneBySlug = {
+            bitcoin_quantum_exposure: 'bitcoin_quantum_exposure.html',
             quantum_exposure: 'quantum_exposure.html',
             dca_cost_basis: 'dca_cost_basis.html',
             days_since_ath: 'days_since_ath.html',
@@ -424,6 +425,7 @@ function getLocalStandaloneUrlForSlug(slugRaw) {
     const slug = String(slugRaw || '').trim().toLowerCase();
     if (!slug) return '';
     const localStandaloneBySlug = {
+        bitcoin_quantum_exposure: 'bitcoin_quantum_exposure.html',
         quantum_exposure: 'quantum_exposure.html',
         dca_cost_basis: 'dca_cost_basis.html',
         days_since_ath: 'days_since_ath.html',

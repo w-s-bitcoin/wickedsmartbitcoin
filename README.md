@@ -14,11 +14,11 @@ The [shared dashboard standards](webapps/DASHBOARD_STANDARDS.md) define chart,
 interaction, data, export, and review expectations for new work and incremental
 updates to older dashboards.
 
-**Quantum Exposure is deprecated and archived — 2026-10-06.** The dashboard
-remains in the homepage grid with an Archived badge and at its direct URL,
-with the frozen legacy snapshot at block **961000** and the
-[archived findings](quantum_exposure_findings.html). No new Quantum snapshots
-are scheduled, and the Quantum scheduler is not installed.
+[**Bitcoin Quantum Exposure**](https://wickedsmartbitcoin.com/bitcoin_quantum_exposure)
+opens from the first homepage card. It shows snapshots every 10,000 blocks
+and the latest published block. The [earlier series](quantum_exposure.html)
+and [archived findings](quantum_exposure_findings.html) remain available
+with the original snapshot frozen at block **961,000**.
 
 ## Run locally
 
@@ -286,6 +286,7 @@ is picked up by the next eligible deployment.
 | `/uoa` | Historical currency-pair comparisons in both directions |
 | `/bip110_signaling` | BIP-110 and historical SegWit signaling |
 | `/patoshi_pattern` | Early-block ExtraNonce patterns and Patoshi classifications |
+| `/bitcoin_quantum_exposure` | Bitcoin Quantum Exposure, historical supply and latest group search |
 | `/quantum_exposure` | Archived Quantum research dashboard, frozen at block 961000 |
 | `/casascius_explorer` | Physical coins/bars, mintage, redemption, and spend activity |
 | `/bitcoin_net_worth` | Personal asset/liability tracking with local persistence and optional encryption |

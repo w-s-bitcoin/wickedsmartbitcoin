@@ -1510,9 +1510,7 @@ function buildShareableDashboardUrl() {
   payload.r = isLiteMode() ? "lite" : "full";
   payload.a = state.archivedSnapshotsEnabled ? 1 : 0;
   payload.n = state.topExposuresVisibleCount;
-  const url = new URL(window.location.pathname, window.location.origin);
-  url.searchParams.set("state", window.WSBDashboardShare.encodeShareState(payload));
-  return url.toString();
+  return window.WSBDashboardShare.buildShareUrl({ slug: "bitcoin_quantum_exposure", state: payload });
 }
 
 function readFiltersFromUrl() {
@@ -2234,7 +2232,7 @@ function quantumSnapshotProvenance(snapshot = state.snapshotHeight) {
 function quantumMethodologyLabel(snapshot = state.snapshotHeight) {
   const provenance = quantumSnapshotProvenance(snapshot);
   return provenance.export_version === "quantum-csv-v2"
-    ? `Methodology: ${provenance.methodology_version || "Versioned group accounting"}`
+    ? "Exposure is counted by reporting group using public keys revealed on chain."
     : "Legacy snapshot: Values and activity labels are unreconciled with the current methodology.";
 }
 
@@ -8333,7 +8331,7 @@ function attachEvents() {
   if (runtimeModeToggleButton) {
     runtimeModeToggleButton.addEventListener("click", async () => {
       if (!IS_LOCAL_RUNTIME) {
-        // This pilot is served in ECO mode.
+        // Public pages use ECO mode.
         return;
       }
 

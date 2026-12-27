@@ -12,7 +12,7 @@ Read [`../AGENTS.md`](../AGENTS.md) for contributor safeguards and [`../README.m
 - `404.html`: production standalone shell (GitHub Pages fallback for clean routes)
 - Root `/<slug>.html` files: dedicated standalone modal shells that load a dashboard iframe through its local controller
 
-Current dashboard slugs: `bip110_signaling`, `bitcoin_dominance`, `bitcoin_net_worth`, `casascius_explorer`, `days_since_ath`, `dca_comparison`, `dca_cost_basis`, `eoe_growth`, `issuance_rate`, `mined_supply_price`, `price_distribution`, `moving_average`, `node_count`, `patoshi_pattern`, `quantum_exposure`, and `uoa`.
+Current dashboard slugs: `bip110_signaling`, `bitcoin_dominance`, `bitcoin_net_worth`, `bitcoin_quantum_exposure`, `casascius_explorer`, `days_since_ath`, `dca_comparison`, `dca_cost_basis`, `eoe_growth`, `issuance_rate`, `mined_supply_price`, `price_distribution`, `moving_average`, `node_count`, `patoshi_pattern`, `quantum_exposure`, and `uoa`.
 
 ### URL behavior
 
@@ -22,7 +22,7 @@ Current dashboard slugs: `bip110_signaling`, `bitcoin_dominance`, `bitcoin_net_w
 - Embedded dashboard: `/webapps/<slug>/dashboard.html`
 - Home page remains `/`
 
-Use an HTTP server for local work. Python's static server does not reproduce GitHub Pages' clean-route fallback behavior. Quantum Exposure also redirects direct top-level dashboard opens on `localhost` through the generic shell; `127.0.0.1` can be used to inspect its dashboard document directly.
+Use an HTTP server for local work. Python's static server does not reproduce GitHub Pages' clean-route fallback behavior. The archived Quantum Exposure page also redirects direct top-level dashboard opens on `localhost` through the generic shell; `127.0.0.1` can be used to inspect its dashboard document directly.
 
 ## Script Load Order
 

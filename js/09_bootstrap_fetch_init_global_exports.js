@@ -242,6 +242,7 @@ fetch(IMAGE_LIST_URL)
     .then(res => res.json())
     .then(data => {
         const dashboardFilenames = new Set([
+            'bitcoin_quantum_exposure.png',
             'casascius_explorer.png',
             'bitcoin_net_worth.png',
             'quantum_exposure.png',

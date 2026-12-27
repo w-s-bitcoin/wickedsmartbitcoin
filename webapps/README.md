@@ -20,6 +20,7 @@ Current dashboards:
 - `casascius_explorer/`: physical Bitcoin collectibles, balances, and redemption activity
 - `bitcoin_net_worth/`: interactive net worth tracker with demo/live modes, snapshot history, and optional encryption
 - `uoa/`: unit-of-account dashboard showing Bitcoin and fiat currency conversions
+- [Bitcoin Quantum Exposure](../bitcoin_quantum_exposure.html) shows public key exposure every 10,000 blocks and at the latest published block. It shares its standalone controller and preview renderer with the archive.
 - `quantum_exposure/`: archived research dashboard retained at its direct URL and in the homepage grid; analysis and publication are retired
 
 Each dashboard folder may contain both:
@@ -517,6 +518,7 @@ Every `standalone_bootstrap.js` contains a `localStandaloneBySlug` map used for 
 
 ```javascript
 const localStandaloneBySlug = {
+  bitcoin_quantum_exposure: 'bitcoin_quantum_exposure.html',
   quantum_exposure: 'quantum_exposure.html',
   bip110_signaling: 'bip110_signaling.html',
   dca_cost_basis: 'dca_cost_basis.html',

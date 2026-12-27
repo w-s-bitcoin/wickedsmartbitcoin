@@ -2,6 +2,11 @@
  * GRID: LAYOUT + FILTER/RENDER
  * =========================== */
 const DASHBOARD_CARD_PREVIEW_SPECS = Object.freeze({
+  'bitcoin_quantum_exposure.png': {
+    url: 'webapps/quantum_exposure_v3/preview.html?v=20261227-quantum',
+    width: 1280,
+    height: 720,
+  },
   'quantum_exposure.png': {
     url: 'webapps/quantum_exposure/preview.html?v=20261028-card-bottom',
     width: 1280,
@@ -239,6 +244,7 @@ function applyStoredDashboardGridOrder(list) {
   const storedOrder = readDashboardGridOrder();
   if (!storedOrder.length) return list.slice();
   const orderIndex = new Map(storedOrder.map((filename, index) => [filename, index]));
+  if (!orderIndex.has('bitcoin_quantum_exposure.png')) orderIndex.set('bitcoin_quantum_exposure.png', -1);
   return list
     .map((item, index) => ({ item, index }))
     .sort((a, b) => {

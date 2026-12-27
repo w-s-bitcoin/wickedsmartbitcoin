@@ -1,5 +1,7 @@
 (function () {
   const AUTO_REFRESH_MS = 60000;
+  const filename = document.currentScript?.dataset.filename || 'quantum_exposure.png';
+  const milestones = filename === 'bitcoin_quantum_exposure.png';
 
   const state = {
     installedSignature: null,
@@ -191,9 +193,11 @@
     const yMaxSats = Math.max(maxTotal / Math.max(1 - clearanceRatio, 0.08), 1);
     const yAt = (value) => margin.top + (1 - value / yMaxSats) * plotHeight;
 
-    const pointsWithIndex = points.map((point) => ({
+    const pointsWithIndex = points.map((point, index) => ({
       ...point,
-      x: xAtHeight(point.snapshotHeight),
+      x: milestones
+        ? margin.left + (index / Math.max(points.length - 1, 1)) * plotWidth
+        : xAtHeight(point.snapshotHeight),
     }));
 
     const nonExposedPath = areaPath(
@@ -240,7 +244,9 @@
     if (Number(marker.format) === 2 && (!/^generations\/[a-zA-Z0-9_./-]+$/.test(path) || path.split('/').includes('..'))) {
       throw new Error('Quantum preview has an invalid immutable artifact path.');
     }
-    const response = await context.fetchFresh(`webapp_data/${path}`);
+    const response = milestones
+      ? await window.QuantumV3Transport.fetchArtifact('historical_eco.csv', artifact, context.fetchFresh)
+      : await context.fetchFresh(`webapp_data/${path}`);
     const csvText = await response.text();
     const rows = parseCsv(csvText);
     return {
@@ -314,6 +320,12 @@
       previousHeight = snapshot;
     }
 
+    if (milestones) {
+      const step = 10000;
+      if (marker.history_step !== step || rows.length !== 160 * snapshotHeights.length ||
+          snapshotHeights.length !== Math.ceil(marker.snapshot_blockheight / step) ||
+          snapshotHeights.slice(0, -1).some((height, index) => height !== (index + 1) * step)) return false;
+    }
     if (snapshotHeights[0] !== Number(artifact.first_snapshot)) return false;
     if (snapshotHeights[snapshotHeights.length - 1] !== Number(artifact.latest_snapshot)) return false;
     if (Number(artifact.latest_snapshot) !== Number(marker.snapshot_blockheight)) return false;
@@ -338,7 +350,7 @@
       onThemeChanged: () => dataRefresher?.requestPresent('theme'),
     });
     dataRefresher = window.WSBPreviewShared?.createDataRefresher({
-      filename: 'quantum_exposure.png',
+      filename,
       urls: ['webapp_data/published_generation.json'],
       intervalMs: AUTO_REFRESH_MS,
       getInstalledSignature: () => state.installedSignature,
@@ -371,6 +383,6 @@
   } catch (error) {
     console.error(error);
     if (document.visibilityState === 'visible') render();
-    window.WSBPreviewShared?.markReady?.({ filename: 'quantum_exposure.png', available: false });
+    window.WSBPreviewShared?.markReady?.({ filename, available: false });
   }
 }());
