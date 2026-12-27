@@ -1,12 +1,12 @@
 {
-  "generated_utc": "2026-12-27T02:02:59.807010+00:00",
+  "generated_utc": "2026-12-27T17:02:48.459497+00:00",
   "source": {
     "path": "assets/daily_price.csv",
     "start_date": "2011-06-05",
     "latest_date": "2026-12-27",
-    "latest_timestamp_utc": "2026-12-27T02:00:00+00:00",
-    "latest_block_height": 981776,
-    "latest_price": 49240.5,
+    "latest_timestamp_utc": "2026-12-27T17:00:00+00:00",
+    "latest_block_height": 981869,
+    "latest_price": 49869.2,
     "duration_days": 5685
   },
   "settings": {
@@ -18,17 +18,17 @@
   "kpis": {
     "daily_dca": {
       "name": "daily_dca",
-      "current_basis": 49240.5,
+      "current_basis": 49869.2,
       "current_return_pct": 0.0,
       "invested_usd": 1.0,
-      "btc_accum": 2.0308485900833664e-05,
+      "btc_accum": 2.0052457228108735e-05,
       "purchase_count": 1,
       "days_ago": 1
     },
     "weekly_dca": {
       "name": "weekly_dca",
       "current_basis": 49900.80000000001,
-      "current_return_pct": -1.3232252789534638,
+      "current_return_pct": -0.06332563806594903,
       "invested_usd": 1.0,
       "btc_accum": 2.0039758881621134e-05,
       "purchase_count": 1,
@@ -37,7 +37,7 @@
     "monthly_dca": {
       "name": "monthly_dca",
       "current_basis": 59567.8,
-      "current_return_pct": -17.33705122566219,
+      "current_return_pct": -16.28161523507668,
       "invested_usd": 1.0,
       "btc_accum": 1.6787593297049748e-05,
       "purchase_count": 1,
@@ -69,7 +69,7 @@
   "schema_version": 1,
   "artifact": {
     "path": "webapp_data/daily_dca.csv",
-    "sha256": "aad00f9e5a17a29b865facbc6bbe959f5130cd446ca05d0b1110f09f6087efff",
+    "sha256": "43115fa80a182be803db97a4fa3c6704d71a5864dc762bcec1f67839adc6dbe1",
     "rows": 5685,
     "first_date": "2011-06-05",
     "latest_date": "2026-12-27"
