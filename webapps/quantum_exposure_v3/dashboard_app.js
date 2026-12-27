@@ -5424,7 +5424,10 @@ function identityTagPassesFilters(selectedIdentityTags, identityValue) {
 }
 
 // Keep these behaviors available as filters. The row already shows UTXOs and spend activity.
-const REDUNDANT_EXPOSURE_TAGS = new Set(["One open output", "Multiple open outputs", "Prior spend"]);
+const REDUNDANT_EXPOSURE_TAGS = new Set([
+  "One open output", "Multiple open outputs", "100+ open outputs",
+  "Prior spend", "No observed spend",
+]);
 
 let _lastTopExposuresRows = null;
 let _lastTopExposuresVisibleCount = 0;
