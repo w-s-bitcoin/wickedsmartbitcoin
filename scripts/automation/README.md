@@ -1,13 +1,13 @@
 # Production data automation
 
-**Quantum is deprecated and archived — 2026-10-06.** Its scheduler is not
+**The original Quantum dashboard was archived on 2026-10-06.** Its scheduler is not
 installed, and the external block-ingestion hook has been removed. The published
 legacy snapshot is frozen at **961000**; no validated v2 snapshot was published.
 The incomplete v2 projection stopped at anchor **962000**, with **262,192,306**
 processed occurrences and creation cursor height **378478**. See the
-[archived findings](../../quantum_exposure_findings.html). Quantum commands and
-installation instructions below are historical reference only. Do not run them
-or reconnect Quantum to production automation without a new project decision.
+[archived findings](../../quantum_exposure_findings.html). Keep the original
+scheduler and ingestion hooks disabled. The [current dashboard](#per-block-quantum-publication)
+has a separate producer.
 
 Production entry points use the independent `wickedsmartbitcoin-production`
 clone on `main`. The ordinary `wickedsmartbitcoin` folder is for development. The retired Quantum worker
@@ -31,16 +31,31 @@ ingestion. The retained worker and delivery code are inactive archive material.
 The [Quantum operating guide](../../webapps/quantum_exposure/pipeline/OPERATIONS_V2.md)
 documents the old design and its unfinished acceptance status.
 
-## Optional v3 publication trial
+## Per-block Quantum publication
 
 The regular onchain runner can pick up an independently prepared v3 export
 after issuance and Casascius succeed. The first phase, hourly work and
 Patoshi-only reconciliation are unchanged. There is no extra push. The
-frozen Quantum archive and the v3 pilot have separate paths.
+frozen Quantum archive and the current dashboard have separate paths.
+
+The dedicated user LaunchAgent `com.wickedsmartbitcoin.quantum` runs
+independently at background priority. It compares the local node with a
+settled read-only database snapshot and retains 144 blocks for rollback.
+After preparing a complete export it opens a short handoff for that height
+alone. The agent keeps running across blocks and logins. The onchain
+publisher never waits for it to finish. If the handoff is late, mismatched
+or incomplete, the other dashboards proceed and Quantum keeps the last
+complete generation. The next snapshot includes intervening blocks.
+
+The private service directory is under `onchain/quantum-v3/service`.
+See its operating notes for health, catch-up and suspension. Keep that
+directory, observations, private mappings and the store outside the site.
 
 The handoff is off unless an owner-only `onchain/quantum-v3/per-block`
 directory beside the repositories contains a valid `window.json`.
-Its `start` and `end` are Unix seconds. Ordinary trials remain limited to
+Its `start` and `end` are Unix seconds. The permanent producer sets
+`base` to one below the prepared height and `last` to that height.
+Ordinary trials remain limited to
 six heights above `base` through `last` and two hours. An explicit
 `mode` of `checkpoint-cycle` requires exactly 24 eligible heights and
 expires within eight hours. A full checkpoint at `base + 1` anchors

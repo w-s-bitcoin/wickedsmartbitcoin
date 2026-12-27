@@ -89,7 +89,10 @@ for (const [page,spec] of index.pages.entries()) {
   assert.equal(items.length, Math.min(model.PAGE,index.count-offset));
   for (const [row,info] of items) {
     assert.deepEqual(row,rows[offset++]);
-    const token = book.tokens[row[4]];
+    const token = row[4] === -1 ? info[5] : book.tokens[row[4]];
+    assert.match(token, /^[a-f0-9]{32}$/);
+    assert.equal(info.length,row[4] === -1 ? 6 : 5);
+    if (row[4] === -1) assert.ok(!book.entries[token]);
     const key = "group-"+token;
     const original = byId.get(key);
     assert.ok(original && byId.delete(key), "unexpected or duplicate record");
@@ -110,9 +113,16 @@ for (const [page,spec] of index.pages.entries()) {
       assert.equal(part.sats,supply[k]);
       assert.equal(part.count,utxos[k]);
     }
-    assert.deepEqual(info.slice(1), [Number(original.first_exposed_blockheight || -1),
+    assert.deepEqual(info.slice(1,5), [Number(original.first_exposed_blockheight || -1),
       Number(original.first_exposed_unix_time),Number(original.last_spend_blockheight),Number(original.last_spend_unix_time)]);
-    const expected = families.map(k=>book.entries[token][k]).sort();
+    const additions = JSON.parse(original.explorer_destinations || "{}");
+    for (const [type,value] of Object.entries(additions)) {
+      assert.ok(families.includes(type));
+      if (book.entries[token]?.[type]) assert.equal(book.entries[token][type],value);
+    }
+    const expected = families.map(k=>book.entries[token]?.[k] || additions[k]).sort();
+    assert.ok(expected.length && expected.every(Boolean));
+    assert.deepEqual(model.searchFields(row,info,index.entities,book.tokens)[0],key);
     assert.deepEqual([...info[0]].sort(),expected);
     const rank = offset - 1;
     const terms = [original.display_group_ids, ...info[0].map(t=>t.replace(/^sha256:/, "")),

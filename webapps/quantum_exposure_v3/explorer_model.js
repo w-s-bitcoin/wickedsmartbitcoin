@@ -48,7 +48,8 @@ function routes(value) {
 // Each ranked row has its own interval. Gaps keep separate fields from
 // matching across a boundary. Even repeated pairs retain their positions.
 function searchFields(row, info, entities, tokens) {
-  const token = tokens[row[4]];
+  // New funded groups have no ordinal in the fixed destination catalog.
+  const token = row[4] === -1 ? info[5] : tokens[row[4]];
   return [
     token ? "group-" + token : "",
     ...info[0].map(value => value.replace(/^sha256:/, "")),
@@ -284,9 +285,19 @@ function compile(raw, timestamp, addressBook, labels) {
         || count !== Number(item.exposed_utxo_count) || activity(age, 1) !== item.spend_activity) {
       throw new Error("Inconsistent exposure row");
     }
-    const addresses = ids(addressBook.entries[token], mask);
-    records.push({sats, row, info: [addresses, Number(item.first_exposed_blockheight || -1),
-      Number(item.first_exposed_unix_time), Number(item.last_spend_blockheight), Number(item.last_spend_unix_time)]});
+    let entries = addressBook.entries[token];
+    if (item.explorer_destinations) {
+      const extra = JSON.parse(item.explorer_destinations);
+      for (const [type, value] of Object.entries(extra)) {
+        if (!families.includes(type) || !/^(?:[a-zA-Z0-9]{14,130}|sha256:[a-f0-9]{64})$/.test(value)
+            || (entries?.[type] && entries[type] !== value)) throw new Error("Invalid destination supplement");
+      }
+      entries = {...entries, ...extra};
+    }
+    const info = [ids(entries, mask), Number(item.first_exposed_blockheight || -1),
+      Number(item.first_exposed_unix_time), Number(item.last_spend_blockheight), Number(item.last_spend_unix_time)];
+    if (row[4] === -1) info.push(token);
+    records.push({sats, row, info});
     const key = [min, age, mask].join(",");
     if (!grid.has(key)) grid.set(key, [min, age, mask, 0, {}, ...families.flatMap(k => [bit(k), 0, 0])]);
     const cell = grid.get(key);

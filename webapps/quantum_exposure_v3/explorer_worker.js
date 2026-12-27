@@ -1,4 +1,4 @@
-import "./explorer_model.js?v=2";
+import "./explorer_model.js?v=links";
 import "./v3_transport.js?v=unified2";
 const model = self.QuantumExplorer;
 const wire = self.QuantumV3Transport;

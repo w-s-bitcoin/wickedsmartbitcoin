@@ -4137,9 +4137,17 @@ function explorerIdsFor(row, provenance) {
   const token = /^group-([0-9a-f]{32})$/.exec(row.display_group_ids)?.[1];
   if (!token) return [];
   const { summary, detail } = state.destinationCatalogs;
-  const catalog = summary?.entries[token] ? summary : detail;
+  const catalog = summary?.entries[token] ? summary : (detail || summary);
   if (!catalog || catalog.grouping_version !== provenance?.grouping_version) return [];
-  const entries = catalog.entries[token];
+  let entries = catalog.entries[token];
+  if (row.explorer_destinations) {
+    let extra;
+    try { extra = JSON.parse(row.explorer_destinations); } catch { return []; }
+    if (!extra || Object.entries(extra).some(([type, value]) =>
+      !EXPLORER_ORDER.includes(type) || typeof value !== "string" || !mempoolAddressUrl(value)
+      || (entries?.[type] && entries[type] !== value))) return [];
+    entries = {...entries, ...extra};
+  }
   if (!entries) return [];
   const supply = getRowSupplyByScriptType(row);
   const ids = EXPLORER_ORDER.filter(type => supply[type] > 0).map(type => entries[type]);
@@ -4421,7 +4429,7 @@ function syncExplorer(filters) {
     updateTopExposures();
   }
   try {
-    explorer.worker ||= new Worker("explorer_worker.js?v=2", {type: "module"});
+    explorer.worker ||= new Worker("explorer_worker.js?v=links", {type: "module"});
     requestPage(explorer.worker, request, id, receive);
   } catch (err) {
     receive({error: err.message});
@@ -4436,7 +4444,7 @@ async function prepareExplorer(manifest) {
   if (isLatestSnapshotSelected() && !request) throw new Error("Incomplete exposure publication");
   const signature = explorerSignature(request);
   if (!signature) return {signature, result: null};
-  const worker = new Worker("explorer_worker.js?v=2", {type: "module"});
+  const worker = new Worker("explorer_worker.js?v=links", {type: "module"});
   try {
     const result = await new Promise((resolve, reject) => {
       const timeout = setTimeout(() => reject(new Error("Exposure refresh timeout")), 175000);
