@@ -3348,13 +3348,29 @@ function formatHistoricalYAxisLabelFromSats(satsValue, unitBtc) {
   return `${formatInt(Math.round(snappedBtc))} BTC`;
 }
 
-// Give each milestone and the current block one selectable column.
-function areaPath(points, xAt, yLowerAt, yUpperAt) {
-  return points.map(point => {
-    const left = xAt(point) - point.halfWidth;
-    const right = xAt(point) + point.halfWidth;
-    return `M ${left} ${yLowerAt(point)} V ${yUpperAt(point)} H ${right} V ${yLowerAt(point)} Z`;
-  }).join(" ");
+// Connect the measured cumulative totals with straight segments. Draw higher
+// layers first so a zero-valued layer never hides the line beneath it.
+function historicalStackedLines(points, yAt, { showFilteredOnly, showNonExposed }) {
+  const lines = [];
+  const addLine = (name, top, reference = false) => {
+    const vertices = points.map(point => `${point.x} ${yAt(point[top])}`);
+    const path = vertices.length === 1 ? `M ${vertices[0]} l 0 0` : `M ${vertices.join(" L ")}`;
+    lines.push(`<path class="historical-line line-${name}${reference ? " is-reference" : ""}" d="${path}"></path>`);
+  };
+
+  if (showNonExposed) addLine("total", "totalTop");
+  // Stack the selection independently so hiding the comparison lines
+  // changes the scale but never the selected totals.
+  const addLayer = (name, amount, fullTop, filteredTop) => {
+    if (!showFilteredOnly && points.some(point => point[filteredTop] !== point[fullTop])) {
+      addLine(name, fullTop, true);
+    }
+    if (points.some(point => point[amount] > 0)) addLine(name, filteredTop);
+  };
+  addLayer("active", "filteredActive", "activeTop", "activeFilteredTop");
+  addLayer("inactive", "filteredInactive", "inactiveTop", "inactiveFilteredTop");
+  addLayer("never", "filteredNever", "neverTop", "neverFilteredTop");
+  return lines.join("");
 }
 
 function resetHistoricalSeriesState() {
@@ -3854,11 +3870,6 @@ function buildHistoricalStackedData(filters) {
       filteredNever: Math.min(filteredNever, fullNever),
       filteredInactive: Math.min(filteredInactive, fullInactive),
       filteredActive: Math.min(filteredActive, fullActive),
-      spendHighlighted: {
-        never_spent: showAllSpends || spendFilterSet.has("never_spent"),
-        inactive: showAllSpends || spendFilterSet.has("inactive"),
-        active: showAllSpends || spendFilterSet.has("active"),
-      },
     };
   });
 
@@ -4105,7 +4116,6 @@ function renderHistoricalStackedChart(filters) {
     return;
   }
 
-  const maxTotal = Math.max(...points.map((point) => point.totalSupplySats), 1);
   const minHeight = Math.min(...points.map((point) => Number.parseInt(point.snapshot, 10) || 0));
   const maxHeight = Math.max(...points.map((point) => Number.parseInt(point.snapshot, 10) || 0));
 
@@ -4122,14 +4132,15 @@ function renderHistoricalStackedChart(filters) {
   const plotWidth = Math.max(width - margin.left - margin.right, 80);
   const plotHeight = Math.max(height - margin.top - margin.bottom, 56);
 
-  const blockWidth = plotWidth / points.length;
-  const columns = new Map(points.map((point, i) => [Number(point.snapshot), i]));
-  const xAtHeight = h => margin.left + (columns.get(h) + 0.5) * blockWidth;
+  // Use one equal hit target per snapshot, including a tip close to a milestone.
+  const spacing = plotWidth / points.length;
+  const snapshotIndex = new Map(points.map((point, i) => [Number(point.snapshot), i]));
+  const xAtHeight = h => margin.left + (snapshotIndex.get(h) + 0.5) * spacing;
 
   const { showNonExposed, showFilteredOnly } = getSupplyDisplayFlags();
 
   // Compute per-point stacked tops first (only depends on xAtHeight, not yAt).
-  const pointsWithIndex = points.map((point, index) => {
+  const stackedPoints = points.map(point => {
     const snapshotHeight = Number.parseInt(point.snapshot, 10) || 0;
     const neverTop = point.fullNever;
     const inactiveTop = neverTop + point.fullInactive;
@@ -4138,17 +4149,13 @@ function renderHistoricalStackedChart(filters) {
 
     // Filtered stacking: only show filtered amounts
     const neverFilteredTop = point.filteredNever;
-    const inactiveFilteredTop = point.filteredNever + point.filteredInactive;
-    const activeFilteredTop = point.filteredNever + point.filteredInactive + point.filteredActive;
-    const inactiveFilteredAnchoredTop = neverTop + point.filteredInactive;
-    const activeFilteredAnchoredTop = inactiveTop + point.filteredActive;
+    const inactiveFilteredTop = neverFilteredTop + point.filteredInactive;
+    const activeFilteredTop = inactiveFilteredTop + point.filteredActive;
 
     return {
       ...point,
-      index,
       snapshotHeight,
       x: xAtHeight(snapshotHeight),
-      halfWidth: Math.max(blockWidth * 0.47, blockWidth / 2 - 0.7),
       neverTop,
       inactiveTop,
       activeTop,
@@ -4156,8 +4163,6 @@ function renderHistoricalStackedChart(filters) {
       neverFilteredTop,
       inactiveFilteredTop,
       activeFilteredTop,
-      inactiveFilteredAnchoredTop,
-      activeFilteredAnchoredTop,
     };
   });
 
@@ -4171,13 +4176,13 @@ function renderHistoricalStackedChart(filters) {
   if (showFilteredOnly) {
     // When showing filtered only, max is the sum of all filtered amounts at highest point
     maxStackSats = Math.max(
-      ...pointsWithIndex.map((p) => p.activeFilteredTop),
+      ...stackedPoints.map((p) => p.activeFilteredTop),
       1
     );
   } else {
     // Original behavior: show non-exposed if enabled, otherwise just exposed
     maxStackSats = Math.max(
-      ...pointsWithIndex.map((p) => (showNonExposed ? p.totalTop : p.activeTop)),
+      ...stackedPoints.map((p) => (showNonExposed ? p.totalTop : p.activeTop)),
       1
     );
   }
@@ -4234,7 +4239,7 @@ function renderHistoricalStackedChart(filters) {
     .join("");
 
   const xTicks = [minHeight];
-  for (const {snapshotHeight: h} of pointsWithIndex) {
+  for (const {snapshotHeight: h} of stackedPoints) {
     if (h % 100000 === 0 && xAtHeight(h) - xAtHeight(xTicks[xTicks.length - 1]) >= 78
         && xAtHeight(maxHeight) - xAtHeight(h) >= 78) xTicks.push(h);
   }
@@ -4245,79 +4250,9 @@ function renderHistoricalStackedChart(filters) {
     return `<text class="historical-tick-label" x="${x}" y="${xTickLabelY}" text-anchor="middle">${formatInt(h)}</text>`;
   }).join("");
 
-  const nonExposedBasePath = areaPath(
-    pointsWithIndex,
-    (point) => point.x,
-    (point) => yAt(point.activeTop),
-    (point) => yAt(point.totalTop)
-  );
-  const neverBasePath = areaPath(
-    pointsWithIndex,
-    (point) => point.x,
-    () => yAt(0),
-    (point) => yAt(point.neverTop)
-  );
-  const inactiveBasePath = areaPath(
-    pointsWithIndex,
-    (point) => point.x,
-    (point) => yAt(point.neverTop),
-    (point) => yAt(point.inactiveTop)
-  );
-  const activeBasePath = areaPath(
-    pointsWithIndex,
-    (point) => point.x,
-    (point) => yAt(point.inactiveTop),
-    (point) => yAt(point.activeTop)
-  );
-
-  // Filtered-only paths: stacked filtered amounts
-  const neverFilteredBasePath = areaPath(
-    pointsWithIndex,
-    (point) => point.x,
-    () => yAt(0),
-    (point) => yAt(point.neverFilteredTop)
-  );
-  const inactiveFilteredBasePath = areaPath(
-    pointsWithIndex,
-    (point) => point.x,
-    (point) => yAt(point.neverFilteredTop),
-    (point) => yAt(point.inactiveFilteredTop)
-  );
-  const activeFilteredBasePath = areaPath(
-    pointsWithIndex,
-    (point) => point.x,
-    (point) => yAt(point.inactiveFilteredTop),
-    (point) => yAt(point.activeFilteredTop)
-  );
-
-  // Choose paths based on display mode
-  const displayNeverPath = showFilteredOnly ? neverFilteredBasePath : neverBasePath;
-  const displayInactivePath = showFilteredOnly ? inactiveFilteredBasePath : inactiveBasePath;
-  const displayActivePath = showFilteredOnly ? activeFilteredBasePath : activeBasePath;
-  const displayNonExposedPath = (showNonExposed && !showFilteredOnly) ? nonExposedBasePath : null;
-
-  const neverOverlayPath = areaPath(
-    pointsWithIndex,
-    (point) => point.x,
-    () => yAt(0),
-    (point) => yAt(point.neverFilteredTop)
-  );
-  const inactiveOverlayPath = areaPath(
-    pointsWithIndex,
-    (point) => point.x,
-    (point) => yAt(showFilteredOnly ? point.neverFilteredTop : point.neverTop),
-    (point) => yAt(showFilteredOnly ? point.inactiveFilteredTop : point.inactiveFilteredAnchoredTop)
-  );
-  const activeOverlayPath = areaPath(
-    pointsWithIndex,
-    (point) => point.x,
-    (point) => yAt(showFilteredOnly ? point.inactiveFilteredTop : point.inactiveTop),
-    (point) => yAt(showFilteredOnly ? point.activeFilteredTop : point.activeFilteredAnchoredTop)
-  );
-
   const selectedSnapshotHeight = Number.parseInt(state.snapshotHeight, 10);
   const selectedPoint = Number.isFinite(selectedSnapshotHeight)
-    ? pointsWithIndex.find((point) => point.snapshotHeight === selectedSnapshotHeight)
+    ? stackedPoints.find((point) => point.snapshotHeight === selectedSnapshotHeight)
     : null;
 
   const currentMarker = selectedPoint
@@ -4352,15 +4287,7 @@ function renderHistoricalStackedChart(filters) {
       ${gridLines}
       ${axisLines}
 
-      <path class="historical-area-base seg-never" d="${displayNeverPath}"></path>
-      <path class="historical-area-base seg-inactive" d="${displayInactivePath}"></path>
-      <path class="historical-area-base seg-active" d="${displayActivePath}"></path>
-      ${displayNonExposedPath ? `<path class="historical-area-base seg-nonexposed" d="${displayNonExposedPath}"></path>` : ""}
-
-      <path class="historical-area-overlay seg-never ${pointsWithIndex.some((point) => point.spendHighlighted.never_spent) ? "" : "is-faded"}" d="${neverOverlayPath}"></path>
-      <path class="historical-area-overlay seg-inactive ${pointsWithIndex.some((point) => point.spendHighlighted.inactive) ? "" : "is-faded"}" d="${inactiveOverlayPath}"></path>
-      <path class="historical-area-overlay seg-active ${pointsWithIndex.some((point) => point.spendHighlighted.active) ? "" : "is-faded"}" d="${activeOverlayPath}"></path>
-
+      ${historicalStackedLines(stackedPoints, yAt, { showFilteredOnly, showNonExposed })}
       ${currentMarker}
 
       <line id="historicalHoverLine" class="historical-hover-line" x1="${margin.left}" y1="${margin.top}" x2="${margin.left}" y2="${margin.top + plotHeight}" visibility="hidden"></line>
@@ -4408,17 +4335,8 @@ function renderHistoricalStackedChart(filters) {
     const rect = svg.getBoundingClientRect();
     const xInSvg = ((event.clientX - rect.left) / rect.width) * width;
 
-    let nearest = pointsWithIndex[0];
-    let bestDist = Math.abs(xInSvg - nearest.x);
-    for (let i = 1; i < pointsWithIndex.length; i += 1) {
-      const dist = Math.abs(xInSvg - pointsWithIndex[i].x);
-      if (dist < bestDist) {
-        nearest = pointsWithIndex[i];
-        bestDist = dist;
-      }
-    }
-
-    return bestDist <= blockWidth / 2 ? nearest : null;
+    const index = Math.floor((xInSvg - margin.left) / spacing);
+    return stackedPoints[Math.max(0, Math.min(index, stackedPoints.length - 1))];
   };
 
   const showHoverForEvent = (event) => {
@@ -4557,26 +4475,26 @@ function updateScriptPanelModeUi() {
     supplyModeSelect.value = mode;
   }
 
-  if (state.scriptPanelMode === "historical") {
+  const historical = state.scriptPanelMode === "historical";
+  document.getElementById("scriptPanel")?.classList.toggle("is-historical", historical);
+  if (historical) {
     title.textContent = "Historical Stacked Supply";
     toggle.dataset.mode = "historical";
     toggle.setAttribute("aria-pressed", "true");
     setCustomTooltip(toggle, "Switch to script type supply bars");
-    if (legendLine1) legendLine1.textContent = "X-axis = block height";
+    if (legendLine1) legendLine1.textContent = "Each line adds a category to the ones below it. Hover or tap for individual amounts.";
     if (legendLine2) {
       if (showFilteredOnly) {
-        legendLine2.textContent = "Y-axis = BTC, stack = filtered spend activity amounts";
+        legendLine2.textContent = "The top line shows the filtered supply in BTC.";
       } else {
-        legendLine2.textContent = showNonExposed
-          ? "Y-axis = BTC, top of stack = total supply"
-          : "Y-axis = BTC, top of stack = exposed supply";
+        legendLine2.textContent = `The top line shows ${showNonExposed ? "total" : "exposed"} supply in BTC. Dashed lines show unfiltered values.`;
       }
     }
   } else {
     title.textContent = "Script Type Supply Bars";
     toggle.dataset.mode = "bars";
     toggle.setAttribute("aria-pressed", "false");
-    setCustomTooltip(toggle, "Switch to historical stacked chart");
+    setCustomTooltip(toggle, "Switch to historical stacked lines");
     if (legendLine1) legendLine1.textContent = "";
     if (legendLine2) {
       if (showFilteredOnly) {
@@ -4591,6 +4509,8 @@ function updateScriptPanelModeUi() {
 
   if (nonExposedLegend) {
     nonExposedLegend.style.display = showNonExposed ? "" : "none";
+    const label = nonExposedLegend.querySelector(".non-exposed-label");
+    if (label) label.textContent = historical ? "Total supply" : "Non-exposed";
   }
 }
 

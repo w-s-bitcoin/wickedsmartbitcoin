@@ -1923,36 +1923,45 @@
       stroke-width: 1.2;
     }
 
-    .historical-area-base {
-      opacity: 0.3;
-      filter: saturate(0.72);
+    .historical-line {
+      fill: none;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      pointer-events: none;
     }
 
-    .historical-area-overlay {
+    .historical-line.line-never { stroke: var(--seg-never); }
+    .historical-line.line-inactive { stroke: var(--seg-inactive); }
+    .historical-line.line-active { stroke: var(--seg-active); }
+    .historical-line.line-total { stroke: var(--non-exposed-label); }
+
+    :root[data-theme="light"] #scriptPanel.is-historical {
+      --seg-inactive: var(--tag-inactive-ink);
+    }
+
+    #scriptPanel.is-historical .non-exposed-label {
       opacity: 1;
+      filter: none;
     }
 
-    .historical-svg .seg-never {
-      fill: var(--seg-never);
+    #scriptPanel.is-historical .bar-legend-colors strong {
+      white-space: nowrap;
     }
 
-    .historical-svg .seg-inactive {
-      fill: var(--seg-inactive);
+    #scriptPanel.is-historical .bar-legend-colors strong::before {
+      content: "";
+      display: inline-block;
+      width: 14px;
+      border-top: 2px solid currentColor;
+      margin-right: 5px;
+      vertical-align: middle;
     }
 
-    .historical-svg .seg-active {
-      fill: var(--seg-active);
-    }
-
-    .historical-svg .seg-nonexposed {
-      fill: var(--seg-nonexposed);
-      opacity: 0.52;
-      filter: saturate(0.75);
-    }
-
-    .historical-area-overlay.is-faded {
-      opacity: 0.22;
-      filter: saturate(0.65);
+    .historical-line.is-reference {
+      opacity: 0.4;
+      stroke-width: 1.5;
+      stroke-dasharray: 4 4;
     }
 
     .historical-tick-label {
@@ -3380,7 +3389,7 @@
               data-mode="bars"
               aria-label="Toggle script panel view"
               aria-pressed="false"
-              data-tooltip="Switch to historical stacked chart"
+              data-tooltip="Switch to historical stacked lines"
             >
               <span id="scriptPanelModeOtherLabel" class="panel-view-toggle-text">Bar</span>
               <span class="panel-view-toggle-track" aria-hidden="true"><span class="panel-view-toggle-thumb"></span></span>
@@ -3515,6 +3524,6 @@
   </script>
   <script src="../shared/webapp_data_auto_refresh.js"></script>
   <script src="v3_transport.js?v=milestones1"></script>
-  <script src="dashboard_app.js?v=milestones1"></script>
+  <script src="dashboard_app.js?v=stacked-lines1"></script>
 </body>
 </html>
