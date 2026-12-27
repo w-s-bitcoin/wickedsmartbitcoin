@@ -3348,29 +3348,39 @@ function formatHistoricalYAxisLabelFromSats(satsValue, unitBtc) {
   return `${formatInt(Math.round(snappedBtc))} BTC`;
 }
 
-// Connect the measured cumulative totals with straight segments. Draw higher
-// layers first so a zero-valued layer never hides the line beneath it.
-function historicalStackedLines(points, yAt, { showFilteredOnly, showNonExposed }) {
+// Trace each band forward along its top and back along its lower boundary.
+// Paint all outlines last so the adjacent fills never cover them.
+function historicalStackedAreas(points, yAt, { showFilteredOnly, showNonExposed }) {
+  const references = [];
+  const areas = [];
   const lines = [];
-  const addLine = (name, top, reference = false) => {
+  const addBand = (name, top, bottom, reference = false) => {
     const vertices = points.map(point => `${point.x} ${yAt(point[top])}`);
     const path = vertices.length === 1 ? `M ${vertices[0]} l 0 0` : `M ${vertices.join(" L ")}`;
-    lines.push(`<path class="historical-line line-${name}${reference ? " is-reference" : ""}" d="${path}"></path>`);
+    const modifier = reference ? " is-reference" : "";
+    if (points.length > 1) {
+      const lower = points.map(point => `${point.x} ${yAt(bottom ? point[bottom] : 0)}`).reverse();
+      const target = reference ? references : areas;
+      target.push(`<path class="historical-area area-${name}${modifier}" d="${path} L ${lower.join(" L ")} Z"></path>`);
+    }
+    lines.push(`<path class="historical-line line-${name}${modifier}" d="${path}"></path>`);
   };
 
-  if (showNonExposed) addLine("total", "totalTop");
+  // Excluded groups still count as exposed, so the gray band always starts
+  // at the unfiltered exposed total.
+  if (showNonExposed) addBand("total", "totalTop", "activeTop");
   // Stack the selection independently so hiding the comparison lines
   // changes the scale but never the selected totals.
-  const addLayer = (name, amount, fullTop, filteredTop) => {
+  const addLayer = (name, amount, fullTop, fullBottom, filteredTop, filteredBottom) => {
     if (!showFilteredOnly && points.some(point => point[filteredTop] !== point[fullTop])) {
-      addLine(name, fullTop, true);
+      addBand(name, fullTop, fullBottom, true);
     }
-    if (points.some(point => point[amount] > 0)) addLine(name, filteredTop);
+    if (points.some(point => point[amount] > 0)) addBand(name, filteredTop, filteredBottom);
   };
-  addLayer("active", "filteredActive", "activeTop", "activeFilteredTop");
-  addLayer("inactive", "filteredInactive", "inactiveTop", "inactiveFilteredTop");
-  addLayer("never", "filteredNever", "neverTop", "neverFilteredTop");
-  return lines.join("");
+  addLayer("active", "filteredActive", "activeTop", "inactiveTop", "activeFilteredTop", "inactiveFilteredTop");
+  addLayer("inactive", "filteredInactive", "inactiveTop", "neverTop", "inactiveFilteredTop", "neverFilteredTop");
+  addLayer("never", "filteredNever", "neverTop", null, "neverFilteredTop", null);
+  return references.join("") + areas.join("") + lines.join("");
 }
 
 function resetHistoricalSeriesState() {
@@ -4287,7 +4297,7 @@ function renderHistoricalStackedChart(filters) {
       ${gridLines}
       ${axisLines}
 
-      ${historicalStackedLines(stackedPoints, yAt, { showFilteredOnly, showNonExposed })}
+      ${historicalStackedAreas(stackedPoints, yAt, { showFilteredOnly, showNonExposed })}
       ${currentMarker}
 
       <line id="historicalHoverLine" class="historical-hover-line" x1="${margin.left}" y1="${margin.top}" x2="${margin.left}" y2="${margin.top + plotHeight}" visibility="hidden"></line>
@@ -4482,7 +4492,7 @@ function updateScriptPanelModeUi() {
     toggle.dataset.mode = "historical";
     toggle.setAttribute("aria-pressed", "true");
     setCustomTooltip(toggle, "Switch to script type supply bars");
-    if (legendLine1) legendLine1.textContent = "Each line adds a category to the ones below it. Hover or tap for individual amounts.";
+    if (legendLine1) legendLine1.textContent = "Each colored band shows one supply category. Hover or tap for individual amounts.";
     if (legendLine2) {
       if (showFilteredOnly) {
         legendLine2.textContent = "The top line shows the filtered supply in BTC.";
@@ -4494,7 +4504,7 @@ function updateScriptPanelModeUi() {
     title.textContent = "Script Type Supply Bars";
     toggle.dataset.mode = "bars";
     toggle.setAttribute("aria-pressed", "false");
-    setCustomTooltip(toggle, "Switch to historical stacked lines");
+    setCustomTooltip(toggle, "Switch to historical stacked chart");
     if (legendLine1) legendLine1.textContent = "";
     if (legendLine2) {
       if (showFilteredOnly) {
@@ -4509,8 +4519,6 @@ function updateScriptPanelModeUi() {
 
   if (nonExposedLegend) {
     nonExposedLegend.style.display = showNonExposed ? "" : "none";
-    const label = nonExposedLegend.querySelector(".non-exposed-label");
-    if (label) label.textContent = historical ? "Total supply" : "Non-exposed";
   }
 }
 

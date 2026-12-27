@@ -1923,6 +1923,23 @@
       stroke-width: 1.2;
     }
 
+    .historical-area {
+      fill-opacity: 0.85;
+      pointer-events: none;
+    }
+
+    .historical-area.area-never { fill: var(--seg-never); }
+    .historical-area.area-inactive { fill: var(--seg-inactive); }
+    .historical-area.area-active { fill: var(--seg-active); }
+    .historical-area.area-total {
+      fill: var(--seg-nonexposed);
+      fill-opacity: 0.52;
+    }
+
+    .historical-area.is-reference {
+      fill-opacity: 0.22;
+    }
+
     .historical-line {
       fill: none;
       stroke-width: 2;
@@ -1936,8 +1953,13 @@
     .historical-line.line-active { stroke: var(--seg-active); }
     .historical-line.line-total { stroke: var(--non-exposed-label); }
 
-    :root[data-theme="light"] #scriptPanel.is-historical {
-      --seg-inactive: var(--tag-inactive-ink);
+    :root[data-theme="light"] .historical-line.line-inactive {
+      stroke: var(--tag-inactive-ink);
+    }
+
+    :root[data-theme="light"] #scriptPanel.is-historical .legend-inactive,
+    :root[data-theme="light"] .historical-tooltip-value-inactive {
+      color: var(--tag-inactive-ink);
     }
 
     #scriptPanel.is-historical .non-exposed-label {
@@ -1952,8 +1974,10 @@
     #scriptPanel.is-historical .bar-legend-colors strong::before {
       content: "";
       display: inline-block;
-      width: 14px;
-      border-top: 2px solid currentColor;
+      width: 10px;
+      height: 10px;
+      border-radius: 2px;
+      background: currentColor;
       margin-right: 5px;
       vertical-align: middle;
     }
@@ -3389,7 +3413,7 @@
               data-mode="bars"
               aria-label="Toggle script panel view"
               aria-pressed="false"
-              data-tooltip="Switch to historical stacked lines"
+              data-tooltip="Switch to historical stacked chart"
             >
               <span id="scriptPanelModeOtherLabel" class="panel-view-toggle-text">Bar</span>
               <span class="panel-view-toggle-track" aria-hidden="true"><span class="panel-view-toggle-thumb"></span></span>
@@ -3524,6 +3548,6 @@
   </script>
   <script src="../shared/webapp_data_auto_refresh.js"></script>
   <script src="v3_transport.js?v=milestones1"></script>
-  <script src="dashboard_app.js?v=stacked-lines1"></script>
+  <script src="dashboard_app.js?v=stacked-areas1"></script>
 </body>
 </html>
