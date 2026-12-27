@@ -2037,8 +2037,8 @@
     .historical-hover-tooltip {
       position: absolute;
       z-index: 5;
-      min-width: 180px;
-      max-width: 260px;
+      box-sizing: border-box;
+      width: max-content;
       background: color-mix(in srgb, var(--surface) 92%, black 8%);
       border: 1px solid var(--panel-border);
       border-radius: 8px;
@@ -2047,7 +2047,9 @@
       font-size: 12px;
       color: var(--ink);
       pointer-events: none;
-      white-space: nowrap;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      line-height: 1.35;
     }
 
     .historical-tooltip-row {
@@ -2066,6 +2068,8 @@
     }
 
     .historical-tooltip-value {
+      display: inline-block;
+      max-width: 100%;
       font-weight: 600;
     }
 
@@ -2803,6 +2807,14 @@
     }
 
     @media (max-width: 400px) {
+      #scriptPanel .panel-title-row {
+        grid-template-columns: 1fr;
+      }
+
+      #scriptPanel .panel-view-controls {
+        justify-self: start;
+      }
+
       .title-panel {
         grid-template-columns: 1fr;
         grid-template-areas:
@@ -3568,6 +3580,6 @@
   </script>
   <script src="../shared/webapp_data_auto_refresh.js"></script>
   <script src="v3_transport.js?v=labels1"></script>
-  <script src="dashboard_app.js?v=20261227-quantum"></script>
+  <script src="dashboard_app.js?v=20261227-genesis"></script>
 </body>
 </html>

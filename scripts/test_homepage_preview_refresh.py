@@ -1373,12 +1373,17 @@ def test_homepage_integration(cdp: CdpSocket, server_port: int):
           const card = rawImageList.find(item => item.filename === name);
           const iframe = document.querySelector('iframe[data-filename="bitcoin_quantum_exposure.png"]');
           const chart = iframe?.contentDocument?.querySelector('#historicalChart[data-preview-state="ready"]');
+          const bands = Array.from(chart?.querySelectorAll('svg path') || []);
+          const origin = bands[0]?.getPointAtLength(0);
           return card?.title === 'Bitcoin Quantum Exposure' && !card.archived
-            && chart?.querySelectorAll('svg path').length === 4
+            && bands.length === 4 && bands.every(band => {
+              const start = band.getPointAtLength(0);
+              return start.x === origin.x && start.y === origin.y;
+            })
             && getLocalStandaloneUrlForSlug('bitcoin_quantum_exposure') === 'bitcoin_quantum_exposure.html';
         })()
     """):
-        raise AssertionError("Bitcoin Quantum Exposure is missing its active card, filled preview or public route")
+        raise AssertionError("Bitcoin Quantum Exposure is missing its active card, shared genesis origin or public route")
 
     wait_for(
         lambda: cdp.evaluate("""

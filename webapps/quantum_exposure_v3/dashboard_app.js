@@ -4126,8 +4126,15 @@ function renderHistoricalStackedChart(filters) {
     return;
   }
 
-  const minHeight = Math.min(...points.map((point) => Number.parseInt(point.snapshot, 10) || 0));
-  const maxHeight = Math.max(...points.map((point) => Number.parseInt(point.snapshot, 10) || 0));
+  // Genesis contributes no spendable outputs. Draw the origin only in the
+  // chart, keeping the verified series and snapshot selector unchanged.
+  points.unshift({
+    snapshot: "0", totalSupplySats: 0,
+    fullNever: 0, fullInactive: 0, fullActive: 0, fullNonExposed: 0,
+    filteredNever: 0, filteredInactive: 0, filteredActive: 0,
+  });
+  const minHeight = 0;
+  const maxHeight = Number(points[points.length - 1].snapshot);
 
   const containerWidth = Math.floor(container.clientWidth || container.getBoundingClientRect().width || 0);
   const width = Math.max(containerWidth, 280);
@@ -4142,10 +4149,13 @@ function renderHistoricalStackedChart(filters) {
   const plotWidth = Math.max(width - margin.left - margin.right, 80);
   const plotHeight = Math.max(height - margin.top - margin.bottom, 56);
 
-  // Use one equal hit target per snapshot, including a tip close to a milestone.
-  const spacing = plotWidth / points.length;
+  // Align the endpoints with the axes while keeping the tip one interval
+  // away from the last milestone, even if only one block separates them.
+  const spacing = plotWidth / (points.length - 1);
+  // Give the two endpoints room for a tap beyond the edge of the plot.
+  const hitPadding = 8;
   const snapshotIndex = new Map(points.map((point, i) => [Number(point.snapshot), i]));
-  const xAtHeight = h => margin.left + (snapshotIndex.get(h) + 0.5) * spacing;
+  const xAtHeight = h => margin.left + snapshotIndex.get(h) * spacing;
 
   const { showNonExposed, showFilteredOnly } = getSupplyDisplayFlags();
 
@@ -4302,7 +4312,7 @@ function renderHistoricalStackedChart(filters) {
 
       <line id="historicalHoverLine" class="historical-hover-line" x1="${margin.left}" y1="${margin.top}" x2="${margin.left}" y2="${margin.top + plotHeight}" visibility="hidden"></line>
       <circle id="historicalHoverDot" class="historical-hover-dot" cx="${margin.left}" cy="${margin.top + plotHeight}" r="4" visibility="hidden"></circle>
-      <rect id="historicalHoverTarget" x="${margin.left}" y="${margin.top}" width="${plotWidth}" height="${plotHeight}" fill="transparent"></rect>
+      <rect id="historicalHoverTarget" x="${margin.left - hitPadding}" y="${margin.top}" width="${plotWidth + 2 * hitPadding}" height="${plotHeight}" fill="transparent"></rect>
 
       ${xTickLabels}
     </svg>
@@ -4314,11 +4324,11 @@ function renderHistoricalStackedChart(filters) {
     clearHistoricalLoadingOverlay(container);
   }
 
-  const svg = container.querySelector(".historical-svg");
   const hoverTarget = container.querySelector("#historicalHoverTarget");
   const hoverLine = container.querySelector("#historicalHoverLine");
   const hoverDot = container.querySelector("#historicalHoverDot");
   const tooltip = container.querySelector("#historicalHoverTooltip");
+  tooltip.style.maxWidth = Math.min(300, plotWidth) + "px";
   const mobileUi = isMobileUiViewport();
   let selectingSnapshotFromChart = false;
   let pendingMobileSelectionSnapshot = null;
@@ -4342,10 +4352,9 @@ function renderHistoricalStackedChart(filters) {
   };
 
   const nearestPointForEvent = (event) => {
-    const rect = svg.getBoundingClientRect();
-    const xInSvg = ((event.clientX - rect.left) / rect.width) * width;
-
-    const index = Math.floor((xInSvg - margin.left) / spacing);
+    const rect = hoverTarget.getBoundingClientRect();
+    const fraction = (event.clientX - rect.left - hitPadding) / (rect.width - 2 * hitPadding);
+    const index = Math.round(fraction * (stackedPoints.length - 1));
     return stackedPoints[Math.max(0, Math.min(index, stackedPoints.length - 1))];
   };
 
@@ -4389,10 +4398,13 @@ function renderHistoricalStackedChart(filters) {
       ? `<div class="historical-tooltip-row historical-tooltip-never"><span class="historical-tooltip-label">Never Spent:</span> <span class="historical-tooltip-value historical-tooltip-value-never">${formatInt(neverBtc)} BTC &middot; ${neverPct}</span></div>`
       : "";
 
+    const explanation = nearest.snapshotHeight === 0
+      ? "Genesis baseline. The block reward is excluded from spendable supply."
+      : quantumMethodologyLabel(nearest.snapshotHeight);
     tooltip.style.display = "block";
     tooltip.innerHTML = `
       <div><strong>Block Height: ${formatInt(nearest.snapshotHeight)}</strong></div>
-      <div>${escapeHtml(quantumMethodologyLabel(nearest.snapshotHeight))}</div>
+      <div>${escapeHtml(explanation)}</div>
       ${quantumArchiveSummaryCoverage().heights.includes(String(nearest.snapshotHeight))
         ? "<div>Historical summary only; snapshot details unavailable.</div>" : ""}
       <div class="historical-tooltip-row historical-tooltip-total">Total Supply: ${formatInt(totalSupplyBtc)} BTC</div>
@@ -4400,12 +4412,14 @@ function renderHistoricalStackedChart(filters) {
     `;
 
     const containerRect = container.getBoundingClientRect();
-    let left = event.clientX - containerRect.left + 12;
-    let top = event.clientY - containerRect.top - 12;
-    const maxLeft = container.clientWidth - tooltip.offsetWidth - 8;
-    const maxTop = container.clientHeight - tooltip.offsetHeight - 8;
-    left = Math.max(8, Math.min(left, maxLeft));
-    top = Math.max(8, Math.min(top, maxTop));
+    const cursorX = event.clientX - containerRect.left;
+    const boxWidth = tooltip.offsetWidth;
+    const boxHeight = tooltip.offsetHeight;
+    const preferredLeft = cursorX + 12 + boxWidth <= margin.left + plotWidth
+      ? cursorX + 12 : cursorX - boxWidth - 12;
+    const left = Math.max(margin.left, Math.min(preferredLeft, margin.left + plotWidth - boxWidth));
+    const top = Math.max(margin.top, Math.min(event.clientY - containerRect.top - 12,
+      margin.top + plotHeight - boxHeight));
     tooltip.style.left = `${left}px`;
     tooltip.style.top = `${top}px`;
     return nearest;
@@ -4442,7 +4456,10 @@ function renderHistoricalStackedChart(filters) {
   hoverTarget.addEventListener("mouseenter", showHoverForEvent);
   hoverTarget.addEventListener("click", async (event) => {
     const nearest = showHoverForEvent(event);
-    if (!nearest) return;
+    if (!nearest || nearest.snapshotHeight === 0) {
+      clearPendingMobileSelection();
+      return;
+    }
 
     const nextSnapshot = String(nearest.snapshotHeight || "").trim();
     if (mobileUi) {

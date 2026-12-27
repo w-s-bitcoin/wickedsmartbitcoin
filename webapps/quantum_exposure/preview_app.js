@@ -169,7 +169,11 @@
       return true;
     }
 
-    const points = state.points;
+    // Add genesis only while painting the current series. The archived
+    // payload already contains its baseline, and both keep their exact rows.
+    const points = milestones
+      ? [{ snapshotHeight: 0, neverTop: 0, inactiveTop: 0, activeTop: 0, totalTop: 0 }, ...state.points]
+      : state.points;
     const maxTotal = Math.max(...points.map((point) => point.totalTop), 1);
     const minHeight = Math.min(...points.map((point) => point.snapshotHeight));
     const maxHeight = Math.max(...points.map((point) => point.snapshotHeight));

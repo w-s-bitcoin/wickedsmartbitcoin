@@ -3,7 +3,7 @@
  * =========================== */
 const DASHBOARD_CARD_PREVIEW_SPECS = Object.freeze({
   'bitcoin_quantum_exposure.png': {
-    url: 'webapps/quantum_exposure_v3/preview.html?v=20261227-quantum',
+    url: 'webapps/quantum_exposure_v3/preview.html?v=20261227-genesis',
     width: 1280,
     height: 720,
   },
