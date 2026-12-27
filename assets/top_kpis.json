@@ -1,16 +1,16 @@
 {
-  "block_height": 981883,
-  "block_time_utc": "2026-12-27 20:03:16 UTC",
+  "block_height": 981887,
+  "block_time_utc": "2026-12-27 20:41:13 UTC",
   "epoch": 5,
   "epoch_complete": 0.675,
   "subsidy_btc": 3.125,
   "subsidy_sats": 312500000,
-  "supply_btc": 20130858.54155096,
-  "supply_target_complete": 0.9586136915306656,
+  "supply_btc": 20130871.04155096,
+  "supply_target_complete": 0.9586142867687615,
   "target_hex": "0000000000000000000238da0000000000000000000000000000000000000000",
   "target_hashrate_hps": 9.067400233983482e+20,
   "difficulty": 126670117964737.3,
   "difficulty_display": "126.67T",
   "difficulty_epoch_start_timestamp": 1798348127,
-  "projected_difficulty_adjustment_percent": 1.79
+  "projected_difficulty_adjustment_percent": 1.93
 }
