@@ -178,5 +178,26 @@
     }
     return {byGroup, categories, groups: payload.groups, version: payload.grouping_version};
   }
-  root.QuantumV3Transport = Object.freeze({fetchArtifact, fetchEntityLabels});
+  // The small catalog covers every historical top 100. Load the disjoint
+  // remainder only when the full rows are requested for search or expansion.
+  const destinations = {
+    summary: { sha: "7c1388abd2aceeb54dc22317f27f91f72d1af98bf690ecf5b4c42dd111a52b87", bytes: 130878, decoded: 214613 },
+    detail: { sha: "b24db6a861308f58acd1ab13c833fcfb16f843dd4e045a3238a0f9cdae50b13d", bytes: 10381642, decoded: 17518702 },
+  };
+
+  async function fetchDestinations(tier, fetcher = fetch) {
+    const { sha, bytes, decoded } = destinations[tier];
+    const response = await fetcher("assets/destinations-" + sha + ".json.bin",
+      { signal: AbortSignal.timeout(tier === "summary" ? 10000 : 45000) });
+    requireValid(response.ok && response.body, "explorer destinations unavailable");
+    const packed = await verified(await readStream(response.body, bytes), sha, bytes);
+    const data = await inflate(packed, decoded);
+    requireValid(data.length === decoded, "incomplete explorer destinations");
+    const catalog = JSON.parse(new TextDecoder().decode(data));
+    requireValid(catalog.grouping_version === "v3-group-key-v1" && catalog.entries,
+      "incompatible explorer destinations");
+    return catalog;
+  }
+
+  root.QuantumV3Transport = Object.freeze({fetchArtifact, fetchEntityLabels, fetchDestinations});
 })(globalThis);

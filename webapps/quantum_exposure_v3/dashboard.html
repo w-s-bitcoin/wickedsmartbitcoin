@@ -2371,7 +2371,11 @@
       overflow: hidden;
     }
 
-    span.group-link { color: var(--ink); }
+    span.group-link { color: var(--muted); }
+    a.group-link:hover, a.group-link:focus-visible {
+      color: var(--link-hover);
+      text-decoration: underline;
+    }
     a.block-link { color: var(--link); }
     a.block-link:hover {
       color: var(--link-hover);
@@ -3201,7 +3205,7 @@
                   This dashboard estimates how much Bitcoin supply is exposed to quantum-risk spending paths at a selected block-height snapshot.
                 </p>
                 <p style="margin: 6px 0 0 0;">
-                  The estimates use on-chain activity and script classifications. Groups are pseudonymous and may overlap across owners. The latest snapshot includes all groups with at least 1 BTC. Earlier snapshots show the top 100. These figures are experimental.
+                  The estimates use on-chain activity and script classifications. Each balance covers the listed destinations together. Links open the current address, public key or script on mempool.space. A group can span multiple owners. The latest snapshot includes all groups with at least 1 BTC. Earlier snapshots show the top 100. These figures are experimental.
                 </p>
               </div>
             </div>
@@ -3222,7 +3226,7 @@
             </button>
           </div>
         </div>
-        <p class="archive-notice"><a id="selectedBlockLink" hidden target="_blank" rel="noopener noreferrer"></a> <span id="historyCoverage"></span> Entity labels suggest associations and do not verify ownership. <span id="labelStatus" role="status"></span> <a id="frozenArchive" href="/quantum_exposure" target="_top">Frozen archive</a></p>
+        <p class="archive-notice"><a id="selectedBlockLink" hidden target="_blank" rel="noopener noreferrer"></a> <span id="historyCoverage"></span> Entity labels suggest associations and do not verify ownership. <span id="labelStatus" role="status"></span> <span id="destinationStatus" role="status"></span> <a id="frozenArchive" href="/quantum_exposure" target="_top">Frozen archive</a></p>
       </div>
       <div class="title-actions">
         <button
@@ -3501,7 +3505,7 @@
 
       <section class="panel bars-panel top-exposures-panel">
         <div class="top-exposures-header">
-          <div class="bars-title">Top Exposures By Group (Balances ≥ 1 BTC)</div>
+          <div class="bars-title">Top Exposures By Pubkey (Balances ≥ 1 BTC)</div>
           <button
             id="topExposuresFiltersToggle"
             class="panel-collapse-toggle"
@@ -3515,13 +3519,13 @@
         </div>
         <div id="topExposuresFilters" class="top-exposure-filters">
           <label>
-            <span id="topExposureSearchLabel">Group ID or label</span>
+            <span id="topExposureSearchLabel">Address / Pubkey</span>
             <input
               id="topExposureAddressSearch"
               type="text"
               class="script-trigger script-trigger-input"
               value=""
-              placeholder="Search group ID or label"
+              placeholder="Search address, pubkey or label"
               autocomplete="off"
               spellcheck="false"
             >
@@ -3579,7 +3583,7 @@
     window.WSBWebappDataAutoRefresh = { urls: ["webapp_data/published_generation.json"] };
   </script>
   <script src="../shared/webapp_data_auto_refresh.js"></script>
-  <script src="v3_transport.js?v=labels1"></script>
-  <script src="dashboard_app.js?v=20261227-genesis"></script>
+  <script src="v3_transport.js?v=20261227-addresses"></script>
+  <script src="dashboard_app.js?v=20261227-addresses"></script>
 </body>
 </html>

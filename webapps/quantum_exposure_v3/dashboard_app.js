@@ -34,6 +34,7 @@ const state = {
   identityToGroupNames: {},
   identityGroupsLoaded: false,
   entityCatalog: null,
+  destinationCatalogs: { summary: null, detail: null },
   identityTagFilterQuery: "",
   snapshotDataCache: new Map(),
   topExposuresDataCache: new Map(),
@@ -287,8 +288,7 @@ function updateTopExposureFilterControlAvailability() {
   const detailLabel = document.getElementById("topExposureDetailLabel");
   const hasLabels = Boolean(entityCatalogFor(quantumSnapshotProvenance()));
   document.querySelectorAll("#topExposuresFilters .entity-filter").forEach(el => { el.hidden = !hasLabels; });
-  const groupSearch = hasLabels ? "Group ID or label" : "Group ID";
-  if (searchLabel) searchLabel.textContent = behavior ? groupSearch : "Address / Pubkey";
+  if (searchLabel) searchLabel.textContent = "Address / Pubkey";
   if (detailLabel) detailLabel.textContent = behavior ? "On-chain behavior" : "Exposure Pattern";
   const ecoHistoricalSearchTooltip = behavior
     ? "Search is available on the latest snapshot in ECO mode."
@@ -308,7 +308,7 @@ function updateTopExposureFilterControlAvailability() {
   }
 
   if (topExposureAddressSearch) {
-    topExposureAddressSearch.placeholder = behavior ? (hasLabels ? "Search group ID or label" : "Search group ID") : "Search address or pubkey";
+    topExposureAddressSearch.placeholder = hasLabels ? "Search address, pubkey or label" : "Search address or pubkey";
     topExposureAddressSearch.disabled = disableAddressSearch;
     if (disableAddressSearch) {
       setCustomTooltip(topExposureAddressSearch, ecoHistoricalSearchTooltip);
@@ -4864,16 +4864,8 @@ function buildTopExposuresData(filters) {
     .map((row) => {
       const scriptTypes = getRowScriptTypes(row);
       const filteredExposedSupplySats = getFilteredExposedSupplySatsForRow(row, filters.scriptTypes);
-      const primaryGroupId = getRowPrimaryGroupId(row);
-      const displayGroupIds = filterAndOrderDisplayGroupIds(
-        getRowDisplayGroupIds(row),
-        scriptTypes,
-        primaryGroupId
-      );
-
       return {
-        groupId: primaryGroupId,
-        displayGroupIds,
+        displayGroupIds: row.explorerIds,
         exposedSupplySats: getRowExposedSupplySats(row),
         filteredExposedSupplySats,
         exposedUtxoCount: getRowSelectedUtxoCount(row, filters.scriptTypes),
@@ -5277,6 +5269,16 @@ function explorerEventTag(height, label) {
   return `<a class="tag block-link" href="${url}" rel="noopener noreferrer" target="_blank">${label} · ${formatInt(height)} ↗</a>`;
 }
 
+function mempoolAddressUrl(id) {
+  if (/^sha256:[a-f0-9]{64}$/.test(id)) {
+    // The catalog stores the digest in the explorer's display byte order.
+    return "https://mempool.space/scripthash/" + id.slice(7);
+  }
+  if (!isHexPubkeyId(id) && !isP2pkhAddress(id) && !isP2shAddress(id)
+      && !isBech32P2wAddress(id) && !isBech32TaprootAddress(id)) return null;
+  return "https://mempool.space/address/" + encodeURIComponent(id);
+}
+
 function formatGroupId(id) {
   if (!id) return id;
 
@@ -5285,7 +5287,7 @@ function formatGroupId(id) {
 }
 
 function isHexPubkeyId(id) {
-  return /^[0-9a-f]{66}$/i.test(id) || /^[0-9a-f]{130}$/i.test(id);
+  return /^(?:0[23][0-9a-f]{64}|04[0-9a-f]{128})$/i.test(id);
 }
 
 function isP2pkhAddress(id) {
@@ -5304,37 +5306,20 @@ function isBech32TaprootAddress(id) {
   return /^bc1p[ac-hj-np-z02-9]{11,90}$/i.test(id);
 }
 
-function filterAndOrderDisplayGroupIds(displayGroupIds, scriptTypes, fallbackGroupId) {
-  const scriptSet = new Set((scriptTypes || []).map((s) => (s || "").trim()).filter(Boolean));
-  const uniqueIds = Array.from(new Set((displayGroupIds || []).map((id) => (id || "").trim()).filter(Boolean)));
-
-  let filtered = uniqueIds.filter((id) => {
-    if (isHexPubkeyId(id)) return scriptSet.has("P2PK");
-    if (isP2pkhAddress(id)) return scriptSet.has("P2PKH");
-    if (isP2shAddress(id)) return scriptSet.has("P2SH");
-    if (isBech32TaprootAddress(id)) return scriptSet.has("P2TR");
-    if (isBech32P2wAddress(id)) return scriptSet.has("P2WPKH") || scriptSet.has("P2WSH");
-    return true;
-  });
-
-  if (!filtered.length) filtered = uniqueIds;
-  if (!filtered.length && fallbackGroupId) filtered = [fallbackGroupId];
-
-  const rankId = (id) => {
-    if (scriptSet.has("P2PK") && isHexPubkeyId(id)) return 0;
-    if (scriptSet.has("P2PKH") && isP2pkhAddress(id)) return 1;
-    if (scriptSet.has("P2WPKH") && isBech32P2wAddress(id)) return 2;
-    if (scriptSet.has("P2WSH") && isBech32P2wAddress(id)) return 3;
-    if (scriptSet.has("P2TR") && isBech32TaprootAddress(id)) return 4;
-    if (scriptSet.has("P2SH") && isP2shAddress(id)) return 5;
-    return 10;
-  };
-
-  return filtered.sort((a, b) => {
-    const rankDiff = rankId(a) - rankId(b);
-    if (rankDiff !== 0) return rankDiff;
-    return a.localeCompare(b);
-  });
+// Preserve the original dashboard's ordering when several script families
+// share an identifier. Only link families funded in this particular snapshot.
+const EXPLORER_ORDER = ["P2PK", "P2PKH", "P2WPKH", "P2WSH", "P2TR", "P2SH", "Other"];
+function explorerIdsFor(row, provenance) {
+  const token = /^group-([0-9a-f]{32})$/.exec(row.display_group_ids)?.[1];
+  if (!token) return [];
+  const { summary, detail } = state.destinationCatalogs;
+  const catalog = summary?.entries[token] ? summary : detail;
+  if (!catalog || catalog.grouping_version !== provenance?.grouping_version) return [];
+  const entries = catalog.entries[token];
+  if (!entries) return [];
+  const supply = getRowSupplyByScriptType(row);
+  const ids = EXPLORER_ORDER.filter(type => supply[type] > 0).map(type => entries[type]);
+  return ids.every(id => id && mempoolAddressUrl(id)) ? ids : [];
 }
 
 function buildMiddleEllipsis(text, keptChars) {
@@ -5508,9 +5493,12 @@ function renderTopExposures(rows) {
         : "tag-spend-active";
 
     const addressLines = row.displayGroupIds.map((id) => {
+      const addressUrl = mempoolAddressUrl(id);
+      if (!addressUrl) return "";
       const displayLabel = formatGroupId(id);
-      return `<span class="group-link" data-full-label="${escapeHtmlAttr(displayLabel)}">${escapeHtml(displayLabel)}</span>`;
-    }).join("");
+      const full = escapeHtmlAttr(displayLabel);
+      return `<a class="group-link" data-full-label="${full}" title="${full}" aria-label="Open ${full} on mempool.space" href="${addressUrl}" target="_blank" rel="noopener noreferrer">${escapeHtml(displayLabel)}</a>`;
+    }).join("") || '<span class="group-link">Address unavailable</span>';
 
     const scriptTypeTags = row.scriptTypes
       .map((st) => `<span class="tag">${st}</span>`)
@@ -5719,7 +5707,10 @@ async function triggerFullDataLoad() {
     const basePath = snapshotBasePath(snapshotHeight);
     // Finalized exports contain the timestamps needed by their tooltips. Keep
     // explicit expansion proportional to this snapshot, not the entire chain.
-    const fullResponse = await quantumFetch(`${basePath}/dashboard_pubkeys_ge_1btc.csv`, { cache: "no-store" });
+    const [fullResponse] = await Promise.all([
+      quantumFetch(`${basePath}/dashboard_pubkeys_ge_1btc.csv`, { cache: "no-store" }),
+      loadDestinations("summary"), loadDestinations("detail"),
+    ]);
     if (!fullResponse.ok) throw new Error("Full exposure export is unavailable.");
     const ge1Text = await fullResponse.text();
 
@@ -5963,7 +5954,9 @@ function rowMatchesTopExposureAddressQuery(row, addressQuery) {
   const normalizedQuery = String(addressQuery || "").trim().toLowerCase();
   if (!normalizedQuery) return true;
   const displayIds = String(row.display_group_ids || row.display_group_id || "").toLowerCase();
-  return displayIds.includes(normalizedQuery) || (row.identity || "").toLowerCase().includes(normalizedQuery);
+  return row.explorerIds?.some(id => formatGroupId(id).toLowerCase().includes(normalizedQuery))
+    || (row.identity || "").toLowerCase().includes(normalizedQuery)
+    || displayIds.includes(normalizedQuery);
 }
 
 function aggregateFilteredExposedSupplyBySpend(filters) {
@@ -6443,6 +6436,29 @@ function updateAnalysisSplitHeight() {
   document.documentElement.style.setProperty("--analysis-max-height", `${clampedHeight}px`);
 }
 
+const destinationRequests = new Map();
+const failedDestinationRequests = new Set();
+function loadDestinations(tier) {
+  if (state.destinationCatalogs[tier]) return Promise.resolve();
+  if (!destinationRequests.has(tier)) {
+    const request = window.QuantumV3Transport.fetchDestinations(tier)
+      .then(catalog => {
+        state.destinationCatalogs[tier] = catalog;
+        state.topExposuresDataCache.clear();
+        failedDestinationRequests.delete(tier);
+        if (!failedDestinationRequests.size) document.getElementById("destinationStatus").textContent = "";
+      })
+      .catch(error => {
+        failedDestinationRequests.add(tier);
+        console.warn("Could not verify explorer destinations", error);
+        document.getElementById("destinationStatus").textContent = "Some address links are unavailable.";
+      })
+      .finally(() => destinationRequests.delete(tier));
+    destinationRequests.set(tier, request);
+  }
+  return destinationRequests.get(tier);
+}
+
 async function loadEntityLabels() {
   if (state.entityCatalog) return;
   try {
@@ -6471,12 +6487,13 @@ function parseExposureRows(text, provenance) {
   const catalog = entityCatalogFor(provenance);
   for (const row of rows) {
     row.identity = catalog?.byGroup.get(row.display_group_ids) || "";
+    row.explorerIds = explorerIdsFor(row, provenance);
   }
   return rows;
 }
 
 async function loadData(preferredSnapshotOverride = "") {
-  const [snapshots] = await Promise.all([loadAvailableSnapshots(), loadEntityLabels()]);
+  const [snapshots] = await Promise.all([loadAvailableSnapshots(), loadEntityLabels(), loadDestinations("summary")]);
   state.availableSnapshots = snapshots;
   if (!state.availableSnapshots.length) {
     throw new Error("No snapshots found in webapp_data/");
@@ -6890,7 +6907,9 @@ async function fetchQuantumRefreshSnapshot(context, snapshot, needsFullRows, bas
   if (needsFullRows) {
     requests.push(context.fetchFresh(`${basePath}/dashboard_pubkeys_ge_1btc.csv`));
   }
-  const responses = await Promise.all(requests);
+  const [responses] = await Promise.all([
+    Promise.all(requests), loadDestinations("summary"), needsFullRows && loadDestinations("detail"),
+  ]);
   const texts = await Promise.all(responses.map((response) => response.text()));
   const metaRows = parseCsv(texts[0]);
   const aggregatesRows = parseCsv(texts[1]);
