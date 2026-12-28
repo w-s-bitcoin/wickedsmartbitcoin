@@ -228,8 +228,8 @@ function updateRuntimeModeButton() {
   const modeButton = document.getElementById("runtimeModeToggle");
   if (!modeButton) return;
 
-  const lite = isLiteMode();
-  const modeLabel = lite ? "ECO" : "FULL";
+  const lite = IS_LOCAL_RUNTIME && isLiteMode();
+  const modeLabel = IS_LOCAL_RUNTIME ? (lite ? "ECO" : "FULL") : "Live ↗";
   setButtonIcon("runtimeModeIcon", lite ? ICONS.runtimeEco : ICONS.runtimeFull);
   const modeLabelEl = modeButton.querySelector(".btn-label");
   if (modeLabelEl) {
@@ -237,18 +237,22 @@ function updateRuntimeModeButton() {
   } else {
     modeButton.textContent = modeLabel;
   }
-  modeButton.setAttribute("aria-label", lite ? "Runtime mode: ECO" : "Runtime mode: FULL");
-  modeButton.setAttribute("aria-pressed", lite ? "true" : "false");
+  if (IS_LOCAL_RUNTIME) {
+    modeButton.setAttribute("aria-label", lite ? "Runtime mode: ECO" : "Runtime mode: FULL");
+    modeButton.setAttribute("aria-pressed", lite ? "true" : "false");
+  } else {
+    modeButton.setAttribute("aria-label", "Open the live Bitcoin Quantum Exposure dashboard in a new tab");
+    modeButton.removeAttribute("aria-pressed");
+  }
   modeButton.classList.toggle("is-eco", lite);
   modeButton.classList.toggle("is-full", !lite);
 
   const tooltipLocal = "Toggle between ECO mode and FULL mode";
-  const tooltipOnline = "ECO mode is locked on deployed sites for faster loading. FULL mode is only available when running this webapp locally.";
+  const tooltipOnline = "Open the live Bitcoin Quantum Exposure dashboard in a new tab";
   const tooltip = IS_LOCAL_RUNTIME ? tooltipLocal : tooltipOnline;
 
   setCustomTooltip(modeButton, tooltip);
   modeButton.disabled = false;
-  modeButton.classList.toggle("is-online-locked", !IS_LOCAL_RUNTIME);
 }
 
 function latestSnapshotHeight() {
@@ -8475,7 +8479,7 @@ function attachEvents() {
   if (runtimeModeToggleButton) {
     runtimeModeToggleButton.addEventListener("click", async () => {
       if (!IS_LOCAL_RUNTIME) {
-        window.open("https://github.com/w-s-bitcoin/webapps-quantum-exposure", "_blank", "noopener,noreferrer");
+        window.open("/bitcoin_quantum_exposure", "_blank", "noopener,noreferrer");
         return;
       }
 
