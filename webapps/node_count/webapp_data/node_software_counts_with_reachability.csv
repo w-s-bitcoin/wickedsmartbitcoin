@@ -1,68 +1,68 @@
 ua,software,main_version,sub_version,listening,est_unreachable,total_count
-/Satoshi:29.2.0/Knots:20251110/,Bitcoin Knots,v29,v29.2.0,29,697,726
-/Satoshi:29.3.0/,Bitcoin Core,v29,v29.3.0,28,1302,1330
-/Satoshi:31.2.0/,Bitcoin Core,v31,v31.2.0,55,1261,1316
-/Satoshi:31.0.0/,Bitcoin Core,v31,v31.0.0,293,6641,6934
-/Satoshi:29.5.1/Knots:20260508/,Bitcoin Knots,v29,v29.5.1,195,1874,2069
-/Satoshi:32.1.0/,Bitcoin Core,v32,v32.1.0,1446,25752,27198
-/Satoshi:27.1.0/,Bitcoin Core,v27,v27.1.0,65,1339,1404
-/Satoshi:29.3.0/Knots:20260210/,Bitcoin Knots,v29,v29.3.0,19,602,621
+/Satoshi:29.2.0/Knots:20251110/,Bitcoin Knots,v29,v29.2.0,32,717,749
+/Satoshi:29.3.0/,Bitcoin Core,v29,v29.3.0,27,1363,1390
+/Satoshi:31.2.0/,Bitcoin Core,v31,v31.2.0,54,1240,1294
+/Satoshi:31.0.0/,Bitcoin Core,v31,v31.0.0,300,6197,6497
+/Satoshi:29.5.1/Knots:20260508/,Bitcoin Knots,v29,v29.5.1,193,1853,2046
+/Satoshi:32.1.0/,Bitcoin Core,v32,v32.1.0,1468,25740,27208
+/Satoshi:27.1.0/,Bitcoin Core,v27,v27.1.0,64,1499,1563
+/Satoshi:29.3.0/Knots:20260210/,Bitcoin Knots,v29,v29.3.0,18,636,654
 /Satoshi:29.1.0/Knots:20250903/,Bitcoin Knots,v29,v29.1.0,11,229,240
-/Satoshi:29.2.0/,Bitcoin Core,v29,v29.2.0,44,2092,2136
-/Satoshi:29.3.0/Knots:20260507/,Bitcoin Knots,v29,v29.3.0,96,1528,1624
-/Satoshi:25.0.0/,Bitcoin Core,v25,v25.0.0,43,1109,1152
-/Satoshi:22.0.0/,Bitcoin Core,v22,v22.0.0,35,1180,1215
+/Satoshi:29.2.0/,Bitcoin Core,v29,v29.2.0,46,2053,2099
+/Satoshi:29.3.0/Knots:20260507/,Bitcoin Knots,v29,v29.3.0,96,1572,1668
+/Satoshi:25.0.0/,Bitcoin Core,v25,v25.0.0,44,1189,1233
+/Satoshi:22.0.0/,Bitcoin Core,v22,v22.0.0,38,1145,1183
 /Satoshi:0.16.1/,Bitcoin Core,v0.16,v0.16.1,0,31,31
-/Satoshi:29.4.0/Knots:20260508/,Bitcoin Knots,v29,v29.4.0,16,1449,1465
-/Satoshi:30.2.0/,Bitcoin Core,v30,v30.2.0,105,2303,2408
-/Satoshi:31.1.0/,Bitcoin Core,v31,v31.1.0,379,7576,7955
-/Satoshi:28.0.0/,Bitcoin Core,v28,v28.0.0,52,1571,1623
-/Satoshi:28.1.0/,Bitcoin Core,v28,v28.1.0,387,4816,5203
-/Satoshi:29.4.1/Knots:20260508/,Bitcoin Knots,v29,v29.4.1,7,91,98
-/Satoshi:29.2.0/Knots:20251010/,Bitcoin Knots,v29,v29.2.0,12,117,129
-/Satoshi:29.4.2/Knots:20260508/,Bitcoin Knots,v29,v29.4.2,23,372,395
-/Satoshi:29.1.0/,Bitcoin Core,v29,v29.1.0,28,916,944
-/Satoshi:30.0.0/,Bitcoin Core,v30,v30.0.0,60,1697,1757
-/Satoshi:27.0.0/,Bitcoin Core,v27,v27.0.0,89,3146,3235
-/Satoshi:29.0.0/,Bitcoin Core,v29,v29.0.0,79,1668,1747
-/Satoshi:29.4.3/Knots:20260508/,Bitcoin Knots,v29,v29.4.3,40,366,406
-/Satoshi:29.3.0/Knots:20260508/,Bitcoin Knots,v29,v29.3.0,22,973,995
-/Satoshi:24.0.1/,Bitcoin Core,v24,v24.0.1,20,528,548
-/Satoshi:29.5.0/,Bitcoin Core,v29,v29.5.0,25,240,265
-/Satoshi:31.3.0/,Bitcoin Core,v31,v31.3.0,73,556,629
+/Satoshi:29.4.0/Knots:20260508/,Bitcoin Knots,v29,v29.4.0,15,1355,1370
+/Satoshi:30.2.0/,Bitcoin Core,v30,v30.2.0,109,2311,2420
+/Satoshi:31.1.0/,Bitcoin Core,v31,v31.1.0,376,7696,8072
+/Satoshi:28.0.0/,Bitcoin Core,v28,v28.0.0,55,1587,1642
+/Satoshi:28.1.0/,Bitcoin Core,v28,v28.1.0,387,4846,5233
+/Satoshi:29.4.1/Knots:20260508/,Bitcoin Knots,v29,v29.4.1,8,91,99
+/Satoshi:29.2.0/Knots:20251010/,Bitcoin Knots,v29,v29.2.0,14,118,132
+/Satoshi:29.4.2/Knots:20260508/,Bitcoin Knots,v29,v29.4.2,22,356,378
+/Satoshi:29.1.0/,Bitcoin Core,v29,v29.1.0,30,1065,1095
+/Satoshi:30.0.0/,Bitcoin Core,v30,v30.0.0,63,1724,1787
+/Satoshi:27.0.0/,Bitcoin Core,v27,v27.0.0,91,3122,3213
+/Satoshi:29.0.0/,Bitcoin Core,v29,v29.0.0,82,1729,1811
+/Satoshi:29.4.3/Knots:20260508/,Bitcoin Knots,v29,v29.4.3,40,388,428
+/Satoshi:29.3.0/Knots:20260508/,Bitcoin Knots,v29,v29.3.0,23,1019,1042
+/Satoshi:24.0.1/,Bitcoin Core,v24,v24.0.1,22,472,494
+/Satoshi:29.5.0/,Bitcoin Core,v29,v29.5.0,24,246,270
+/Satoshi:31.3.0/,Bitcoin Core,v31,v31.3.0,71,595,666
 /Satoshi:0.17.1/,Bitcoin Core,v0.17,v0.17.1,1,29,30
 /Satoshi:0.20.0/,Bitcoin Core,v0.20,v0.20.0,2,14,16
-/Satoshi:30.4.0/,Bitcoin Core,v30,v30.4.0,8,136,144
-/Satoshi:0.19.1/,Bitcoin Core,v0.19,v0.19.1,0,12,12
+/Satoshi:30.4.0/,Bitcoin Core,v30,v30.4.0,7,137,144
+/Satoshi:0.19.1/,Bitcoin Core,v0.19,v0.19.1,1,12,13
 /Satoshi:0.21.1/,Bitcoin Core,v0.21,v0.21.1,10,138,148
-/Satoshi:29.4.0/,Bitcoin Core,v29,v29.4.0,23,351,374
-/Satoshi:0.1.17.128/,Bitcoin Core,v0.1,v0.1.17,0,115,115
+/Satoshi:29.4.0/,Bitcoin Core,v29,v29.4.0,22,411,433
+/Satoshi:0.1.17.128/,Bitcoin Core,v0.1,v0.1.17,0,114,114
 /Satoshi:29.2.0/Knots:20251110+bip110-v0.1rc3/UASF-BIP110:0.1/,BIP110,v29,v29.2.0,0,29,29
-/Satoshi:28.1.0/Knots:20250305/,Bitcoin Knots,v28,v28.1.0,22,535,557
-/Satoshi:30.5.0/,Bitcoin Core,v30,v30.5.0,26,106,132
-/Satoshi:29.5.0/Knots:20260508/,Bitcoin Knots,v29,v29.5.0,12,114,126
+/Satoshi:28.1.0/Knots:20250305/,Bitcoin Knots,v28,v28.1.0,22,592,614
+/Satoshi:30.5.0/,Bitcoin Core,v30,v30.5.0,28,101,129
+/Satoshi:29.5.0/Knots:20260508/,Bitcoin Knots,v29,v29.5.0,13,114,127
 /Satoshi:23.0.0/,Bitcoin Core,v23,v23.0.0,11,121,132
 /btcwire:0.5.0/neutrino:0.12.0-beta/,btcsuite,,,0,35,35
 /Satoshi:22.1.0/,Bitcoin Core,v22,v22.1.0,1,17,18
-/Satoshi:26.0.0/,Bitcoin Core,v26,v26.0.0,33,655,688
+/Satoshi:26.0.0/,Bitcoin Core,v26,v26.0.0,33,625,658
 /Satoshi:0.19.0.1/,Bitcoin Core,v0.19,v0.19.0,0,40,40
-/Satoshi:0.13.2/,Bitcoin Core,v0.13,v0.13.2,0,9,9
+/Satoshi:0.13.2/,Bitcoin Core,v0.13,v0.13.2,1,9,10
 /btcwire:0.5.0/btcd:0.23.3/,btcsuite,,,1,4,5
 /Satoshi:0.16.0/,Bitcoin Core,v0.16,v0.16.0,0,24,24
-/Satoshi:28.4.0/,Bitcoin Core,v28,v28.4.0,8,70,78
-/Satoshi:27.2.0/,Bitcoin Core,v27,v27.2.0,10,351,361
-/Satoshi:25.1.0/,Bitcoin Core,v25,v25.1.0,320,395,715
-/Satoshi:26.2.0/,Bitcoin Core,v26,v26.2.0,8,251,259
+/Satoshi:28.4.0/,Bitcoin Core,v28,v28.4.0,7,70,77
+/Satoshi:27.2.0/,Bitcoin Core,v27,v27.2.0,9,178,187
+/Satoshi:25.1.0/,Bitcoin Core,v25,v25.1.0,320,388,708
+/Satoshi:26.2.0/,Bitcoin Core,v26,v26.2.0,8,252,260
 /Satoshi:0.21.2/,Bitcoin Core,v0.21,v0.21.2,3,10,13
 /Satoshi:28.3.0/,Bitcoin Core,v28,v28.3.0,2,20,22
-/Satoshi:29.5.1/Knots:20260508/Plumb:18/,Bitcoin Knots,v29,v29.5.1,9,7,16
+/Satoshi:29.5.1/Knots:20260508/Plumb:18/,Bitcoin Knots,v29,v29.5.1,8,7,15
 /Satoshi:24.99.0/,Bitcoin Core,v24,v24.99.0,2,5,7
 /Satoshi:0.15.0.1/,Bitcoin Core,v0.15,v0.15.0,0,17,17
-/Satoshi:26.1.0/,Bitcoin Core,v26,v26.1.0,4,160,164
+/Satoshi:26.1.0/,Bitcoin Core,v26,v26.1.0,4,158,162
 /Satoshi:0.18.1/,Bitcoin Core,v0.18,v0.18.1,4,23,27
 /Satoshi:28.1/,Bitcoin Core,v28,v28.1,0,2,2
 /Satoshi:21.99.0/,Bitcoin Core,v21,v21.99.0,0,2,2
-/Satoshi:0.0.156.64/,Bitcoin Core,v0.0,v0.0.156,0,53,53
+/Satoshi:0.0.156.64/,Bitcoin Core,v0.0,v0.0.156,0,54,54
 /Satoshi:24.1.0/,Bitcoin Core,v24,v24.1.0,2,12,14
 /Satoshi:25.2.0/,Bitcoin Core,v25,v25.2.0,3,11,14
 /Satoshi:0.8.6/,Bitcoin Core,v0.8,v0.8.6,1,16,17
@@ -71,13 +71,13 @@ ua,software,main_version,sub_version,listening,est_unreachable,total_count
 /Satoshi:28.2.0/,Bitcoin Core,v28,v28.2.0,1,25,26
 /btcwire:0.5.0/:/,btcsuite,,,0,12,12
 /btcwire:0.5.0/neutrino:0.17.1/,btcsuite,,,0,27,27
-/Satoshi:32.99.0/,Bitcoin Core,v32,v32.99.0,20,88,108
-/Satoshi:30.3.0/,Bitcoin Core,v30,v30.3.0,8,48,56
+/Satoshi:32.99.0/,Bitcoin Core,v32,v32.99.0,22,77,99
+/Satoshi:30.3.0/,Bitcoin Core,v30,v30.3.0,8,47,55
 /Satoshi:29.4/Purity:1.2.1/,Bitcoin Core,v29,v29.4,3,17,20
 /Bither1.6.2/,Bither,,,0,68,68
 /Satoshi:32.1.0/KnotsSHA256:20261113/,Bitcoin Core,v32,v32.1.0,2,13,15
-/Satoshi:27.99.0/,Bitcoin Core,v27,v27.99.0,11,39,50
-/Satoshi:0.20.1/,Bitcoin Core,v0.20,v0.20.1,1,55,56
+/Satoshi:27.99.0/,Bitcoin Core,v27,v27.99.0,12,41,53
+/Satoshi:0.20.1/,Bitcoin Core,v0.20,v0.20.1,2,55,57
 /Satoshi:0.21.0/,Bitcoin Core,v0.21,v0.21.0,1,68,69
 /Satoshi:24.0/,Bitcoin Core,v24,v24.0,0,3,3
 /Satoshi:29.3.0/Knots:20260210+bip110-v0.3/UASF-BIP110:0.1/,BIP110,v29,v29.3.0,2,46,48
@@ -86,7 +86,7 @@ ua,software,main_version,sub_version,listening,est_unreachable,total_count
 /Satoshi:29.2.0/Knots:20251110+bip110-v0.1/UASF-BIP110:0.1/,BIP110,v29,v29.2.0,3,28,31
 /Satoshi:31.2.0/KnotsSHA256:20261031/,Bitcoin Core,v31,v31.2.0,0,4,4
 /btcwire:0.5.0/peer:1.0.0/,btcsuite,,,0,6,6
-/Satoshi:32.1.0/KnotsSHA256:20261130/,Bitcoin Core,v32,v32.1.0,11,81,92
+/Satoshi:32.1.0/KnotsSHA256:20261130/,Bitcoin Core,v32,v32.1.0,12,81,93
 /Satoshi:29.3.0/Knots:20260210+bip110-v0.4.1/UASF-BIP110:0.4/,BIP110,v29,v29.3.0,1,46,47
 /Satoshi:29.4.1/Knots:20260508rc4/,Bitcoin Knots,v29,v29.4.1,3,11,14
 /Satoshi:30.1.0/,Bitcoin Core,v30,v30.1.0,2,9,11
@@ -98,10 +98,10 @@ ua,software,main_version,sub_version,listening,est_unreachable,total_count
 /btcwire:0.5.0/utreexod:0.6.0/,btcsuite,,,0,3,3
 /Satoshi:0.1.17.127/,Bitcoin Core,v0.1,v0.1.17,0,2,2
 /Satoshi:0.7.0.3/,Bitcoin Core,v0.7,v0.7.0,0,9,9
-/Satoshi:0.14.0/,Bitcoin Core,v0.14,v0.14.0,0,7,7
+/Satoshi:0.14.0/,Bitcoin Core,v0.14,v0.14.0,0,8,8
 /Satoshi:0.14.1/Knots:20170420/,Bitcoin Knots,v0.14,v0.14.1,0,4,4
 /breadwallet:0.6.8/,bread,,,0,10,10
-/Satoshi:0.15.0/,Bitcoin Core,v0.15,v0.15.0,0,25,25
+/Satoshi:0.15.0/,Bitcoin Core,v0.15,v0.15.0,0,26,26
 /Satoshi:0.14.1/,Bitcoin Core,v0.14,v0.14.1,0,27,27
 /Satoshi:0.12.1/,Bitcoin Core,v0.12,v0.12.1,1,20,21
 /Satoshi:0.14.2/UASF-Segwit:1.0/,Bitcoin Core,v0.14,v0.14.2,0,7,7
@@ -119,7 +119,7 @@ ua,software,main_version,sub_version,listening,est_unreachable,total_count
 /Satoshi:0.12.0/,Bitcoin Core,v0.12,v0.12.0,0,6,6
 /Satoshi:0.11.2/,Bitcoin Core,v0.11,v0.11.2,1,24,25
 /Satoshi:0.14.2/UASF-Segwit:0.3/,Bitcoin Core,v0.14,v0.14.2,0,4,4
-/Satoshi:0.14.2/Knots:20170618/,Bitcoin Knots,v0.14,v0.14.2,0,15,15
+/Satoshi:0.14.2/Knots:20170618/,Bitcoin Knots,v0.14,v0.14.2,0,14,14
 /breadwallet:0.6.6/,bread,,,0,4,4
 /Satoshi:0.8.1/,Bitcoin Core,v0.8,v0.8.1,0,7,7
 /breadwallet:0.6.5/,bread,,,0,6,6
@@ -136,60 +136,60 @@ ua,software,main_version,sub_version,listening,est_unreachable,total_count
 /Satoshi:0.9.1/,Bitcoin Core,v0.9,v0.9.1,0,3,3
 /breadwallet:0.6.9/,bread,,,0,9,9
 /breadwallet:1.51/,bread,,,0,12,12
-/Satoshi:0.13.1/,Bitcoin Core,v0.13,v0.13.1,0,12,12
-/breadwallet:1.50/,bread,,,0,4,4
+/Satoshi:0.13.1/,Bitcoin Core,v0.13,v0.13.1,0,11,11
+/breadwallet:1.50/,bread,,,0,5,5
 /Satoshi:0.7.2/,Bitcoin Core,v0.7,v0.7.2,0,9,9
 /Satoshi:0.16.2/,Bitcoin Core,v0.16,v0.16.2,1,14,15
 /Satoshi:29.3.0/Knots:20260508/NO2CORE/,Bitcoin Knots,v29,v29.3.0,0,1,1
 /btcwire:0.5.0/Satoshi:0.2.5/:/,btcsuite,v0.2,v0.2.5,0,1,1
-/Satoshi:29.99.0/,Bitcoin Core,v29,v29.99.0,1,12,13
-/Satoshi:29.5.1/Knots:20260508rc1/,Bitcoin Knots,v29,v29.5.1,1,2,3
+/Satoshi:29.99.0/,Bitcoin Core,v29,v29.99.0,2,11,13
+/Satoshi:29.5.1/Knots:20260508rc1/,Bitcoin Knots,v29,v29.5.1,2,1,3
 /Satoshi:32.2.0/,Bitcoin Core,v32,v32.2.0,10,4,14
 /Satoshi:29.4.3/Knots:20260508rc5/,Bitcoin Knots,v29,v29.4.3,0,3,3
 /Satoshi:0.9.3/,Bitcoin Core,v0.9,v0.9.3,0,8,8
-/Satoshi:0.18.0/,Bitcoin Core,v0.18,v0.18.0,6,28,34
+/Satoshi:0.18.0/,Bitcoin Core,v0.18,v0.18.0,4,28,32
 /btcwire:0.5.0/btcd:0.25.1/,btcsuite,,,0,3,3
 /Satoshi:32.0.0/,Bitcoin Core,v32,v32.0.0,4,24,28
-/Satoshi:29.4/Purity:1.3.1/,Bitcoin Core,v29,v29.4,3,10,13
+/Satoshi:29.4/Purity:1.3.1/,Bitcoin Core,v29,v29.4,3,9,12
 /btcwire:0.5.0/btcd:0.24.2/,btcsuite,,,5,7,12
 /Satoshi:0.14.3/,Bitcoin Core,v0.14,v0.14.3,0,3,3
 /Satoshi:0.16.3/,Bitcoin Core,v0.16,v0.16.3,1,10,11
-/Satoshi:29.4/Purity:1.1.0/,Bitcoin Core,v29,v29.4,6,3,9
+/Satoshi:29.4/Purity:1.1.0/,Bitcoin Core,v29,v29.4,5,4,9
 /Satoshi:26.99.0/,Bitcoin Core,v26,v26.99.0,1,6,7
 /Satoshi:22.99.0/,Bitcoin Core,v22,v22.99.0,0,3,3
 /Satoshi:30.1.7/Bitcoin Kad:1.0/,Bitcoin Core,v30,v30.1.7,0,1,1
 /Satoshi:29.4.2/Knots:20260508rc2/,Bitcoin Knots,v29,v29.4.2,0,7,7
-/Satoshi:29.4/Purity:1.1.2/,Bitcoin Core,v29,v29.4,5,4,9
+/Satoshi:29.4/Purity:1.1.2/,Bitcoin Core,v29,v29.4,6,4,10
 /Satoshi:29.4/Purity:1.2.0/,Bitcoin Core,v29,v29.4,0,3,3
 /Satoshi:25.99.0/,Bitcoin Core,v25,v25.99.0,2,8,10
-/CKCoinD:32.1.0/,other,,,1,4,5
+/CKCoinD:32.1.0/,other,,,2,4,6
 /Satoshi:27.1/,Bitcoin Core,v27,v27.1,0,1,1
 /btcwire:0.5.0/Symbiosis Bitcoin Bridge:0.1.0/,btcsuite,,,0,4,4
 /Satoshi:29.4/Purity:1.0.1/,Bitcoin Core,v29,v29.4,3,3,6
 /Satoshi:24.2.0/,Bitcoin Core,v24,v24.2.0,2,9,11
 /Satoshi:29.1.0/Knots:.0/,Bitcoin Knots,v29,v29.1.0,0,1,1
 /Satoshi:29.4.1/Knots:20260508rc5/,Bitcoin Knots,v29,v29.4.1,0,5,5
-/Satoshi:31.99.0/,Bitcoin Core,v31,v31.99.0,4,18,22
+/Satoshi:31.99.0/,Bitcoin Core,v31,v31.99.0,5,17,22
 /Satoshi:29.2.0/Knots:20251110/UASF-BIP110:0.1/,BIP110,v29,v29.2.0,0,1,1
 /Satoshi:22.0.0/Knots:20211108/,Bitcoin Knots,v22,v22.0.0,0,1,1
-/Prometheus:30.4.2/,other,,,3,0,3
+/Prometheus:30.4.2/,other,,,4,0,4
 /Satoshi:29.3.0/Knots:20260920/,Bitcoin Knots,v29,v29.3.0,1,2,3
 /Satoshi:28.99.0/,Bitcoin Core,v28,v28.99.0,1,50,51
 /btcwire:0.5.0/btcd:0.25.0/,btcsuite,,,0,2,2
-/Satoshi:0.20.2/,Bitcoin Core,v0.20,v0.20.2,4,6,10
+/Satoshi:0.20.2/,Bitcoin Core,v0.20,v0.20.2,6,6,12
 /Satoshi:0.10.3/,Bitcoin Core,v0.10,v0.10.3,0,2,2
 /Satoshi:29.5.2/Knots:20260508/,Bitcoin Knots,v29,v29.5.2,0,1,1
 /Satoshi:29.4/Purity:1.0.2/,Bitcoin Core,v29,v29.4,2,3,5
 /Satushi:22.69.0/,other,,,1,0,1
-/btcwire:0.5.0/btcd:0.27.0/,btcsuite,,,0,3,3
+/btcwire:0.5.0/btcd:0.27.0/,btcsuite,,,1,3,4
 /Satoshi:0.17.0/,Bitcoin Core,v0.17,v0.17.0,0,5,5
 /btcwire:0.5.0/,btcsuite,,,0,2,2
 /Satoshi:0.15.2/,Bitcoin Core,v0.15,v0.15.2,0,3,3
 /Satoshi:0.11.1/,Bitcoin Core,v0.11,v0.11.1,0,6,6
-/Satoshi:0.8.3/,Bitcoin Core,v0.8,v0.8.3,0,5,5
 /Satoshi:0.15.99/,Bitcoin Core,v0.15,v0.15.99,0,9,9
 /breadwallet:0.6.7/,bread,,,0,6,6
 /breadwallet:1.3.5/,bread,,,0,3,3
+/Satoshi:0.8.3/,Bitcoin Core,v0.8,v0.8.3,0,4,4
 /btcwire:0.5.0/btcd:0.26.2/,btcsuite,,,0,1,1
 /addr-crawler:0.1.0/,other,,,1,0,1
 /Satoshi:0.17.0.1/,Bitcoin Core,v0.17,v0.17.0,1,12,13
@@ -224,7 +224,6 @@ ua,software,main_version,sub_version,listening,est_unreachable,total_count
 /c2pool:0.1/bip110/frstrtr/,BIP110,,,0,1,1
 /btcwire:0.5.0/filterprobe:0.1/:/,btcsuite,,,0,1,1
 /Satoshi:29.3.0/Knots:20260906/,Bitcoin Knots,v29,v29.3.0,0,1,1
-/Satoshi:29.5.1/Knots:20260508/PATUM:1.0.7/Plumb:16/PyBLOCK Crew/,Bitcoin Knots,v29,v29.5.1,0,2,2
 /knots-crawler:0.1.0/,Bitcoin Knots,,,0,1,1
 /btcwire:0.5.0/PeerWatch:0.1.0/,btcsuite,,,0,1,1
 /Satoshi:29.3.0/Flux:20260911/,Bitcoin Core,v29,v29.3.0,1,0,1
@@ -233,6 +232,7 @@ ua,software,main_version,sub_version,listening,est_unreachable,total_count
 /Bitcoin2:29.4.2/,other,,,1,0,1
 /Satoshi:26.1.0/Knots:20240513/,Bitcoin Knots,v26,v26.1.0,0,2,2
 /Satoshi:29.4.0/Purity:20260823/,Bitcoin Core,v29,v29.4.0,0,1,1
+/Satoshi:29.5.1/Knots:20260508/PATUM:1.0.7/Plumb:16/PyBLOCK Crew/,Bitcoin Knots,v29,v29.5.1,0,1,1
 /Satoshi:29.3.0/Knots:20260210/UASF-BIP110:0.1/,BIP110,v29,v29.3.0,1,0,1
 /Satoshi:29.5.1/Knots:20260508/PATUM:1.0.7/Plumb:15/PyBLOCK Crew/,Bitcoin Knots,v29,v29.5.1,0,1,1
 /Satoshi:0.0.126.244/,Bitcoin Core,v0.0,v0.0.126,0,1,1
