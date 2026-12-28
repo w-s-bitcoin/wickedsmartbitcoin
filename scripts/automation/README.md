@@ -356,8 +356,12 @@ publishing, while API failures fail closed. Exact SHA equality also handles the
 automation's amended commits; ancestry, timestamps, and commit subjects are not
 freshness checks.
 
-All source/publication checks, Pages packaging validation, and the daily image
-cache/capture behavior still run for eligible builds. Build jobs have a
+Checkout omits legacy Casascius item scripts and the historical full-row CSVs
+that packaging discards. The full frozen 961000 table stays available.
+`scripts/build_checked_pages.sh` overlaps portable checks in isolated fixtures
+with the real build. The explorer, EOE references and target histories build
+in separate directories. All must pass before upload. The daily image cache
+and capture behavior still apply to eligible builds. Build jobs have a
 15-minute timeout. Deploy jobs have a five-minute limit, with four minutes for
 the Pages action to complete or cancel its own deployment. GitHub scheduling
 and service delays remain external; the guard is not an atomic compare-and-publish,

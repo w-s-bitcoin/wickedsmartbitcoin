@@ -217,15 +217,22 @@ exit "$FAKE_GH_EXIT"
         checkout = only_step(self.build_steps, "uses", "actions/checkout@v4")
         self.assertIn(field(checkout, "ref", indent=10), (None, "${{ github.sha }}"),
                       "Checkout must remain pinned to this run's commit, never moving main")
-        check = only_step(self.build_steps, "run", "bash scripts/check_project.sh")
-        build = only_step(self.build_steps, "run", "bash scripts/build_pages_dist.sh")
+        self.assertEqual(field(checkout, "sparse-checkout-cone-mode", indent=10), "false")
+        patterns = textwrap.dedent(indented_body(checkout, "          sparse-checkout: |")).splitlines()
+        self.assertEqual(patterns, [
+            "/*",
+            "!/webapps/casascius_explorer/assets/items/",
+            "!/webapps/quantum_exposure/webapp_data/*/dashboard_pubkeys_ge_1btc.csv",
+            "/webapps/quantum_exposure/webapp_data/961000/dashboard_pubkeys_ge_1btc.csv",
+        ])
+        build = only_step(self.build_steps, "run", "bash scripts/build_checked_pages.sh")
         upload_check = only_step(self.build_steps, "id", "upload-check")
         upload = only_step(self.build_steps, "uses", "actions/upload-pages-artifact@v3")
-        indices = [self.build_steps.index(step) for step in (checkout, check, build, upload_check, upload)]
+        indices = [self.build_steps.index(step) for step in (checkout, build, upload_check, upload)]
         self.assertEqual(indices, sorted(indices), "Checks and final main-ref validation must precede upload")
         self.assertEqual(field(upload, "if"), "steps.upload-check.outputs.current == 'true'")
         self.assertEqual(field(upload, "path", indent=10), "dist")
-        for step in (checkout, check, build, upload_check):
+        for step in (checkout, build, upload_check):
             self.assertEqual(field(step, "if"), "steps.preflight.outputs.current == 'true'")
         cache = only_step(self.build_steps, "uses", "actions/cache@v4")
         self.assertEqual(field(cache, "path", indent=10), "${{ env.WSB_CARD_FALLBACK_CACHE_DIR }}")
@@ -234,6 +241,24 @@ exit "$FAKE_GH_EXIT"
         self.assertEqual(field(capture, "if"),
                          "steps.preflight.outputs.current == 'true' && steps.card-fallback-cache.outputs.cache-hit != 'true'")
         self.assertLess(self.build_steps.index(capture), self.build_steps.index(build))
+
+    def test_checked_build_waits_for_both_tasks_and_propagates_either_failure(self):
+        for checks, build in ((0, 0), (1, 0), (0, 2), (1, 2)):
+            with self.subTest(checks=checks, build=build), tempfile.TemporaryDirectory() as tmp:
+                scripts = Path(tmp) / "scripts"
+                scripts.mkdir()
+                runner = scripts / "build_checked_pages.sh"
+                shutil.copyfile(ROOT / "scripts" / runner.name, runner)
+                for name, status in (("check_project", checks), ("build_pages_dist", build)):
+                    (scripts / f"{name}.sh").write_text(
+                        f"touch {name}.started\n"
+                        "until [[ -f check_project.started && -f build_pages_dist.started ]]; do\n"
+                        "  (( SECONDS < 3 )) || exit 9\n  sleep .02\ndone\n"
+                        f"touch {name}.finished\nexit {status}\n")
+                result = subprocess.run(["bash", str(runner)], cwd=tmp, timeout=10)
+                self.assertEqual(result.returncode == 0, checks == build == 0)
+                self.assertTrue((Path(tmp) / "check_project.finished").exists())
+                self.assertTrue((Path(tmp) / "build_pages_dist.finished").exists())
 
 
 if __name__ == "__main__":

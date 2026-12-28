@@ -40,6 +40,15 @@ jobs:
       - name: Checkout
         if: steps.preflight.outputs.current == 'true'
         uses: actions/checkout@v4
+        with:
+          # Skip only files pruned by build_pages_dist.sh. Keep the complete
+          # frozen snapshot and all historical summaries and live data.
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/webapps/casascius_explorer/assets/items/
+            !/webapps/quantum_exposure/webapp_data/*/dashboard_pubkeys_ge_1btc.csv
+            /webapps/quantum_exposure/webapp_data/961000/dashboard_pubkeys_ge_1btc.csv
 
       - name: Select UTC day for homepage images
         if: steps.preflight.outputs.current == 'true'
@@ -54,10 +63,6 @@ jobs:
           path: ${{ env.WSB_CARD_FALLBACK_CACHE_DIR }}
           key: card-fallbacks-v1-${{ steps.card-fallback-day.outputs.day }}
 
-      - name: Check source, publication contracts, and packaging
-        if: steps.preflight.outputs.current == 'true'
-        run: bash scripts/check_project.sh
-
       - name: Check runner Chrome for homepage image capture
         if: steps.preflight.outputs.current == 'true' && steps.card-fallback-cache.outputs.cache-hit != 'true'
         run: '"$CHROME_BIN" --version'
@@ -66,11 +71,11 @@ jobs:
         if: steps.preflight.outputs.current == 'true' && steps.card-fallback-cache.outputs.cache-hit != 'true'
         run: python3 scripts/test_card_fallbacks_browser.py
 
-      - name: Build static Pages artifact
+      - name: Check source and publication contracts alongside Pages build
         if: steps.preflight.outputs.current == 'true'
         env:
           WSB_CARD_FALLBACK_UTC_DATE: ${{ steps.card-fallback-day.outputs.day }}
-        run: bash scripts/build_pages_dist.sh
+        run: bash scripts/build_checked_pages.sh
 
       - name: Configure Pages
         if: steps.preflight.outputs.current == 'true'

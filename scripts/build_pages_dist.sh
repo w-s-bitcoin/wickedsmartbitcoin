@@ -91,10 +91,14 @@ for app_dir in "$ROOT"/webapps/*; do
   copy_path "webapps/$app_name/webapp_data"
 done
 
+# Each derived dataset has a separate output directory. Wait for every
+# builder before pruning files, capturing previews or allowing publication.
+builders=()
 # The derived explorer index is bound to the verified latest CSV. It never
 # enters the Git publication, and a failed build cannot replace the live site.
 if [[ -f "$DIST/webapps/quantum_exposure_v3/explorer_model.js" ]]; then
-  node "$ROOT/scripts/build_quantum_explorer.mjs" "$DIST/webapps/quantum_exposure_v3"
+  node "$ROOT/scripts/build_quantum_explorer.mjs" "$DIST/webapps/quantum_exposure_v3" &
+  builders+=("$!")
 fi
 
 # Build compact, exact-height EOE references before omitting the raw histories.
@@ -102,15 +106,24 @@ fi
 if [[ -f "$ROOT/webapps/eoe_growth/eoe_growth_live.js" ]]; then
   rm -rf "$DIST/webapps/eoe_growth/webapp_data/reference"
   python3 "$ROOT/scripts/build_eoe_live_reference.py" --source-root "$ROOT" \
-    --output-dir "$DIST/webapps/eoe_growth/webapp_data/reference"
+    --output-dir "$DIST/webapps/eoe_growth/webapp_data/reference" &
+  builders+=("$!")
 fi
 
 # Package the complete block/hash history from hourly history and the per-block tail.
 if [[ -f "$ROOT/webapps/target_and_block_hashes/target_hashes_model.js" ]]; then
   rm -rf "$DIST/webapps/target_and_block_hashes/webapp_data"
   python3 "$ROOT/scripts/build_target_hashes.py" --source-root "$ROOT" \
-    --output-dir "$DIST/webapps/target_and_block_hashes/webapp_data"
+    --output-dir "$DIST/webapps/target_and_block_hashes/webapp_data" &
+  builders+=("$!")
 fi
+
+status=0
+# Bash 3 treats an empty array as unset under nounset in minimal fixtures.
+for pid in "${builders[@]+"${builders[@]}"}"; do
+  wait "$pid" || status=$?
+done
+if (( status != 0 )); then exit "$status"; fi
 
 # First-pass deploy pruning: remove files that are either pipeline-only or raw
 # inputs that should not be served by the browser.
