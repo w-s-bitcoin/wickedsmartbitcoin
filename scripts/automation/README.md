@@ -35,8 +35,9 @@ documents the old design and its unfinished acceptance status.
 
 The regular onchain runner can pick up an independently prepared v3 export
 after issuance and Casascius succeed. The first phase, hourly work and
-Patoshi-only reconciliation are unchanged. There is no extra push. The
-frozen Quantum archive and the current dashboard have separate paths.
+Patoshi-only reconciliation are unchanged. On-time snapshots share the
+regular second push. The frozen Quantum archive and the current dashboard
+have separate paths.
 
 The dedicated user LaunchAgent `com.wickedsmartbitcoin.quantum` runs
 independently at background priority. It compares the local node with a
@@ -45,7 +46,16 @@ After preparing a complete export it opens a short handoff for that height
 alone. The agent keeps running across blocks and logins. The onchain
 publisher never waits for it to finish. If the handoff is late, mismatched
 or incomplete, the other dashboards proceed and Quantum keeps the last
-complete generation. The next snapshot includes intervening blocks.
+complete generation.
+
+For a late handoff at the current tip, the private service waits for the
+regular Pages deployment to finish. It verifies the public markers, the
+exact GitHub commit, an idle publisher and the settled chain before a
+separate Quantum-only fast-forward. A skipped deployment does not qualify.
+Recovery uses a private Git directory and records its proposed commit
+before pushing so a restart can check the outcome. It does not acquire
+production locks. If another block arrives first, the next snapshot
+includes the intervening blocks.
 
 The private service directory is under `onchain/quantum-v3/service`.
 See its operating notes for health, catch-up and suspension. Keep that
