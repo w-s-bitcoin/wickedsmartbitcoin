@@ -291,6 +291,38 @@ def run(args, profile, first=None):
                       return {tip, hit, exact, rejected};
                     })()""")
                     assert all(metrics["heightAxis"].values()), metrics["heightAxis"]
+                    metrics["filterBands"] = frame("""(() => {
+                      const initial = state.supplyDisplayMode;
+                      const filters = {...readFilters(), balance:"ge100", scriptTypes:["All"], spendActivities:["all"]};
+                      const path = selector => document.querySelector(".historical-svg").querySelector(selector);
+                      // Each filled path traverses its upper edge then its lower edge in reverse.
+                      const edge = (name, lower=false, full=false) => {
+                        const el = path(".area-" + name + (full ? ".is-reference" : ":not(.is-reference)"));
+                        const d = el.getAttribute("d").slice(2,-2).split(" L ");
+                        return (lower ? d.slice(d.length/2).reverse() : d.slice(0,d.length/2)).join(" L ");
+                      };
+                      const checks = {};
+                      try {
+                        for (const mode of ["total","exposed","filtered"]) {
+                          state.supplyDisplayMode = mode;
+                          renderHistoricalStackedChart(filters);
+                          const full = mode !== "filtered";
+                          checks[mode] = edge("inactive",true) === edge("never",false,full)
+                            && edge("active",true) === edge("inactive",false,full)
+                            && Boolean(path(".area-total")) === (mode === "total")
+                            && Boolean(path(".historical-area.is-reference")) === full;
+                          const bottom = full ? edge("inactive",false,true) : edge("never",true);
+                          renderHistoricalStackedChart({...filters, spendActivities:["active"]});
+                          checks[mode+"ActiveOnly"] = edge("active",true) === bottom
+                            && !path(".area-inactive:not(.is-reference), .area-never:not(.is-reference)");
+                        }
+                      } finally {
+                        state.supplyDisplayMode = initial;
+                        renderHistoricalStackedChart(readFilters());
+                      }
+                      return checks;
+                    })()""")
+                    assert all(metrics["filterBands"].values()), metrics["filterBands"]
                 step("restore", "document.getElementById('scriptPanelModeToggle').click()",
                      "!!explorer.result?.summary && readFilters().inactiveThresholdYears===3 && readFilters().balanceThresholdBtc===7")
                 if args.regression:

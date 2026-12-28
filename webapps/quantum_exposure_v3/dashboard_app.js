@@ -2911,16 +2911,14 @@ function historicalStackedAreas(points, yAt, { showFilteredOnly, showNonExposed 
   // Excluded groups still count as exposed, so the gray band always starts
   // at the unfiltered exposed total.
   if (showNonExposed) addBand("total", "totalTop", "activeTop");
-  // Stack the selection independently so hiding the comparison lines
-  // changes the scale but never the selected totals.
   const addLayer = (name, amount, fullTop, fullBottom, filteredTop, filteredBottom) => {
     if (!showFilteredOnly && points.some(point => point[filteredTop] !== point[fullTop])) {
       addBand(name, fullTop, fullBottom, true);
     }
     if (points.some(point => point[amount] > 0)) addBand(name, filteredTop, filteredBottom);
   };
-  addLayer("active", "filteredActive", "activeTop", "inactiveTop", "activeFilteredTop", "inactiveFilteredTop");
-  addLayer("inactive", "filteredInactive", "inactiveTop", "neverTop", "inactiveFilteredTop", "neverFilteredTop");
+  addLayer("active", "filteredActive", "activeTop", "inactiveTop", "activeFilteredTop", "activeFilteredBottom");
+  addLayer("inactive", "filteredInactive", "inactiveTop", "neverTop", "inactiveFilteredTop", "inactiveFilteredBottom");
   addLayer("never", "filteredNever", "neverTop", null, "neverFilteredTop", null);
   return references.join("") + areas.join("") + lines.join("");
 }
@@ -3275,10 +3273,13 @@ function renderHistoricalStackedChart(filters) {
     const activeTop = inactiveTop + point.fullActive;
     const totalTop = activeTop + point.fullNonExposed;
 
-    // Filtered stacking: only show filtered amounts
+    // In the comparison views each selection starts at its own category's
+    // lower edge. Only Filtered supply stacks the selections together.
     const neverFilteredTop = point.filteredNever;
-    const inactiveFilteredTop = neverFilteredTop + point.filteredInactive;
-    const activeFilteredTop = inactiveFilteredTop + point.filteredActive;
+    const inactiveFilteredBottom = showFilteredOnly ? neverFilteredTop : neverTop;
+    const inactiveFilteredTop = inactiveFilteredBottom + point.filteredInactive;
+    const activeFilteredBottom = showFilteredOnly ? inactiveFilteredTop : inactiveTop;
+    const activeFilteredTop = activeFilteredBottom + point.filteredActive;
 
     return {
       ...point,
@@ -3289,7 +3290,9 @@ function renderHistoricalStackedChart(filters) {
       activeTop,
       totalTop,
       neverFilteredTop,
+      inactiveFilteredBottom,
       inactiveFilteredTop,
+      activeFilteredBottom,
       activeFilteredTop,
     };
   });
