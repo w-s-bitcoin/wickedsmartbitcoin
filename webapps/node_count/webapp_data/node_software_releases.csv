@@ -1,4 +1,5 @@
 software,version,release_time_utc,github_url
+Bitcoin Core,v30.6,2026-12-29T15:19:13Z,https://github.com/bitcoin/bitcoin/releases/tag/v30.6
 Bitcoin Core,v32.2,2026-12-29T06:52:38Z,https://github.com/bitcoin/bitcoin/releases/tag/v32.2
 Bitcoin Core,v31.4,2026-12-29T08:11:39Z,https://github.com/bitcoin/bitcoin/releases/tag/v31.4
 Bitcoin Core,v31.3,2026-11-20T11:29:43Z,https://github.com/bitcoin/bitcoin/releases/tag/v31.3
