@@ -465,3 +465,13 @@ A missing, late or invalid file never holds up the Bitcoin publication.
 The worker has no Git access or scheduling role in the Bitcoin pipeline.
 See the [BCH worker guide](../quantum_bch/README.md) for the coverage,
 reconciliation, independent user agent and recovery procedure.
+
+### Optional off-chain disclosure totals
+
+The [reserve worker](../quantum_offchain/README.md) checks Block and OKX every
+six hours and computes a local aggregate for each new Bitcoin snapshot.
+The second onchain stage separately validates the private
+`onchain/quantum-offchain/ready.json` against its target height and block hash.
+It stages only the aggregate as `assets/quantum_offchain.json`. A late or invalid
+handoff skips that file. Bitcoin and BCH publication can proceed independently.
+The worker never changes the checkout, launches a publisher or writes the v3 store.

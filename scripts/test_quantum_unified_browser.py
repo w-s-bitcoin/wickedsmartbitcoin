@@ -203,19 +203,89 @@ def run(args, profile, first=None):
                 })()""")
 
             visit("cold")
+            if args.offchain:
+                wait_for(lambda: frame("offchainIndex.size>=30 && bchIndex.size>=51"), timeout=40,
+                         description="Both disclosure series")
+                metrics["reserves"] = frame("""(async () => {
+                  const el = id => document.getElementById(id);
+                  const toggle = el('includeOffchain'), fork = el('includeBch'), filters = readFilters();
+                  const kpi = aggregateAllKpis(filters);
+                  const read = id => el(id).textContent;
+                  const before = read('kpiExposedSupply'), supply = read('kpiSupply');
+                  const [bch,proof] = [bchIndex,offchainIndex].map(i=>disclosureSnapshot(state.snapshotHeight,state.aggregatesRows,i));
+                  const checks = {initial:!toggle.checked && !fork.checked && !!proof && !!bch};
+                  if (!proof || !bch) return checks;
+                  const matches = sources => {
+                    const k = sources.reduce((v,r)=>QuantumBch.add(v,disclosureSelection(r,filters)),kpi);
+                    return read('kpiExposedSupply').startsWith(formatInt(Math.floor(k.exposed_supply_sats/1e8))+' BTC')
+                      && read('kpiExposedUtxos')===formatInt(k.exposed_utxo_count)
+                      && read('kpiExposedPubkeys')===formatInt(k.exposed_pubkey_count) && read('kpiSupply')===supply;
+                  };
+                  toggle.click();
+                  checks.only = matches([proof]) && !!document.querySelector('#kpiSupplyBreakdown .seg-offchain')
+                    && !el('bchScope').hidden && !el('offchainLegend').hidden && !isDefaultFilterState();
+                  fork.click();
+                  checks.both = matches([proof,bch]) && !!document.querySelector('#kpiSupplyBreakdown .seg-bch');
+                  const saved=decodeShareState(new URL(buildShareableDashboardUrl()).searchParams.get("state"));
+                  checks.share = saved.offchain===1 && saved.bch===1 && readPersistedFilters()?.includeOffchain===true;
+                  const bars=buildScriptBarsData(filters,bch,proof);
+                  checks.bars=bars.every(r=>r.fullExposedTotal+r.fullNonExposedSupplySats===r.fullTotalSupplySats)
+                    && bars.reduce((s,r)=>s+r.fullExposedOffchain,0)===disclosureSelection(proof,filters)[0]
+                    && bars.every(r=>!r.fullExposedOffchain || ['P2SH','P2WSH'].includes(r.scriptType));
+                  checks.filters=disclosureSelection(proof,{...filters,scriptTypes:['P2PKH']})[0]===0
+                    && disclosureSelection(proof,{...filters,spendActivities:['active']})[0]===0
+                    && !showDisclosures({...filters,topExposureAddressQuery:'x'}).some(Boolean)
+                    && el('bchScope').hidden;
+                  showDisclosures(filters);
+                  const cached = offchainIndex, original = window.fetch;
+                  window.fetch=async()=>new Response('{"version":2,"rows":[]}');
+                  try {await refreshDisclosure('offchain')} finally {window.fetch=original}
+                  checks.atomic=cached===offchainIndex && matches([proof,bch]);
+                  toggle.click();
+                  checks.bchAlone=matches([bch]) && !el('bchScope').hidden;
+                  fork.click();
+                  checks.off=read('kpiExposedSupply')===before && el('bchScope').hidden;
+                  checks.layout=document.documentElement.scrollWidth<=innerWidth+1
+                    && el('offchainControl').getBoundingClientRect().right<=innerWidth+1;
+                  return checks;
+                })()""")
+                print(profile,"reserve proofs",metrics["reserves"],flush=True)
+                assert len(metrics["reserves"])>=9 and all(metrics["reserves"].values()),metrics["reserves"]
+                step("reservesHistory", """document.getElementById('includeOffchain').click();
+                    document.getElementById('includeBch').click();
+                    document.getElementById('scriptPanelModeToggle').click()""",
+                    "!!document.querySelector('.area-offchain') && !!document.querySelector('.area-bch')")
+                assert frame("""(() => {
+                  const points=buildHistoricalStackedData(readFilters());
+                  const at=h=>points.find(r=>Number(r.snapshot)===h);
+                  return !document.querySelector('path[d*="NaN"]') && at(690000)?.fullOffchain===0
+                    && at(700000)?.fullOffchain===797673858387 && at(780000)?.fullOffchain===512167690458
+                    && at(980000)?.fullOffchain===2309446970933 && at(980000)?.fullBch===12912310470636
+                    && points.length===state.historicalSeries.length
+                    && points.every(p=>p.totalSupplySats===p.fullNever+p.fullInactive+p.fullActive+p.fullBch+p.fullOffchain+p.fullNonExposed);
+                })()"""), "off-chain history"
+                if args.capture:
+                    image = cdp.command("Page.captureScreenshot", {"format":"png"})
+                    args.output.with_name(profile+"-offchain.png").write_bytes(base64.b64decode(image["data"]))
+                assert frame("""(async () => {
+                  await resetDashboardToDefaults();
+                  return !state.includeBch && !state.includeOffchain && !document.getElementById('includeOffchain').checked
+                    && !document.getElementById('includeBch').checked && !errors.length;
+                })()""")
+                return metrics
             if args.bch:
                 wait_for(lambda: frame("bchIndex.size>=51"), timeout=30, description="BCH aggregates")
                 metrics["bch"] = frame("""(async () => {
                   const el = id => document.getElementById(id);
                   const toggle = el('includeBch');
-                  const row = bchSnapshot(state.snapshotHeight, state.aggregatesRows);
+                  const row = disclosureSnapshot(state.snapshotHeight, state.aggregatesRows);
                   const filters = readFilters();
                   const kpi = aggregateAllKpis(filters);
                   const read = id => el(id).textContent;
                   const before = read('kpiExposedSupply'), supply = read('kpiSupply');
                   const checks = {initial: !toggle.checked && !!row};
                   if (!row) return checks;
-                  const [extra,outputs,groups] = bchSelection(row,filters);
+                  const [extra,outputs,groups] = disclosureSelection(row,filters);
                   toggle.click();
                   checks.on = read('kpiExposedSupply').startsWith(formatInt(Math.floor((kpi.exposed_supply_sats+extra)/1e8))+' BTC')
                     && read('kpiExposedUtxos') === formatInt(kpi.exposed_utxo_count+outputs)
@@ -227,10 +297,10 @@ def run(args, profile, first=None):
                   const bars = buildScriptBarsData(filters, row);
                   checks.bars = bars.reduce((sum,b)=>sum+b.fullExposedBch, 0)===extra
                     && bars.every(b=>b.fullTotalSupplySats===b.fullExposedTotal+b.fullNonExposedSupplySats);
-                  checks.activity = bchSelection(row,{...filters, spendActivities:['active']})[0]===0
-                    && bchSelection(row,{...filters, spendActivities:['never_spent']})[0]===extra;
-                  checks.restricted = !showBch({...filters,topExposureAddressQuery:"example"}) && el('bchScope').hidden;
-                  showBch(filters);
+                  checks.activity = disclosureSelection(row,{...filters, spendActivities:['active']})[0]===0
+                    && disclosureSelection(row,{...filters, spendActivities:['never_spent']})[0]===extra;
+                  checks.restricted = !showDisclosures({...filters,topExposureAddressQuery:"example"}).some(Boolean) && el('bchScope').hidden;
+                  showDisclosures(filters);
                   const cached = bchIndex;
                   const original = window.fetch;
                   window.fetch = async () => new Response('{"version":1,"rows":[]}');
@@ -528,6 +598,7 @@ def main():
     trials.add_argument("--fresh-short", action="store_true", help="Use a separate fresh profile for each short query")
     trials.add_argument("--search-trial", action="store_true", help="Run an eight-character search first in a fresh profile, then check other query lengths")
     parser.add_argument("--short", action="store_true")
+    parser.add_argument("--offchain", action="store_true", help="Check reserve proofs alone and together with BCH")
     parser.add_argument("--bch", action="store_true", help="Check optional BCH aggregates, history and reset")
     parser.add_argument("--capture", action="store_true")
     parser.add_argument("--broad", action="store_true")

@@ -28,7 +28,7 @@ if str(AUTOMATION_DIR.parent) not in sys.path:
 from _git_sync_guard import can_stage_across_rewritten_data_tip, merge_rewritten_data_tip, resume_interrupted_commit
 import _git_deploy as deployment
 from _v3_pilot import stage_pilot
-from _bch import stage_bch
+from _bch import stage_bch, stage_offchain
 
 DEFAULT_MAIN_DIR = Path("/Users/wicked/Projects/animations")
 DEFAULT_ENV_PATH = DEFAULT_MAIN_DIR / ".env"
@@ -717,6 +717,7 @@ def main() -> int:
             return 1
         stage_pilot(REPO_DIR, run_dir, height, block_hash)
         stage_bch(REPO_DIR, run_dir, height, block_hash)
+        stage_offchain(REPO_DIR, run_dir, height, block_hash)
         (run_dir / "preparing").replace(run_dir / "files")
         if not trigger_git_deploy_if_safe(allow_active_onchain_lock=True):
             return 1

@@ -76,6 +76,7 @@
       --seg-inactive: #ffd166;
       --seg-active: #2a9d5b;
       --seg-bch: #1769b3;
+      --seg-offchain: #8446b6;
       --seg-nonexposed: #8c8c8c;
       --tag-bg: #f9f6ef;
       --tag-border: #d8d0c3;
@@ -134,6 +135,7 @@
       --seg-inactive: #f7c95c;
       --seg-active: #4fc37d;
       --seg-bch: #71bdff;
+      --seg-offchain: #d4a2ff;
       --seg-nonexposed: #73808e;
       --tag-bg: #2a323c;
       --tag-border: #495463;
@@ -3110,26 +3112,26 @@
       .explorer-pagination button { min-height: 40px; }
       .top-exposure-filters { grid-template-columns: minmax(0,1fr); }
     }
-    .bch-row, #bchControl, #bchControl label {
+    .disclosures, .disclosure, .disclosure label {
       display: flex;
       align-items: center;
       flex-wrap: wrap;
       gap: 4px 10px;
     }
-    .bch-row {
+    .disclosures {
       grid-column: 1 / -1;
       justify-content: space-between;
       font-size: 12px;
       color: var(--muted);
     }
-    #bchControl label {
+    .disclosure label {
       color: var(--ink);
       cursor: pointer;
       gap: 6px;
       font-weight: 600;
       min-height: 24px;
     }
-    #includeBch {
+    .disclosure input {
       appearance: none;
       width: 30px;
       height: 17px;
@@ -3138,7 +3140,7 @@
       cursor: pointer;
       background: var(--seg-nonexposed);
     }
-    #includeBch::before {
+    .disclosure input::before {
       content: "";
       display: block;
       width: 13px;
@@ -3147,14 +3149,21 @@
       border-radius: 50%;
       background: white;
     }
-    #includeBch:checked { background: var(--seg-bch); }
-    #includeBch:checked::before { transform: translateX(13px); }
-    #includeBch:focus-visible { outline: 2px solid var(--seg-bch); outline-offset: 3px; }
+    .disclosure input:checked { background: var(--source-color); }
+    .disclosure input:checked::before { transform: translateX(13px); }
+    .disclosure input:focus-visible { outline: 2px solid var(--source-color); outline-offset: 3px; }
+    #bchControl { --source-color: var(--seg-bch); }
+    #offchainControl { --source-color: var(--seg-offchain); }
+    .seg-offchain { background: var(--seg-offchain); }
+    .historical-area.area-offchain { fill: var(--seg-offchain); }
+    .historical-line.line-offchain { stroke: var(--seg-offchain); }
+    .offchain-color { color: var(--seg-offchain); }
     .seg-bch { background: var(--seg-bch); }
     .historical-area.area-bch { fill: var(--seg-bch); }
     .historical-line.line-bch { stroke: var(--seg-bch); }
-    .bch-color, #bchControl.included #bchStatus { color: var(--seg-bch); }
-    #bchStatus { font-variant-numeric: tabular-nums; }
+    .bch-color { color: var(--seg-bch); }
+    .disclosure.included [role="status"] { color: var(--source-color); }
+    .disclosure [role="status"] { font-variant-numeric: tabular-nums; }
     #bchScope:not([hidden]) {
       display: block;
       margin-top: 3px;
@@ -3166,8 +3175,8 @@
       #thresholdHint { flex-basis: 100%; }
     }
     @media (max-width: 520px) {
-      #bchControl label { min-height: 32px; }
-      #bchStatus { width: 100%; min-height: 1lh; }
+      .disclosure label { min-height: 32px; }
+      .disclosure [role="status"] { width: 100%; min-height: 1lh; }
       .bar-legend-segments { gap: 5px; flex-wrap: wrap; }
     }
   </style>
@@ -3363,13 +3372,20 @@
             </div>
           </div>
         </div>
-        <div class="bch-row">
-          <div id="bchControl">
+        <div class="disclosures">
+          <div class="disclosure" id="bchControl">
             <label data-tooltip="Adds unspent BTC in P2PKH and P2WPKH outputs whose public keys were revealed on Bitcoin Cash after the split and have yet to appear on Bitcoin. Counted once, under Never Spent for Bitcoin activity. Address lists and snapshot reports cover Bitcoin only.">
               <input type="checkbox" role="switch" id="includeBch" aria-describedby="bchStatus">
               Include Bitcoin Cash disclosures
             </label>
             <span id="bchStatus" role="status"></span>
+          </div>
+          <div class="disclosure" id="offchainControl">
+            <label data-tooltip="Adds unspent P2SH and P2WSH balances whose complete spending scripts appeared in public reserve proofs from BitMEX, OKX or Block before disclosure on Bitcoin. Each script counts once under Never Spent. Individual signing keys may have appeared earlier. Lists and snapshot reports cover Bitcoin only.">
+              <input type="checkbox" role="switch" id="includeOffchain" aria-describedby="offchainStatus">
+              Include off-chain disclosures
+            </label>
+            <span id="offchainStatus" role="status"></span>
           </div>
           <div id="thresholdHint" role="status"></div>
         </div>
@@ -3474,6 +3490,7 @@
                   <span><strong class="legend-inactive">Inactive</strong></span>
                   <span><strong class="legend-active">Active</strong></span>
                   <span id="bchLegend" hidden><strong class="bch-color">BCH only</strong></span>
+                  <span id="offchainLegend" hidden><strong class="offchain-color">Off-chain only</strong></span>
                 </div>
               </div>
               <div class="non-exposed-legend">
@@ -3565,7 +3582,7 @@
   </script>
   <script src="../shared/webapp_data_auto_refresh.js"></script>
   <script src="v3_transport.js?v=unified2"></script>
-  <script src="assets/bch.js?v=1"></script>
-  <script src="dashboard_app.js?v=bch-1"></script>
+  <script src="assets/bch.js?v=2"></script>
+  <script src="dashboard_app.js?v=disclosures-2"></script>
 </body>
 </html>

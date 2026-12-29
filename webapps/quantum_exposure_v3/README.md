@@ -8,7 +8,17 @@ The optional **Include Bitcoin Cash disclosures** switch adds the blue **BCH onl
 
 Coverage begins with the first 10,000-block milestone after the split, at Bitcoin height 480,000. Each snapshot uses verified post-split BCH blocks through the indicated cutoff, bounded by the Bitcoin block time. The matching uses exact key hashes in P2PKH and P2WPKH. Other forks, unusual scripts and other serializations of the same public key are outside the estimate. These groups are included with Never Spent in Bitcoin activity filters. The address list, entity and address searches, snapshot reports and homepage preview use the Bitcoin-only series. The supplement publishes aggregate counts and amounts only.
 
-If the feed lacks a compatible height, block hash or Bitcoin baseline, the selected snapshot shows Bitcoin-only totals. The browser verifies the digest and grid before replacing its cached data. The [worker guide](../../scripts/quantum_bch/README.md) describes the source, cadence and validation.
+If the feed lacks a compatible height, block hash or Bitcoin baseline, the selected snapshot omits the BCH increment. The browser verifies the digest and grid before replacing its cached data. The [worker guide](../../scripts/quantum_bch/README.md) describes the source, cadence and validation.
+
+## Off-chain disclosures
+
+**Include off-chain disclosures** adds a purple **Off-chain only** category. It starts off, saves with filters and shared links, and works independently of the BCH switch. It changes the exposed BTC, reporting groups, UTXOs and migration estimate, script bars and historical chart. Total supply stays fixed. The status shows the increment for the current selection and how many proof packages were eligible at the snapshot.
+
+This is a partial history of published spending scripts. Coverage starts at Bitcoin block 695,636 with the first chart milestone at 700,000. BitMEX, OKX and Block reports supply evidence for P2SH and P2WSH groups. A complete script counts once, even across multiple reports. Individual signers may have appeared elsewhere earlier. The BCH increment covers different output types.
+
+At each snapshot the category includes only unspent balances whose script was already public off-chain and had yet to appear on Bitcoin. After an on-chain disclosure, any remaining balance falls under the Bitcoin baseline. Earlier snapshots retain the original classification. The increment uses Never Spent for activity filters. The address list, entity and address searches, snapshot reports and homepage preview remain Bitcoin-only.
+
+The [worker guide](../../scripts/quantum_offchain/README.md) explains report eligibility, missing archives, automatic checks and the time cutoff. The dashboard omits a missing or incompatible increment independently of BCH and retries failed refreshes.
 
 ## Bitcoin snapshots
 

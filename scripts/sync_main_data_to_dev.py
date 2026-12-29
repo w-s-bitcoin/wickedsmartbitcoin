@@ -41,6 +41,7 @@ ASSET_DATA_PATHS = {
     "assets/last_updated.txt",
     "assets/top_kpis.json",
     "assets/quantum_bch.json",
+    "assets/quantum_offchain.json",
     "assets/target_hashes_tail.json",
 }
 DAILY_PRICE_PATH = "assets/daily_price.csv"

@@ -46,6 +46,7 @@ const state = {
   publishedSnapshotHeight: "",
   publicationManifest: null,
   includeBch: false,
+  includeOffchain: false,
 };
 let quantumRefreshPresentationPending = null;
 let quantumSnapshotDataLoadSequence = 0;
@@ -1156,6 +1157,7 @@ function applyPendingIdentityTagExclusions(identityOptions) {
 
 function applyPersistedFilterState(prefs) {
   state.includeBch = prefs?.includeBch === true;
+  state.includeOffchain = prefs?.includeOffchain === true;
   if (!prefs || typeof prefs !== "object") return;
 
   const balanceFilter = document.getElementById("balanceFilter");
@@ -1250,6 +1252,7 @@ function persistFilters(filters) {
     const payload = {
       balance: filters.balance,
       includeBch: state.includeBch,
+      includeOffchain: state.includeOffchain,
       balanceBtc: state.fullBalanceThresholdBtc,
       inactiveThresholdYears: state.inactiveThresholdYears,
       spendActivities: filters.spendActivities,
@@ -1373,6 +1376,7 @@ function buildShareableDashboardUrl() {
   const payload = {
     b: filters.balance,
     bch: state.includeBch ? 1 : 0,
+    offchain: state.includeOffchain ? 1 : 0,
     bb: !usesSnapshotPresets() ? Math.max(0, Number(filters.balanceThresholdBtc) || 0) : 0,
     iy: !usesSnapshotPresets()
       ? Math.max(INACTIVE_THRESHOLD_MIN_YEARS, Math.min(INACTIVE_THRESHOLD_MAX_YEARS, Number(filters.inactiveThresholdYears) || INACTIVE_THRESHOLD_MIN_YEARS))
@@ -1412,6 +1416,7 @@ function readFiltersFromUrl() {
       snapshotPreference: SNAPSHOT_PREF_LATEST,
       archivedSnapshotsEnabled: decoded.a === 1,
       includeBch: decoded.bch === 1,
+      includeOffchain: decoded.offchain === 1,
     };
 
     if (ALLOWED_BALANCE_FILTERS.has(decoded.b)) {
@@ -2105,7 +2110,7 @@ function quantumSnapshotProvenance(snapshot = state.snapshotHeight) {
 function quantumMethodologyLabel(snapshot = state.snapshotHeight) {
   const provenance = quantumSnapshotProvenance(snapshot);
   return provenance.export_version === "quantum-csv-v2"
-    ? "Exposure is counted by reporting group using public keys revealed on chain."
+    ? "The Bitcoin baseline counts reporting groups disclosed on Bitcoin. Optional sources add only groups absent from that baseline."
     : "Legacy snapshot: Values and activity labels are unreconciled with the current methodology.";
 }
 
@@ -2656,82 +2661,115 @@ function getAggregateFloat(balanceFilter, scriptType, spendType, fieldName) {
 }
 
 let bchIndex = new Map();
-let bchRequest = 0;
-let bchRetry;
-let bchRefreshPending = false;
+let offchainIndex = new Map();
+const disclosureRequests = {bch: {id: 0}, offchain: {id: 0}};
+let disclosureRefreshPending = false;
 
-function bchSnapshot(height, rows, index = bchIndex) {
+function disclosureSnapshot(height, rows, index = bchIndex) {
   const block = quantumSnapshotProvenance(height)?.block_hash;
   const totals = rows?.find(r => r.balance_filter === "all" && r.script_type_filter === "All"
     && r.spend_activity_filter === "all");
-  return QuantumBch.match(index, height, block, totals);
+  const row = QuantumBch.match(index, height, block, totals);
+  if (row?.offchain) {
+    // The supplement must fit inside the hidden balance of each script family.
+    for (const family of ["P2SH", "P2WSH"]) {
+      const ref = rows.find(r => r.balance_filter === "all" && r.script_type_filter === family
+        && r.spend_activity_filter === "never_spent");
+      if (!ref || QuantumBch.select(row, [family])[0] > Number(ref.supply_sats) - Number(ref.exposed_supply_sats)) return null;
+    }
+  }
+  return row;
 }
 
-async function refreshBch() {
-  const request = ++bchRequest;
-  clearTimeout(bchRetry);
+function refreshBch() {
+  return refreshDisclosure("bch");
+}
+
+function refreshDisclosures() {
+  void refreshBch();
+  void refreshDisclosure("offchain");
+}
+
+async function refreshDisclosure(name) {
+  const offchain = name === "offchain";
+  const task = disclosureRequests[name];
+  const request = ++task.id;
+  clearTimeout(task.retry);
   try {
-    const response = await fetch("../../assets/quantum_bch.json", {cache: "no-store"});
-    if (!response.ok) throw new Error("BCH data unavailable");
-    const candidate = await QuantumBch.validate(await response.json());
-    if (request !== bchRequest) return;
+    const response = await fetch("../../assets/quantum_" + name + ".json", {cache: "no-store"});
+    if (!response.ok) throw new Error("Disclosure data unavailable");
+    const candidate = await QuantumBch.validate(await response.json(), offchain);
+    if (request !== task.id) return;
     const height = Number(state.publishedSnapshotHeight);
     const block = state.publicationManifest?.metadata?.block_hash;
-    const previous = bchIndex.get(height);
+    const previous = (offchain ? offchainIndex : bchIndex).get(height);
     const incoming = candidate.get(height);
     if (previous && previous.block === block && (!incoming || incoming.block !== block || incoming.cut < previous.cut)) return;
-    // A valid digest is insufficient if the two publications refer to different forks.
     for (const [h, meta] of Object.entries(state.publicationManifest?.metadata?.methodology_by_snapshot || {})) {
-      if (Number(h) >= 480000 && Number(h) % 10000 === 0 && candidate.get(Number(h))?.block !== meta.block_hash) {
-        throw new Error("BCH milestone does not match the Bitcoin publication");
+      if (Number(h) >= (offchain ? 700000 : 480000) && Number(h) % 10000 === 0 && candidate.get(Number(h))?.block !== meta.block_hash) {
+        throw new Error("Disclosure milestone does not match the Bitcoin publication");
       }
     }
     if (incoming && incoming.block === block && Number(state.snapshotHeight) === height
-        && !bchSnapshot(height, state.aggregatesRows, candidate)) {
-      throw new Error("BCH supply baseline does not match the Bitcoin publication");
+        && !disclosureSnapshot(height, state.aggregatesRows, candidate)) {
+      throw new Error("Disclosure baseline does not match the Bitcoin publication");
     }
-    bchIndex = candidate;
+    if (offchain) offchainIndex = candidate;
+    else bchIndex = candidate;
     if (document.visibilityState === "visible") updateKpisAndCharts();
-    else bchRefreshPending = true;
+    else disclosureRefreshPending = true;
     if (incoming && incoming.block === block) return;
   } catch (error) {
-    console.warn("Keeping the previous verified BCH aggregates.", error);
+    console.warn("Keeping the previous verified disclosure aggregates.", name, error);
   }
-  if (request === bchRequest) bchRetry = setTimeout(refreshBch, 60000);
+  if (request === task.id) task.retry = setTimeout(() => refreshDisclosure(name), 60000);
 }
 
-function bchRestricted(filters) {
+function disclosureRestricted(filters) {
   return !!filters.topExposureAddressQuery || !filters.identityGroups.includes("All")
     || !filters.identityTags.includes("All");
 }
 
-function bchSelection(row, filters) {
+function disclosureSelection(row, filters) {
   if (!filters.spendActivities.some(value => value === "all" || value === "never_spent")) return QuantumBch.zero;
   return QuantumBch.select(row, filters.scriptTypes, filters.balanceThresholdBtc);
 }
 
-function showBch(filters) {
+function disclosureBtc(sats) {
+  const btc = sats / SATS_PER_BTC;
+  return btc.toLocaleString("en-US", {maximumFractionDigits: btc < 1 ? 8 : 2});
+}
+
+function showDisclosure(filters, offchain = false) {
   const height = Number(state.snapshotHeight);
-  const row = bchSnapshot(height, state.aggregatesRows);
-  const restricted = bchRestricted(filters);
+  const name = offchain ? "offchain" : "bch";
+  const row = disclosureSnapshot(height, state.aggregatesRows, offchain ? offchainIndex : bchIndex);
+  const restricted = disclosureRestricted(filters);
   const supported = row?.cells.has(filters.balanceThresholdBtc);
-  const active = state.includeBch && !restricted && supported;
-  const toggle = document.getElementById("includeBch");
-  toggle.checked = state.includeBch;
-  const status = document.getElementById("bchStatus");
-  const amount = bchSelection(row, filters)[0] / SATS_PER_BTC;
+  const toggle = document.getElementById(offchain ? "includeOffchain" : "includeBch");
+  toggle.checked = offchain ? state.includeOffchain : state.includeBch;
+  const active = toggle.checked && !restricted && supported;
+  const status = document.getElementById(name + "Status");
+  const amount = disclosureBtc(disclosureSelection(row, filters)[0]);
   status.textContent = !height ? "" : restricted ? "Bitcoin only for address and entity filters"
-    : height < 478559 ? "Before the BCH split"
-    : !row ? "BCH pending for this block · showing Bitcoin only"
-    : !supported ? "Bitcoin only at this balance threshold"
-    : "+" + amount.toLocaleString("en-US", {maximumFractionDigits: amount < 0.01 ? 8 : 2}) + " BTC · through BCH block " + formatInt(row.cut);
-  document.getElementById("bchLegend").hidden = !state.includeBch || restricted;
-  document.getElementById("bchScope").hidden = !active;
-  document.getElementById("bchControl").classList.toggle("included", !!active);
+    : offchain && height < 695636 ? "Before the first verified proof"
+    : !offchain && height < 478559 ? "Before the BCH split"
+    : !row ? (offchain ? "Off-chain" : "BCH") + " data pending for this block"
+    : !supported ? "Unavailable at this balance threshold"
+    : "+" + amount + " BTC · " + (offchain ? formatInt(row.cut) + " reserve proofs" : "through BCH block " + formatInt(row.cut));
+  document.getElementById(name + "Legend").hidden = !toggle.checked || restricted;
+  document.getElementById(name + "Control").classList.toggle("included", !!active);
   return active ? row : null;
 }
 
-function buildScriptBarsData(filters, bch) {
+function showDisclosures(filters) {
+  const bch = showDisclosure(filters);
+  const offchain = showDisclosure(filters, true);
+  document.getElementById("bchScope").hidden = !bch && !offchain;
+  return [bch, offchain];
+}
+
+function buildScriptBarsData(filters, bch, offchain) {
   const summary = explorer.result?.summary;
   const aggregateBalanceKey = summary ? "all" : filters.balance;
 
@@ -2755,12 +2793,15 @@ function buildScriptBarsData(filters, bch) {
     const fullExposedActive = getAggregate("all", script, "active", "exposed_supply_sats");
     const fullExposedBch = QuantumBch.select(bch, [script])[0];
     const exposedBch = QuantumBch.select(bch, [script], filters.balanceThresholdBtc)[0];
-    const fullExposedTotal = fullExposedNever + fullExposedInactive + fullExposedActive + fullExposedBch;
+    const fullExposedOffchain = QuantumBch.select(offchain, [script])[0];
+    const exposedOffchain = QuantumBch.select(offchain, [script], filters.balanceThresholdBtc)[0];
+    const fullExposedTotal = fullExposedNever + fullExposedInactive + fullExposedActive + fullExposedBch + fullExposedOffchain;
     const fullNonExposedSupplySats = Math.max(fullTotalSupplySats - fullExposedTotal, 0);
 
     const selected = summary?.byScript[SCRIPT_TYPES_ORDER.indexOf(script)];
     const selectedBch = (highlightAllSpends || filters.spendActivities.includes("never_spent")) ? exposedBch : 0;
-    const selectedTotal = selected ? selected.never_spent + selected.inactive + selected.active + selectedBch : 0;
+    const selectedOffchain = (highlightAllSpends || filters.spendActivities.includes("never_spent")) ? exposedOffchain : 0;
+    const selectedTotal = selected ? selected.never_spent + selected.inactive + selected.active + selectedBch + selectedOffchain : 0;
     return {
       scriptType: script,
       totalSupplySats,
@@ -2769,8 +2810,10 @@ function buildScriptBarsData(filters, bch) {
       exposedActive,
       exposedBch: selected ? selectedBch : exposedBch,
       fullExposedBch,
-      exposedTotal: exposedNever + exposedInactive + exposedActive + exposedBch,
-      nonExposedSupplySats: Math.max(totalSupplySats - (exposedNever + exposedInactive + exposedActive + exposedBch), 0),
+      exposedOffchain: selected ? selectedOffchain : exposedOffchain,
+      fullExposedOffchain,
+      exposedTotal: exposedNever + exposedInactive + exposedActive + exposedBch + exposedOffchain,
+      nonExposedSupplySats: Math.max(totalSupplySats - (exposedNever + exposedInactive + exposedActive + exposedBch + exposedOffchain), 0),
       fullTotalSupplySats,
       fullExposedNever,
       fullExposedInactive,
@@ -2806,7 +2849,7 @@ function renderScriptBars(rows) {
     const never = row.spendHighlighted.never_spent ? row.exposedNever : 0;
     const inactive = row.spendHighlighted.inactive ? row.exposedInactive : 0;
     const active = row.spendHighlighted.active ? row.exposedActive : 0;
-    return never + inactive + active + (row.spendHighlighted.never_spent ? row.exposedBch : 0);
+    return never + inactive + active + (row.spendHighlighted.never_spent ? row.exposedBch + row.exposedOffchain : 0);
   };
   const spendFadeClass = (row, spendKey) => {
     if (!row.scriptHighlighted) return "";
@@ -2836,7 +2879,8 @@ function renderScriptBars(rows) {
     const filteredInactiveSats = r.scriptHighlighted && r.spendHighlighted.inactive ? r.exposedInactive : 0;
     const filteredActiveSats = r.scriptHighlighted && r.spendHighlighted.active ? r.exposedActive : 0;
     const filteredBchSats = r.scriptHighlighted && r.spendHighlighted.never_spent ? r.exposedBch : 0;
-    const filteredExposedTotalSats = filteredNeverSats + filteredInactiveSats + filteredActiveSats + filteredBchSats;
+    const filteredOffchainSats = r.scriptHighlighted && r.spendHighlighted.never_spent ? r.exposedOffchain : 0;
+    const filteredExposedTotalSats = filteredNeverSats + filteredInactiveSats + filteredActiveSats + filteredBchSats + filteredOffchainSats;
     const displayNeverSats = showFilteredOnly ? filteredNeverSats : r.exposedNever;
     const displayInactiveSats = showFilteredOnly ? filteredInactiveSats : r.exposedInactive;
     const displayActiveSats = showFilteredOnly ? filteredActiveSats : r.exposedActive;
@@ -2867,7 +2911,8 @@ function renderScriptBars(rows) {
     const fullInactiveStartPct = !showFilteredOnly && (fullNeverPct);
     const fullActiveStartPct = !showFilteredOnly && (fullNeverPct + fullInactivePct);
     const bchStart = fullNeverPct + fullInactivePct + fullActivePct;
-    const fullNonExposedStartPct = bchStart + (fullDenominator ? 100 * r.fullExposedBch / fullDenominator : 0);
+    const offchainStart = bchStart + (fullDenominator ? 100 * r.fullExposedBch / fullDenominator : 0);
+    const fullNonExposedStartPct = offchainStart + (fullDenominator ? 100 * r.fullExposedOffchain / fullDenominator : 0);
     const totalBtc = Math.round(actualTotalSupplySats / SATS_PER_BTC);
     const baseExposedBtc = Math.round(r.exposedTotal / SATS_PER_BTC);
     const baseExposedShare = formatPercent(r.exposedTotal, actualTotalSupplySats);
@@ -2898,6 +2943,10 @@ function renderScriptBars(rows) {
     const bchSegment = (sats, denominator, left = null) => sats && denominator
       ? `<div class="seg-bch ${left === null ? spendFadeClass(r, "never_spent") : ""}" data-tooltip="${escapeHtmlAttr(bchTooltip)}" style="${left === null ? "" : 'left:' + left + '%;'} width:${100 * sats / denominator}%;"></div>`
       : "";
+    const offchainTooltip = buildExposedTooltip("Off-chain only", r.fullExposedOffchain, filteredOffchainSats);
+    const offchainSegment = (sats, denominator, left = null) => sats && denominator
+      ? `<div class="seg-offchain ${left === null ? spendFadeClass(r, "never_spent") : ""}" data-tooltip="${escapeHtmlAttr(offchainTooltip)}" style="${left === null ? "" : 'left:' + left + '%;'} width:${100 * sats / denominator}%;"></div>`
+      : "";
     const nonExposedBtc = Math.round(displayedNonExposedSupplySats / SATS_PER_BTC);
     const nonExposedTooltip = `Non-exposed: ${formatInt(nonExposedBtc)} BTC · ${formatPercent(displayedNonExposedSupplySats, actualTotalSupplySats)}`;
     const showFilteredMetric =
@@ -2918,6 +2967,7 @@ function renderScriptBars(rows) {
             <div class="seg-inactive ${spendFadeClass(r, "inactive")}" data-tooltip="${escapeHtmlAttr(inactiveTooltip)}" style="width:${inactivePct}%;"></div>
             <div class="seg-active ${spendFadeClass(r, "active")}" data-tooltip="${escapeHtmlAttr(activeTooltip)}" style="width:${activePct}%;"></div>
             ${bchSegment(filteredBchSats, displayedTotalSupplySats)}
+            ${offchainSegment(filteredOffchainSats, displayedTotalSupplySats)}
           </div>` : (r.showFullReference ? `
           <div class="bar-stack-fill bar-stack-fill-base" style="width:${fullTotalPct}%">
             ${showNonExposed ? `<div class="seg-nonexposed" data-tooltip="${escapeHtmlAttr(nonExposedTooltip)}" style="left:${fullNonExposedStartPct}%; width:${fullNonExposedPct}%;"></div>` : ""}
@@ -2927,18 +2977,21 @@ function renderScriptBars(rows) {
             <div class="seg-inactive" data-tooltip="${escapeHtmlAttr(inactiveTooltip)}" style="left:${fullInactiveStartPct}%; width:${fullInactivePct}%;"></div>
             <div class="seg-active" data-tooltip="${escapeHtmlAttr(activeTooltip)}" style="left:${fullActiveStartPct}%; width:${fullActivePct}%;"></div>
             ${bchSegment(r.fullExposedBch, fullDenominator, bchStart)}
+            ${offchainSegment(r.fullExposedOffchain, fullDenominator, offchainStart)}
           </div>
           <div class="bar-stack-fill bar-stack-fill-overlay" style="width:${fullTotalPct}%">
             <div class="seg-never ${spendFadeClass(r, "never_spent")}" data-tooltip="${escapeHtmlAttr(neverTooltip)}" style="left:0; width:${filteredNeverOfFullPct}%;"></div>
             <div class="seg-inactive ${spendFadeClass(r, "inactive")}" data-tooltip="${escapeHtmlAttr(inactiveTooltip)}" style="left:${fullInactiveStartPct}%; width:${filteredInactiveOfFullPct}%;"></div>
             <div class="seg-active ${spendFadeClass(r, "active")}" data-tooltip="${escapeHtmlAttr(activeTooltip)}" style="left:${fullActiveStartPct}%; width:${filteredActiveOfFullPct}%;"></div>
             ${bchSegment(filteredBchSats, fullDenominator, bchStart)}
+            ${offchainSegment(filteredOffchainSats, fullDenominator, offchainStart)}
           </div>` : `
           <div class="bar-stack-fill" style="width:${totalPct}%">
             <div class="seg-never ${spendFadeClass(r, "never_spent")}" data-tooltip="${escapeHtmlAttr(neverTooltip)}" style="width:${neverPct}%;"></div>
             <div class="seg-inactive ${spendFadeClass(r, "inactive")}" data-tooltip="${escapeHtmlAttr(inactiveTooltip)}" style="width:${inactivePct}%;"></div>
             <div class="seg-active ${spendFadeClass(r, "active")}" data-tooltip="${escapeHtmlAttr(activeTooltip)}" style="width:${activePct}%;"></div>
             ${bchSegment(r.exposedBch, displayedTotalSupplySats)}
+            ${offchainSegment(r.exposedOffchain, displayedTotalSupplySats)}
             ${showNonExposed ? `<div class="seg-nonexposed" data-tooltip="${escapeHtmlAttr(nonExposedTooltip)}" style="width:${nonExposedPct}%;"></div>` : ""}
           </div>`)}
         </div>
@@ -2989,28 +3042,29 @@ function formatHistoricalYAxisLabelFromSats(satsValue, unitBtc) {
 // Trace each band forward along its top and back along its lower boundary.
 // Paint all outlines last so the adjacent fills never cover them.
 function historicalStackedAreas(points, yAt, { showFilteredOnly, showNonExposed }) {
-  // Bend the BCH layer at the split without inventing a selectable snapshot.
-  let withSplit;
-  const upper = points.findIndex(point => point.snapshotHeight >= 478559);
-  if (upper > 0 && points[upper].fullBch) {
-    const a = points[upper - 1], b = points[upper];
-    const fraction = (478559 - a.snapshotHeight) / (b.snapshotHeight - a.snapshotHeight);
-    const split = {};
-    for (const key of ["x", "totalTop", "activeTop", "activeFilteredTop"]) {
-      split[key] = a[key] + fraction * (b[key] - a[key]);
+  const boundaries = points.slice();
+  for (const [height, key] of [[478559, "fullBch"], [695636, "fullOffchain"]]) {
+    const i = boundaries.findIndex(p => p.snapshotHeight >= height);
+    if (i < 1 || !boundaries[i][key] || boundaries[i].snapshotHeight === height) continue;
+    const a = boundaries[i - 1], b = boundaries[i];
+    const fraction = (height - a.snapshotHeight) / (b.snapshotHeight - a.snapshotHeight);
+    const edge = {snapshotHeight: height};
+    for (const field of ["x", "totalTop", "activeTop", "activeFilteredTop", "bchTop", "bchFilteredTop", "bchFilteredBottom"]) {
+      edge[field] = a[field] + fraction * (b[field] - a[field]);
     }
-    split.bchTop = split.activeTop;
-    split.bchFilteredTop = split.bchFilteredBottom = showFilteredOnly ? split.activeFilteredTop : split.activeTop;
-    const amended = points.slice();
-    amended.splice(upper, 0, split);
-    // Only these paths need an additional vertex.
-    withSplit = amended;
+    if (key === "fullBch") {
+      edge.bchTop = edge.activeTop;
+      edge.bchFilteredTop = edge.bchFilteredBottom = showFilteredOnly ? edge.activeFilteredTop : edge.activeTop;
+    }
+    edge.offchainTop = edge.bchTop;
+    edge.offchainFilteredTop = edge.offchainFilteredBottom = showFilteredOnly ? edge.bchFilteredTop : edge.bchTop;
+    boundaries.splice(i, 0, edge);
   }
   const references = [];
   const areas = [];
   const lines = [];
   const addBand = (name, top, bottom, reference = false) => {
-    const pathPoints = withSplit && (name === "bch" || name === "total") ? withSplit : points;
+    const pathPoints = ["bch", "offchain", "total"].includes(name) ? boundaries : points;
     const vertices = pathPoints.map(point => `${point.x} ${yAt(point[top])}`);
     const path = vertices.length === 1 ? `M ${vertices[0]} l 0 0` : `M ${vertices.join(" L ")}`;
     const modifier = reference ? " is-reference" : "";
@@ -3024,13 +3078,14 @@ function historicalStackedAreas(points, yAt, { showFilteredOnly, showNonExposed 
 
   // Excluded groups still count as exposed, so the gray band always starts
   // at the unfiltered exposed total.
-  if (showNonExposed) addBand("total", "totalTop", "bchTop");
+  if (showNonExposed) addBand("total", "totalTop", "offchainTop");
   const addLayer = (name, amount, fullTop, fullBottom, filteredTop, filteredBottom) => {
     if (!showFilteredOnly && points.some(point => point[filteredTop] !== point[fullTop])) {
       addBand(name, fullTop, fullBottom, true);
     }
     if (points.some(point => point[amount] > 0)) addBand(name, filteredTop, filteredBottom);
   };
+  addLayer("offchain", "filteredOffchain", "offchainTop", "bchTop", "offchainFilteredTop", "offchainFilteredBottom");
   addLayer("bch", "filteredBch", "bchTop", "activeTop", "bchFilteredTop", "bchFilteredBottom");
   addLayer("active", "filteredActive", "activeTop", "inactiveTop", "activeFilteredTop", "activeFilteredBottom");
   addLayer("inactive", "filteredInactive", "inactiveTop", "neverTop", "inactiveFilteredTop", "inactiveFilteredBottom");
@@ -3181,7 +3236,8 @@ function buildHistoricalStackedData(filters) {
     : filters.scriptTypes.filter((value) => value !== "All");
   const spendFilterSet = new Set(filters.spendActivities);
   const showAllSpends = spendFilterSet.has("all");
-  const include = state.includeBch && !bchRestricted(filters) && bchIndex.size;
+  const includeOffchain = state.includeOffchain && !disclosureRestricted(filters) && offchainIndex.size;
+  const include = state.includeBch && !disclosureRestricted(filters) && bchIndex.size;
   const points = state.historicalSeries.map((point) => {
     const rows = point.aggregatesRows;
 
@@ -3190,10 +3246,13 @@ function buildHistoricalStackedData(filters) {
     const fullNever = getAggregateFromRows(rows, "all", "All", "never_spent", "exposed_supply_sats");
     const fullInactive = getAggregateFromRows(rows, "all", "All", "inactive", "exposed_supply_sats");
     const fullActive = getAggregateFromRows(rows, "all", "All", "active", "exposed_supply_sats");
-    const row = include ? bchSnapshot(point.snapshot, rows) : null;
+    const row = include ? disclosureSnapshot(point.snapshot, rows) : null;
     const fullBch = QuantumBch.select(row, ["All"])[0];
-    const filteredBch = bchSelection(row, filters)[0];
-    const fullExposed = fullNever + fullInactive + fullActive + fullBch;
+    const filteredBch = disclosureSelection(row, filters)[0];
+    const proof = includeOffchain ? disclosureSnapshot(point.snapshot, rows, offchainIndex) : null;
+    const fullOffchain = QuantumBch.select(proof, ["All"])[0];
+    const filteredOffchain = disclosureSelection(proof, filters)[0];
+    const fullExposed = fullNever + fullInactive + fullActive + fullBch + fullOffchain;
     const selected = spend => selectedScripts.reduce((sum, script) =>
       sum + getAggregateFromRows(rows, filters.balance, script, spend, "exposed_supply_sats"), 0);
     const selectedNever = selected("never_spent");
@@ -3212,7 +3271,10 @@ function buildHistoricalStackedData(filters) {
       fullActive,
       fullBch,
       filteredBch,
-      covered: !include || Number(point.snapshot) < 478559 || !!row,
+      fullOffchain,
+      filteredOffchain,
+      covered: (!include || Number(point.snapshot) < 478559 || !!row)
+        && (!includeOffchain || Number(point.snapshot) < 695636 || !!proof),
       fullNonExposed: Math.max(totalSupplySats - fullExposed, 0),
       filteredNever: Math.min(filteredNever, fullNever),
       filteredInactive: Math.min(filteredInactive, fullInactive),
@@ -3364,7 +3426,7 @@ function renderHistoricalStackedChart(filters) {
   // chart, keeping the verified series and snapshot selector unchanged.
   points.unshift({
     snapshot: "0", totalSupplySats: 0,
-    fullNever: 0, fullInactive: 0, fullActive: 0, fullNonExposed: 0, fullBch: 0, filteredBch: 0,
+    fullNever: 0, fullInactive: 0, fullActive: 0, fullNonExposed: 0, fullBch: 0, filteredBch: 0, fullOffchain: 0, filteredOffchain: 0,
     filteredNever: 0, filteredInactive: 0, filteredActive: 0,
   });
   const minHeight = 0;
@@ -3396,7 +3458,8 @@ function renderHistoricalStackedChart(filters) {
     const inactiveTop = neverTop + point.fullInactive;
     const activeTop = inactiveTop + point.fullActive;
     const bchTop = activeTop + point.fullBch;
-    const totalTop = bchTop + point.fullNonExposed;
+    const offchainTop = bchTop + point.fullOffchain;
+    const totalTop = offchainTop + point.fullNonExposed;
 
     // In the comparison views each selection starts at its own category's
     // lower edge. Only Filtered supply stacks the selections together.
@@ -3407,6 +3470,8 @@ function renderHistoricalStackedChart(filters) {
     const activeFilteredTop = activeFilteredBottom + point.filteredActive;
     const bchFilteredBottom = showFilteredOnly ? activeFilteredTop : activeTop;
     const bchFilteredTop = bchFilteredBottom + point.filteredBch;
+    const offchainFilteredBottom = showFilteredOnly ? bchFilteredTop : bchTop;
+    const offchainFilteredTop = offchainFilteredBottom + point.filteredOffchain;
 
     return {
       ...point,
@@ -3424,6 +3489,9 @@ function renderHistoricalStackedChart(filters) {
       bchTop,
       bchFilteredBottom,
       bchFilteredTop,
+      offchainTop,
+      offchainFilteredBottom,
+      offchainFilteredTop,
     };
   });
 
@@ -3437,13 +3505,13 @@ function renderHistoricalStackedChart(filters) {
   if (showFilteredOnly) {
     // When showing filtered only, max is the sum of all filtered amounts at highest point
     maxStackSats = Math.max(
-      ...stackedPoints.map((p) => p.bchFilteredTop),
+      ...stackedPoints.map((p) => p.offchainFilteredTop),
       1
     );
   } else {
     // Original behavior: show non-exposed if enabled, otherwise just exposed
     maxStackSats = Math.max(
-      ...stackedPoints.map((p) => (showNonExposed ? p.totalTop : p.bchTop)),
+      ...stackedPoints.map((p) => (showNonExposed ? p.totalTop : p.offchainTop)),
       1
     );
   }
@@ -3507,8 +3575,8 @@ function renderHistoricalStackedChart(filters) {
     ? (() => {
         const markerX = selectedPoint.x;
         const markerTargetY = showFilteredOnly
-          ? selectedPoint.bchFilteredTop
-          : (showNonExposed ? selectedPoint.totalTop : selectedPoint.bchTop);
+          ? selectedPoint.offchainFilteredTop
+          : (showNonExposed ? selectedPoint.totalTop : selectedPoint.offchainTop);
         const markerTipY = Math.max(
           margin.top + markerTopPaddingPx + markerHeadHeightPx,
           yAt(markerTargetY) - markerGapToPointPx
@@ -3596,7 +3664,7 @@ function renderHistoricalStackedChart(filters) {
     hoverLine.setAttribute("visibility", "visible");
 
     hoverDot.setAttribute("cx", String(nearest.x));
-    hoverDot.setAttribute("cy", String(yAt(showFilteredOnly ? nearest.bchFilteredTop : (showNonExposed ? nearest.totalTop : nearest.bchTop))));
+    hoverDot.setAttribute("cy", String(yAt(showFilteredOnly ? nearest.offchainFilteredTop : (showNonExposed ? nearest.totalTop : nearest.offchainTop))));
     hoverDot.setAttribute("visibility", "visible");
 
     const neverBtc = Math.round(nearest.filteredNever / SATS_PER_BTC);
@@ -3610,6 +3678,9 @@ function renderHistoricalStackedChart(filters) {
 
     const nonExposedRow = showNonExposed && nonExposedBtc > 0
       ? `<div class="historical-tooltip-row historical-tooltip-nonexposed"><span class="historical-tooltip-label">Non-exposed:</span> <span class="historical-tooltip-value historical-tooltip-value-nonexposed">${formatInt(nonExposedBtc)} BTC</span></div>`
+      : "";
+    const offchainRow = nearest.filteredOffchain > 0
+      ? `<div class="historical-tooltip-row"><span class="historical-tooltip-label">Off-chain only</span> <span class="historical-tooltip-value offchain-color">${disclosureBtc(nearest.filteredOffchain)} BTC &middot; ${formatPercent(nearest.filteredOffchain, nearest.totalSupplySats)}</span></div>`
       : "";
     const bchRow = nearest.filteredBch > 0
       ? `<div class="historical-tooltip-row"><span class="historical-tooltip-label">BCH only</span> <span class="historical-tooltip-value bch-color">${formatInt(Math.round(nearest.filteredBch / SATS_PER_BTC))} BTC &middot; ${formatPercent(nearest.filteredBch, nearest.totalSupplySats)}</span></div>`
@@ -3634,7 +3705,7 @@ function renderHistoricalStackedChart(filters) {
       ${quantumArchiveSummaryCoverage().heights.includes(String(nearest.snapshotHeight))
         ? "<div>Historical summary only; snapshot details unavailable.</div>" : ""}
       <div class="historical-tooltip-row historical-tooltip-total">Total Supply: ${formatInt(totalSupplyBtc)} BTC</div>
-      ${nonExposedRow}${bchRow}${activeRow}${inactiveRow}${neverRow}
+      ${nonExposedRow}${offchainRow}${bchRow}${activeRow}${inactiveRow}${neverRow}
     `;
 
     const containerRect = container.getBoundingClientRect();
@@ -3796,6 +3867,7 @@ function captureFilterSnapshot() {
   const identityCheckedValues = getIdentityCheckboxes().filter((el) => el.checked).map((el) => el.value);
   return {
     includeBch: state.includeBch,
+    includeOffchain: state.includeOffchain,
     balanceFilterValue: balanceFilter ? balanceFilter.value : "all",
     fullBalanceThresholdBtc: Math.max(0, Number(state.fullBalanceThresholdBtc) || 0),
     inactiveThresholdYears: Math.max(INACTIVE_THRESHOLD_MIN_YEARS, Math.min(INACTIVE_THRESHOLD_MAX_YEARS, Number(state.inactiveThresholdYears) || INACTIVE_THRESHOLD_MIN_YEARS)),
@@ -3821,6 +3893,7 @@ function captureFilterSnapshot() {
 
 async function applyFilterSnapshot(snapshot) {
   state.includeBch = !!snapshot.includeBch;
+  state.includeOffchain = !!snapshot.includeOffchain;
   const balanceFilter = document.getElementById("balanceFilter");
   const snapshotFilter = document.getElementById("snapshotFilter");
   const supplyModeSelect = document.getElementById("scriptPanelSupplyMode");
@@ -3879,7 +3952,7 @@ async function applyFilterSnapshot(snapshot) {
 }
 
 function isDefaultFilterState() {
-  if (state.includeBch) return false;
+  if (state.includeBch || state.includeOffchain) return false;
   const balanceFilter = document.getElementById("balanceFilter");
   const snapshotFilter = document.getElementById("snapshotFilter");
   const supplyModeSelect = document.getElementById("scriptPanelSupplyMode");
@@ -3934,6 +4007,7 @@ function clearPreResetSnapshot() {
 
 async function resetDashboardToDefaults() {
   state.includeBch = false;
+  state.includeOffchain = false;
   state.preResetStateSnapshot = captureFilterSnapshot();
 
   const balanceFilter = document.getElementById("balanceFilter");
@@ -4842,7 +4916,7 @@ function aggregateFilteredExposedSupplyBySpend(filters) {
   return sums;
 }
 
-function renderKpis(kpi, total, filters, bch) {
+function renderKpis(kpi, total, filters, bch, offchain) {
   const countPresentation = quantumExposureCountPresentation();
   const countTitle = document.getElementById("kpiExposedPubkeys")?.closest(".kpi")?.querySelector(".kpi-title");
   if (countTitle) {
@@ -4855,7 +4929,7 @@ function renderKpis(kpi, total, filters, bch) {
     : 0;
 
   document.getElementById("kpiSupply").textContent = formatCeilBtc(total.supply_sats) + " BTC";
-  renderSupplyBreakdownBar(total, filters, bch);
+  renderSupplyBreakdownBar(total, filters, bch, offchain);
 
   const exposedSupplySubsetBtc = Math.floor(kpi.exposed_supply_sats / SATS_PER_BTC);
   const exposedSupplyOfTotal = formatPercent(kpi.exposed_supply_sats, total.supply_sats);
@@ -4893,7 +4967,7 @@ function buildThresholdAwareFullReferenceSpendSplit(filters) {
   return {never_spent: fullNever, inactive: fullInactive - shift, active: fullActive + shift};
 }
 
-function renderSupplyBreakdownBar(total, filters, bch) {
+function renderSupplyBreakdownBar(total, filters, bch, offchain) {
   const container = document.getElementById("kpiSupplyBreakdown");
   if (!container || !total) {
     return;
@@ -4908,8 +4982,10 @@ function renderSupplyBreakdownBar(total, filters, bch) {
   const exposedInactive = fullReferenceBySpend.inactive || 0;
   const exposedActive = fullReferenceBySpend.active || 0;
   const exposedBch = QuantumBch.select(bch, ["All"])[0];
-  const filteredBch = bchSelection(bch, filters)[0];
-  const exposedTotal = exposedNever + exposedInactive + exposedActive + exposedBch;
+  const filteredBch = disclosureSelection(bch, filters)[0];
+  const exposedOffchain = QuantumBch.select(offchain, ["All"])[0];
+  const filteredOffchain = disclosureSelection(offchain, filters)[0];
+  const exposedTotal = exposedNever + exposedInactive + exposedActive + exposedBch + exposedOffchain;
 
   const filteredExposedBySpend = aggregateFilteredExposedSupplyBySpend(filters);
   const filteredNever = Math.min(exposedNever, filteredExposedBySpend.never_spent || 0);
@@ -4917,7 +4993,7 @@ function renderSupplyBreakdownBar(total, filters, bch) {
   const filteredActive = Math.min(exposedActive, filteredExposedBySpend.active || 0);
   const hasFilteredOverlay =
     kpiFiltersAffectExposedBreakdown(filters) &&
-    (filteredNever !== exposedNever || filteredInactive !== exposedInactive || filteredActive !== exposedActive || filteredBch !== exposedBch);
+    (filteredNever !== exposedNever || filteredInactive !== exposedInactive || filteredActive !== exposedActive || filteredBch !== exposedBch || filteredOffchain !== exposedOffchain);
 
   const nonExposedSupply = Math.max(totalSupply - exposedTotal, 0);
   const unminedSupply = Math.max(MAX_BITCOIN_SUPPLY_SATS - totalSupply, 0);
@@ -4958,6 +5034,7 @@ function renderSupplyBreakdownBar(total, filters, bch) {
   const inactiveTooltip = buildExposedTooltip("Inactive", exposedInactive, filteredInactive);
   const activeTooltip = buildExposedTooltip("Active", exposedActive, filteredActive);
   const bchTooltip = escapeHtmlAttr(buildExposedTooltip("BCH only", exposedBch, filteredBch));
+  const offchainTooltip = escapeHtmlAttr(buildExposedTooltip("Off-chain only", exposedOffchain, filteredOffchain));
 
   let segmentsHtml = "";
 
@@ -4975,6 +5052,9 @@ function renderSupplyBreakdownBar(total, filters, bch) {
 
   if (exposedBch > 0) {
     segmentsHtml += `<div class="kpi-breakdown-segment seg-bch${hasFilteredOverlay ? " is-reference" : ""}" data-tooltip="${bchTooltip}" style="width: ${100 * exposedBch / MAX_BITCOIN_SUPPLY_SATS}%;"></div>`;
+  }
+  if (exposedOffchain > 0) {
+    segmentsHtml += `<div class="kpi-breakdown-segment seg-offchain${hasFilteredOverlay ? " is-reference" : ""}" data-tooltip="${offchainTooltip}" style="width: ${100 * exposedOffchain / MAX_BITCOIN_SUPPLY_SATS}%;"></div>`;
   }
 
   if (nonExposedSupply > 0) {
@@ -4995,6 +5075,9 @@ function renderSupplyBreakdownBar(total, filters, bch) {
     }
     if (filteredBch > 0) {
       overlaySegmentsHtml += `<div class="kpi-breakdown-overlay-segment seg-bch" data-tooltip="${bchTooltip}" style="left: ${exposedNeverPct + exposedInactivePct + exposedActivePct}%; width: ${100 * filteredBch / MAX_BITCOIN_SUPPLY_SATS}%;"></div>`;
+    }
+    if (filteredOffchain > 0) {
+      overlaySegmentsHtml += `<div class="kpi-breakdown-overlay-segment seg-offchain" data-tooltip="${offchainTooltip}" style="left: ${exposedNeverPct + exposedInactivePct + exposedActivePct + 100 * exposedBch / MAX_BITCOIN_SUPPLY_SATS}%; width: ${100 * filteredOffchain / MAX_BITCOIN_SUPPLY_SATS}%;"></div>`;
     }
     if (filteredActive > 0) {
       overlaySegmentsHtml += `<div class="kpi-breakdown-overlay-segment seg-active${activeHighlighted ? "" : " is-faded"}" data-tooltip="${escapeHtmlAttr(activeTooltip)}" style="left: ${exposedNeverPct + exposedInactivePct}%; width: ${filteredActivePct}%;"></div>`;
@@ -5165,7 +5248,7 @@ function readFilters() {
 
 function updateKpisAndCharts() {
   const filters = readFilters();
-  const bch = showBch(filters);
+  const [bch, offchain] = showDisclosures(filters);
   const request = syncExplorer(filters);
   const waiting = request?.needSummary && !explorer.result?.summary;
   document.querySelector(".top-kpis").setAttribute("aria-busy", String(!!waiting && explorer.pending));
@@ -5181,7 +5264,7 @@ function updateKpisAndCharts() {
   if (state.scriptPanelMode === "historical") {
     renderHistoricalStackedChart(filters);
   } else {
-    renderScriptBars(buildScriptBarsData(filters, bch));
+    renderScriptBars(buildScriptBarsData(filters, bch, offchain));
   }
 
   if (!filters.scriptTypes.length || !filters.spendActivities.length) {
@@ -5195,8 +5278,10 @@ function updateKpisAndCharts() {
     spendActivities: ["all"],
     scriptTypes: ["All"],
   });
-  renderKpis(QuantumBch.add(subset, bchSelection(bch, filters)),
-    QuantumBch.add(total, QuantumBch.select(bch, ["All"])), filters, bch);
+  const sources = [bch, offchain];
+  const filtered = sources.reduce((kpi, row) => QuantumBch.add(kpi, disclosureSelection(row, filters)), subset);
+  const reference = sources.reduce((kpi, row) => QuantumBch.add(kpi, QuantumBch.select(row, ["All"])), total);
+  renderKpis(filtered, reference, filters, bch, offchain);
 }
 
 function updateTopExposures() {
@@ -6340,7 +6425,7 @@ function commitQuantumDataRefresh(candidate) {
 
   const presentation = { candidate, selectedSnapshot, followsLatest };
   quantumRefreshPresentationPending = presentation;
-  void refreshBch();
+  refreshDisclosures();
   if (document.visibilityState !== "visible") {
     return true;
   }
@@ -6392,8 +6477,8 @@ function registerQuantumDataAutoRefresh() {
     if (document.visibilityState === "visible" && quantumRefreshPresentationPending) {
       presentQuantumDataRefresh();
     }
-    if (document.visibilityState === "visible" && bchRefreshPending) {
-      bchRefreshPending = false;
+    if (document.visibilityState === "visible" && disclosureRefreshPending) {
+      disclosureRefreshPending = false;
       updateKpisAndCharts();
     }
   });
@@ -6945,6 +7030,10 @@ function attachEvents() {
     state.includeBch = event.target.checked;
     update();
   });
+  document.getElementById("includeOffchain").addEventListener("change", event => {
+    state.includeOffchain = event.target.checked;
+    update();
+  });
   bindCustomTooltips();
   const copyDashboardLinkButton = document.getElementById("copyDashboardLink");
   const resetDashboardButton = document.getElementById("resetDashboard");
@@ -7472,7 +7561,7 @@ function attachEvents() {
     }
 
     await loadData(initialPublication?.snapshotHeight || "");
-    void refreshBch();
+    refreshDisclosures();
 
     // Bracket initial data loading with the marker. If publication advanced (or
     // the lightweight snapshot/history/index evidence was incomplete) do not claim that generation as
