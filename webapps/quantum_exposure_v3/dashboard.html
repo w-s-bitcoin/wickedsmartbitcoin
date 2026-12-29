@@ -3162,10 +3162,12 @@
       text-transform: none;
       color: var(--muted);
     }
+    @media (max-width: 1040px) {
+      #thresholdHint { flex-basis: 100%; }
+    }
     @media (max-width: 520px) {
       #bchControl label { min-height: 32px; }
-      #bchStatus { width: 100%; }
-      #thresholdHint:empty { display: none; }
+      #bchStatus { width: 100%; min-height: 1lh; }
       .bar-legend-segments { gap: 5px; flex-wrap: wrap; }
     }
   </style>
