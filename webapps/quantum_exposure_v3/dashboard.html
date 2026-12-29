@@ -75,6 +75,7 @@
       --seg-never: #ef476f;
       --seg-inactive: #ffd166;
       --seg-active: #2a9d5b;
+      --seg-bch: #1769b3;
       --seg-nonexposed: #8c8c8c;
       --tag-bg: #f9f6ef;
       --tag-border: #d8d0c3;
@@ -132,6 +133,7 @@
       --seg-never: #ff6b8f;
       --seg-inactive: #f7c95c;
       --seg-active: #4fc37d;
+      --seg-bch: #71bdff;
       --seg-nonexposed: #73808e;
       --tag-bg: #2a323c;
       --tag-border: #495463;
@@ -3108,6 +3110,64 @@
       .explorer-pagination button { min-height: 40px; }
       .top-exposure-filters { grid-template-columns: minmax(0,1fr); }
     }
+    .bch-row, #bchControl, #bchControl label {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 4px 10px;
+    }
+    .bch-row {
+      grid-column: 1 / -1;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    #bchControl label {
+      color: var(--ink);
+      cursor: pointer;
+      gap: 6px;
+      font-weight: 600;
+      min-height: 24px;
+    }
+    #includeBch {
+      appearance: none;
+      width: 30px;
+      height: 17px;
+      border-radius: 10px;
+      margin: 0;
+      cursor: pointer;
+      background: var(--seg-nonexposed);
+    }
+    #includeBch::before {
+      content: "";
+      display: block;
+      width: 13px;
+      height: 13px;
+      margin: 2px;
+      border-radius: 50%;
+      background: white;
+    }
+    #includeBch:checked { background: var(--seg-bch); }
+    #includeBch:checked::before { transform: translateX(13px); }
+    #includeBch:focus-visible { outline: 2px solid var(--seg-bch); outline-offset: 3px; }
+    .seg-bch { background: var(--seg-bch); }
+    .historical-area.area-bch { fill: var(--seg-bch); }
+    .historical-line.line-bch { stroke: var(--seg-bch); }
+    .bch-color, #bchControl.included #bchStatus { color: var(--seg-bch); }
+    #bchStatus { font-variant-numeric: tabular-nums; }
+    #bchScope:not([hidden]) {
+      display: block;
+      margin-top: 3px;
+      font-size: 12px;
+      text-transform: none;
+      color: var(--muted);
+    }
+    @media (max-width: 520px) {
+      #bchControl label { min-height: 32px; }
+      #bchStatus { width: 100%; }
+      #thresholdHint:empty { display: none; }
+      .bar-legend-segments { gap: 5px; flex-wrap: wrap; }
+    }
   </style>
 </head>
 <body>
@@ -3301,7 +3361,16 @@
             </div>
           </div>
         </div>
-        <div id="thresholdHint" role="status"></div>
+        <div class="bch-row">
+          <div id="bchControl">
+            <label data-tooltip="Adds unspent BTC in P2PKH and P2WPKH outputs whose public keys were revealed on Bitcoin Cash after the split and have yet to appear on Bitcoin. Counted once, under Never Spent for Bitcoin activity. Address lists and snapshot reports cover Bitcoin only.">
+              <input type="checkbox" role="switch" id="includeBch" aria-describedby="bchStatus">
+              Include Bitcoin Cash disclosures
+            </label>
+            <span id="bchStatus" role="status"></span>
+          </div>
+          <div id="thresholdHint" role="status"></div>
+        </div>
       </div>
       <div class="title-kpi-divider" aria-hidden="true"></div>
 
@@ -3402,6 +3471,7 @@
                   <span><strong class="legend-never">Never Spent</strong></span>
                   <span><strong class="legend-inactive">Inactive</strong></span>
                   <span><strong class="legend-active">Active</strong></span>
+                  <span id="bchLegend" hidden><strong class="bch-color">BCH only</strong></span>
                 </div>
               </div>
               <div class="non-exposed-legend">
@@ -3415,7 +3485,7 @@
 
       <section class="panel bars-panel top-exposures-panel">
         <div class="top-exposures-header">
-          <div class="bars-title">Top Exposures By Pubkey (Balances ≥ 1 BTC)</div>
+          <div class="bars-title">Top Exposures By Pubkey (Balances ≥ 1 BTC) <span id="bchScope" hidden>Bitcoin disclosures only</span></div>
           <button
             id="topExposuresFiltersToggle"
             class="panel-collapse-toggle"
@@ -3493,6 +3563,7 @@
   </script>
   <script src="../shared/webapp_data_auto_refresh.js"></script>
   <script src="v3_transport.js?v=unified2"></script>
-  <script src="dashboard_app.js?v=filter-bands"></script>
+  <script src="assets/bch.js?v=1"></script>
+  <script src="dashboard_app.js?v=bch-1"></script>
 </body>
 </html>

@@ -45,6 +45,7 @@ const state = {
   publishedGenerationSignature: "",
   publishedSnapshotHeight: "",
   publicationManifest: null,
+  includeBch: false,
 };
 let quantumRefreshPresentationPending = null;
 let quantumSnapshotDataLoadSequence = 0;
@@ -1154,6 +1155,7 @@ function applyPendingIdentityTagExclusions(identityOptions) {
 }
 
 function applyPersistedFilterState(prefs) {
+  state.includeBch = prefs?.includeBch === true;
   if (!prefs || typeof prefs !== "object") return;
 
   const balanceFilter = document.getElementById("balanceFilter");
@@ -1247,6 +1249,7 @@ function persistFilters(filters) {
 
     const payload = {
       balance: filters.balance,
+      includeBch: state.includeBch,
       balanceBtc: state.fullBalanceThresholdBtc,
       inactiveThresholdYears: state.inactiveThresholdYears,
       spendActivities: filters.spendActivities,
@@ -1369,6 +1372,7 @@ function buildShareableDashboardUrl() {
   const snapshotHeight = String(state.snapshotHeight || snapshotFilter?.value || "").trim();
   const payload = {
     b: filters.balance,
+    bch: state.includeBch ? 1 : 0,
     bb: !usesSnapshotPresets() ? Math.max(0, Number(filters.balanceThresholdBtc) || 0) : 0,
     iy: !usesSnapshotPresets()
       ? Math.max(INACTIVE_THRESHOLD_MIN_YEARS, Math.min(INACTIVE_THRESHOLD_MAX_YEARS, Number(filters.inactiveThresholdYears) || INACTIVE_THRESHOLD_MIN_YEARS))
@@ -1407,6 +1411,7 @@ function readFiltersFromUrl() {
       topExposuresFiltersCollapsed: false, scriptPanelDetailsCollapsed: false,
       snapshotPreference: SNAPSHOT_PREF_LATEST,
       archivedSnapshotsEnabled: decoded.a === 1,
+      includeBch: decoded.bch === 1,
     };
 
     if (ALLOWED_BALANCE_FILTERS.has(decoded.b)) {
@@ -2650,7 +2655,83 @@ function getAggregateFloat(balanceFilter, scriptType, spendType, fieldName) {
   return row ? toFloat(row[fieldName]) : 0;
 }
 
-function buildScriptBarsData(filters) {
+let bchIndex = new Map();
+let bchRequest = 0;
+let bchRetry;
+let bchRefreshPending = false;
+
+function bchSnapshot(height, rows, index = bchIndex) {
+  const block = quantumSnapshotProvenance(height)?.block_hash;
+  const totals = rows?.find(r => r.balance_filter === "all" && r.script_type_filter === "All"
+    && r.spend_activity_filter === "all");
+  return QuantumBch.match(index, height, block, totals);
+}
+
+async function refreshBch() {
+  const request = ++bchRequest;
+  clearTimeout(bchRetry);
+  try {
+    const response = await fetch("../../assets/quantum_bch.json", {cache: "no-store"});
+    if (!response.ok) throw new Error("BCH data unavailable");
+    const candidate = await QuantumBch.validate(await response.json());
+    if (request !== bchRequest) return;
+    const height = Number(state.publishedSnapshotHeight);
+    const block = state.publicationManifest?.metadata?.block_hash;
+    const previous = bchIndex.get(height);
+    const incoming = candidate.get(height);
+    if (previous && previous.block === block && (!incoming || incoming.block !== block || incoming.cut < previous.cut)) return;
+    // A valid digest is insufficient if the two publications refer to different forks.
+    for (const [h, meta] of Object.entries(state.publicationManifest?.metadata?.methodology_by_snapshot || {})) {
+      if (Number(h) >= 480000 && Number(h) % 10000 === 0 && candidate.get(Number(h))?.block !== meta.block_hash) {
+        throw new Error("BCH milestone does not match the Bitcoin publication");
+      }
+    }
+    if (incoming && incoming.block === block && Number(state.snapshotHeight) === height
+        && !bchSnapshot(height, state.aggregatesRows, candidate)) {
+      throw new Error("BCH supply baseline does not match the Bitcoin publication");
+    }
+    bchIndex = candidate;
+    if (document.visibilityState === "visible") updateKpisAndCharts();
+    else bchRefreshPending = true;
+    if (incoming && incoming.block === block) return;
+  } catch (error) {
+    console.warn("Keeping the previous verified BCH aggregates.", error);
+  }
+  if (request === bchRequest) bchRetry = setTimeout(refreshBch, 60000);
+}
+
+function bchRestricted(filters) {
+  return !!filters.topExposureAddressQuery || !filters.identityGroups.includes("All")
+    || !filters.identityTags.includes("All");
+}
+
+function bchSelection(row, filters) {
+  if (!filters.spendActivities.some(value => value === "all" || value === "never_spent")) return QuantumBch.zero;
+  return QuantumBch.select(row, filters.scriptTypes, filters.balanceThresholdBtc);
+}
+
+function showBch(filters) {
+  const height = Number(state.snapshotHeight);
+  const row = bchSnapshot(height, state.aggregatesRows);
+  const restricted = bchRestricted(filters);
+  const supported = row?.cells.has(filters.balanceThresholdBtc);
+  const active = state.includeBch && !restricted && supported;
+  const toggle = document.getElementById("includeBch");
+  toggle.checked = state.includeBch;
+  const status = document.getElementById("bchStatus");
+  const amount = bchSelection(row, filters)[0] / SATS_PER_BTC;
+  status.textContent = !height ? "" : restricted ? "Bitcoin only for address and entity filters"
+    : height < 478559 ? "Before the BCH split"
+    : !row ? "BCH pending for this block · showing Bitcoin only"
+    : !supported ? "Bitcoin only at this balance threshold"
+    : "+" + amount.toLocaleString("en-US", {maximumFractionDigits: amount < 0.01 ? 8 : 2}) + " BTC · through BCH block " + formatInt(row.cut);
+  document.getElementById("bchLegend").hidden = !state.includeBch || restricted;
+  document.getElementById("bchScope").hidden = !active;
+  document.getElementById("bchControl").classList.toggle("included", !!active);
+  return active ? row : null;
+}
+
+function buildScriptBarsData(filters, bch) {
   const summary = explorer.result?.summary;
   const aggregateBalanceKey = summary ? "all" : filters.balance;
 
@@ -2672,19 +2753,24 @@ function buildScriptBarsData(filters) {
     const fullExposedNever = getAggregate("all", script, "never_spent", "exposed_supply_sats");
     const fullExposedInactive = getAggregate("all", script, "inactive", "exposed_supply_sats");
     const fullExposedActive = getAggregate("all", script, "active", "exposed_supply_sats");
-    const fullExposedTotal = fullExposedNever + fullExposedInactive + fullExposedActive;
+    const fullExposedBch = QuantumBch.select(bch, [script])[0];
+    const exposedBch = QuantumBch.select(bch, [script], filters.balanceThresholdBtc)[0];
+    const fullExposedTotal = fullExposedNever + fullExposedInactive + fullExposedActive + fullExposedBch;
     const fullNonExposedSupplySats = Math.max(fullTotalSupplySats - fullExposedTotal, 0);
 
     const selected = summary?.byScript[SCRIPT_TYPES_ORDER.indexOf(script)];
-    const selectedTotal = selected ? selected.never_spent + selected.inactive + selected.active : 0;
+    const selectedBch = (highlightAllSpends || filters.spendActivities.includes("never_spent")) ? exposedBch : 0;
+    const selectedTotal = selected ? selected.never_spent + selected.inactive + selected.active + selectedBch : 0;
     return {
       scriptType: script,
       totalSupplySats,
       exposedNever,
       exposedInactive,
       exposedActive,
-      exposedTotal: exposedNever + exposedInactive + exposedActive,
-      nonExposedSupplySats: Math.max(totalSupplySats - (exposedNever + exposedInactive + exposedActive), 0),
+      exposedBch: selected ? selectedBch : exposedBch,
+      fullExposedBch,
+      exposedTotal: exposedNever + exposedInactive + exposedActive + exposedBch,
+      nonExposedSupplySats: Math.max(totalSupplySats - (exposedNever + exposedInactive + exposedActive + exposedBch), 0),
       fullTotalSupplySats,
       fullExposedNever,
       fullExposedInactive,
@@ -2720,7 +2806,7 @@ function renderScriptBars(rows) {
     const never = row.spendHighlighted.never_spent ? row.exposedNever : 0;
     const inactive = row.spendHighlighted.inactive ? row.exposedInactive : 0;
     const active = row.spendHighlighted.active ? row.exposedActive : 0;
-    return never + inactive + active;
+    return never + inactive + active + (row.spendHighlighted.never_spent ? row.exposedBch : 0);
   };
   const spendFadeClass = (row, spendKey) => {
     if (!row.scriptHighlighted) return "";
@@ -2749,7 +2835,8 @@ function renderScriptBars(rows) {
     const filteredNeverSats = r.scriptHighlighted && r.spendHighlighted.never_spent ? r.exposedNever : 0;
     const filteredInactiveSats = r.scriptHighlighted && r.spendHighlighted.inactive ? r.exposedInactive : 0;
     const filteredActiveSats = r.scriptHighlighted && r.spendHighlighted.active ? r.exposedActive : 0;
-    const filteredExposedTotalSats = filteredNeverSats + filteredInactiveSats + filteredActiveSats;
+    const filteredBchSats = r.scriptHighlighted && r.spendHighlighted.never_spent ? r.exposedBch : 0;
+    const filteredExposedTotalSats = filteredNeverSats + filteredInactiveSats + filteredActiveSats + filteredBchSats;
     const displayNeverSats = showFilteredOnly ? filteredNeverSats : r.exposedNever;
     const displayInactiveSats = showFilteredOnly ? filteredInactiveSats : r.exposedInactive;
     const displayActiveSats = showFilteredOnly ? filteredActiveSats : r.exposedActive;
@@ -2779,7 +2866,8 @@ function renderScriptBars(rows) {
       : 0;
     const fullInactiveStartPct = !showFilteredOnly && (fullNeverPct);
     const fullActiveStartPct = !showFilteredOnly && (fullNeverPct + fullInactivePct);
-    const fullNonExposedStartPct = !showFilteredOnly && (fullNeverPct + fullInactivePct + fullActivePct);
+    const bchStart = fullNeverPct + fullInactivePct + fullActivePct;
+    const fullNonExposedStartPct = bchStart + (fullDenominator ? 100 * r.fullExposedBch / fullDenominator : 0);
     const totalBtc = Math.round(actualTotalSupplySats / SATS_PER_BTC);
     const baseExposedBtc = Math.round(r.exposedTotal / SATS_PER_BTC);
     const baseExposedShare = formatPercent(r.exposedTotal, actualTotalSupplySats);
@@ -2806,6 +2894,10 @@ function renderScriptBars(rows) {
     const neverTooltip = buildExposedTooltip("Never Spent", fullNeverForTooltip, filteredNeverSats);
     const inactiveTooltip = buildExposedTooltip("Inactive", fullInactiveForTooltip, filteredInactiveSats);
     const activeTooltip = buildExposedTooltip("Active", fullActiveForTooltip, filteredActiveSats);
+    const bchTooltip = buildExposedTooltip("BCH only", r.fullExposedBch, filteredBchSats);
+    const bchSegment = (sats, denominator, left = null) => sats && denominator
+      ? `<div class="seg-bch ${left === null ? spendFadeClass(r, "never_spent") : ""}" data-tooltip="${escapeHtmlAttr(bchTooltip)}" style="${left === null ? "" : 'left:' + left + '%;'} width:${100 * sats / denominator}%;"></div>`
+      : "";
     const nonExposedBtc = Math.round(displayedNonExposedSupplySats / SATS_PER_BTC);
     const nonExposedTooltip = `Non-exposed: ${formatInt(nonExposedBtc)} BTC · ${formatPercent(displayedNonExposedSupplySats, actualTotalSupplySats)}`;
     const showFilteredMetric =
@@ -2825,6 +2917,7 @@ function renderScriptBars(rows) {
             <div class="seg-never ${spendFadeClass(r, "never_spent")}" data-tooltip="${escapeHtmlAttr(neverTooltip)}" style="width:${neverPct}%;"></div>
             <div class="seg-inactive ${spendFadeClass(r, "inactive")}" data-tooltip="${escapeHtmlAttr(inactiveTooltip)}" style="width:${inactivePct}%;"></div>
             <div class="seg-active ${spendFadeClass(r, "active")}" data-tooltip="${escapeHtmlAttr(activeTooltip)}" style="width:${activePct}%;"></div>
+            ${bchSegment(filteredBchSats, displayedTotalSupplySats)}
           </div>` : (r.showFullReference ? `
           <div class="bar-stack-fill bar-stack-fill-base" style="width:${fullTotalPct}%">
             ${showNonExposed ? `<div class="seg-nonexposed" data-tooltip="${escapeHtmlAttr(nonExposedTooltip)}" style="left:${fullNonExposedStartPct}%; width:${fullNonExposedPct}%;"></div>` : ""}
@@ -2833,16 +2926,19 @@ function renderScriptBars(rows) {
             <div class="seg-never" data-tooltip="${escapeHtmlAttr(neverTooltip)}" style="left:0; width:${fullNeverPct}%;"></div>
             <div class="seg-inactive" data-tooltip="${escapeHtmlAttr(inactiveTooltip)}" style="left:${fullInactiveStartPct}%; width:${fullInactivePct}%;"></div>
             <div class="seg-active" data-tooltip="${escapeHtmlAttr(activeTooltip)}" style="left:${fullActiveStartPct}%; width:${fullActivePct}%;"></div>
+            ${bchSegment(r.fullExposedBch, fullDenominator, bchStart)}
           </div>
           <div class="bar-stack-fill bar-stack-fill-overlay" style="width:${fullTotalPct}%">
             <div class="seg-never ${spendFadeClass(r, "never_spent")}" data-tooltip="${escapeHtmlAttr(neverTooltip)}" style="left:0; width:${filteredNeverOfFullPct}%;"></div>
             <div class="seg-inactive ${spendFadeClass(r, "inactive")}" data-tooltip="${escapeHtmlAttr(inactiveTooltip)}" style="left:${fullInactiveStartPct}%; width:${filteredInactiveOfFullPct}%;"></div>
             <div class="seg-active ${spendFadeClass(r, "active")}" data-tooltip="${escapeHtmlAttr(activeTooltip)}" style="left:${fullActiveStartPct}%; width:${filteredActiveOfFullPct}%;"></div>
+            ${bchSegment(filteredBchSats, fullDenominator, bchStart)}
           </div>` : `
           <div class="bar-stack-fill" style="width:${totalPct}%">
             <div class="seg-never ${spendFadeClass(r, "never_spent")}" data-tooltip="${escapeHtmlAttr(neverTooltip)}" style="width:${neverPct}%;"></div>
             <div class="seg-inactive ${spendFadeClass(r, "inactive")}" data-tooltip="${escapeHtmlAttr(inactiveTooltip)}" style="width:${inactivePct}%;"></div>
             <div class="seg-active ${spendFadeClass(r, "active")}" data-tooltip="${escapeHtmlAttr(activeTooltip)}" style="width:${activePct}%;"></div>
+            ${bchSegment(r.exposedBch, displayedTotalSupplySats)}
             ${showNonExposed ? `<div class="seg-nonexposed" data-tooltip="${escapeHtmlAttr(nonExposedTooltip)}" style="width:${nonExposedPct}%;"></div>` : ""}
           </div>`)}
         </div>
@@ -2893,15 +2989,33 @@ function formatHistoricalYAxisLabelFromSats(satsValue, unitBtc) {
 // Trace each band forward along its top and back along its lower boundary.
 // Paint all outlines last so the adjacent fills never cover them.
 function historicalStackedAreas(points, yAt, { showFilteredOnly, showNonExposed }) {
+  // Bend the BCH layer at the split without inventing a selectable snapshot.
+  let withSplit;
+  const upper = points.findIndex(point => point.snapshotHeight >= 478559);
+  if (upper > 0 && points[upper].fullBch) {
+    const a = points[upper - 1], b = points[upper];
+    const fraction = (478559 - a.snapshotHeight) / (b.snapshotHeight - a.snapshotHeight);
+    const split = {};
+    for (const key of ["x", "totalTop", "activeTop", "activeFilteredTop"]) {
+      split[key] = a[key] + fraction * (b[key] - a[key]);
+    }
+    split.bchTop = split.activeTop;
+    split.bchFilteredTop = split.bchFilteredBottom = showFilteredOnly ? split.activeFilteredTop : split.activeTop;
+    const amended = points.slice();
+    amended.splice(upper, 0, split);
+    // Only these paths need an additional vertex.
+    withSplit = amended;
+  }
   const references = [];
   const areas = [];
   const lines = [];
   const addBand = (name, top, bottom, reference = false) => {
-    const vertices = points.map(point => `${point.x} ${yAt(point[top])}`);
+    const pathPoints = withSplit && (name === "bch" || name === "total") ? withSplit : points;
+    const vertices = pathPoints.map(point => `${point.x} ${yAt(point[top])}`);
     const path = vertices.length === 1 ? `M ${vertices[0]} l 0 0` : `M ${vertices.join(" L ")}`;
     const modifier = reference ? " is-reference" : "";
     if (points.length > 1) {
-      const lower = points.map(point => `${point.x} ${yAt(bottom ? point[bottom] : 0)}`).reverse();
+      const lower = pathPoints.map(point => `${point.x} ${yAt(bottom ? point[bottom] : 0)}`).reverse();
       const target = reference ? references : areas;
       target.push(`<path class="historical-area area-${name}${modifier}" d="${path} L ${lower.join(" L ")} Z"></path>`);
     }
@@ -2910,13 +3024,14 @@ function historicalStackedAreas(points, yAt, { showFilteredOnly, showNonExposed 
 
   // Excluded groups still count as exposed, so the gray band always starts
   // at the unfiltered exposed total.
-  if (showNonExposed) addBand("total", "totalTop", "activeTop");
+  if (showNonExposed) addBand("total", "totalTop", "bchTop");
   const addLayer = (name, amount, fullTop, fullBottom, filteredTop, filteredBottom) => {
     if (!showFilteredOnly && points.some(point => point[filteredTop] !== point[fullTop])) {
       addBand(name, fullTop, fullBottom, true);
     }
     if (points.some(point => point[amount] > 0)) addBand(name, filteredTop, filteredBottom);
   };
+  addLayer("bch", "filteredBch", "bchTop", "activeTop", "bchFilteredTop", "bchFilteredBottom");
   addLayer("active", "filteredActive", "activeTop", "inactiveTop", "activeFilteredTop", "activeFilteredBottom");
   addLayer("inactive", "filteredInactive", "inactiveTop", "neverTop", "inactiveFilteredTop", "inactiveFilteredBottom");
   addLayer("never", "filteredNever", "neverTop", null, "neverFilteredTop", null);
@@ -3066,6 +3181,7 @@ function buildHistoricalStackedData(filters) {
     : filters.scriptTypes.filter((value) => value !== "All");
   const spendFilterSet = new Set(filters.spendActivities);
   const showAllSpends = spendFilterSet.has("all");
+  const include = state.includeBch && !bchRestricted(filters) && bchIndex.size;
   const points = state.historicalSeries.map((point) => {
     const rows = point.aggregatesRows;
 
@@ -3074,7 +3190,10 @@ function buildHistoricalStackedData(filters) {
     const fullNever = getAggregateFromRows(rows, "all", "All", "never_spent", "exposed_supply_sats");
     const fullInactive = getAggregateFromRows(rows, "all", "All", "inactive", "exposed_supply_sats");
     const fullActive = getAggregateFromRows(rows, "all", "All", "active", "exposed_supply_sats");
-    const fullExposed = fullNever + fullInactive + fullActive;
+    const row = include ? bchSnapshot(point.snapshot, rows) : null;
+    const fullBch = QuantumBch.select(row, ["All"])[0];
+    const filteredBch = bchSelection(row, filters)[0];
+    const fullExposed = fullNever + fullInactive + fullActive + fullBch;
     const selected = spend => selectedScripts.reduce((sum, script) =>
       sum + getAggregateFromRows(rows, filters.balance, script, spend, "exposed_supply_sats"), 0);
     const selectedNever = selected("never_spent");
@@ -3091,6 +3210,9 @@ function buildHistoricalStackedData(filters) {
       fullNever,
       fullInactive,
       fullActive,
+      fullBch,
+      filteredBch,
+      covered: !include || Number(point.snapshot) < 478559 || !!row,
       fullNonExposed: Math.max(totalSupplySats - fullExposed, 0),
       filteredNever: Math.min(filteredNever, fullNever),
       filteredInactive: Math.min(filteredInactive, fullInactive),
@@ -3098,7 +3220,9 @@ function buildHistoricalStackedData(filters) {
     };
   });
 
-  return points;
+  // A lagging supplement must not draw a false decline to zero.
+  const gap = points.findIndex(point => !point.covered);
+  return gap < 0 ? points : points.slice(0, gap);
 }
 
 function showHistoricalLoadingOverlay(container, message) {
@@ -3240,7 +3364,7 @@ function renderHistoricalStackedChart(filters) {
   // chart, keeping the verified series and snapshot selector unchanged.
   points.unshift({
     snapshot: "0", totalSupplySats: 0,
-    fullNever: 0, fullInactive: 0, fullActive: 0, fullNonExposed: 0,
+    fullNever: 0, fullInactive: 0, fullActive: 0, fullNonExposed: 0, fullBch: 0, filteredBch: 0,
     filteredNever: 0, filteredInactive: 0, filteredActive: 0,
   });
   const minHeight = 0;
@@ -3271,7 +3395,8 @@ function renderHistoricalStackedChart(filters) {
     const neverTop = point.fullNever;
     const inactiveTop = neverTop + point.fullInactive;
     const activeTop = inactiveTop + point.fullActive;
-    const totalTop = activeTop + point.fullNonExposed;
+    const bchTop = activeTop + point.fullBch;
+    const totalTop = bchTop + point.fullNonExposed;
 
     // In the comparison views each selection starts at its own category's
     // lower edge. Only Filtered supply stacks the selections together.
@@ -3280,6 +3405,8 @@ function renderHistoricalStackedChart(filters) {
     const inactiveFilteredTop = inactiveFilteredBottom + point.filteredInactive;
     const activeFilteredBottom = showFilteredOnly ? inactiveFilteredTop : inactiveTop;
     const activeFilteredTop = activeFilteredBottom + point.filteredActive;
+    const bchFilteredBottom = showFilteredOnly ? activeFilteredTop : activeTop;
+    const bchFilteredTop = bchFilteredBottom + point.filteredBch;
 
     return {
       ...point,
@@ -3294,6 +3421,9 @@ function renderHistoricalStackedChart(filters) {
       inactiveFilteredTop,
       activeFilteredBottom,
       activeFilteredTop,
+      bchTop,
+      bchFilteredBottom,
+      bchFilteredTop,
     };
   });
 
@@ -3307,13 +3437,13 @@ function renderHistoricalStackedChart(filters) {
   if (showFilteredOnly) {
     // When showing filtered only, max is the sum of all filtered amounts at highest point
     maxStackSats = Math.max(
-      ...stackedPoints.map((p) => p.activeFilteredTop),
+      ...stackedPoints.map((p) => p.bchFilteredTop),
       1
     );
   } else {
     // Original behavior: show non-exposed if enabled, otherwise just exposed
     maxStackSats = Math.max(
-      ...stackedPoints.map((p) => (showNonExposed ? p.totalTop : p.activeTop)),
+      ...stackedPoints.map((p) => (showNonExposed ? p.totalTop : p.bchTop)),
       1
     );
   }
@@ -3377,8 +3507,8 @@ function renderHistoricalStackedChart(filters) {
     ? (() => {
         const markerX = selectedPoint.x;
         const markerTargetY = showFilteredOnly
-          ? selectedPoint.activeFilteredTop
-          : (showNonExposed ? selectedPoint.totalTop : selectedPoint.activeTop);
+          ? selectedPoint.bchFilteredTop
+          : (showNonExposed ? selectedPoint.totalTop : selectedPoint.bchTop);
         const markerTipY = Math.max(
           margin.top + markerTopPaddingPx + markerHeadHeightPx,
           yAt(markerTargetY) - markerGapToPointPx
@@ -3466,7 +3596,7 @@ function renderHistoricalStackedChart(filters) {
     hoverLine.setAttribute("visibility", "visible");
 
     hoverDot.setAttribute("cx", String(nearest.x));
-    hoverDot.setAttribute("cy", String(yAt(showFilteredOnly ? nearest.activeFilteredTop : (showNonExposed ? nearest.totalTop : nearest.activeTop))));
+    hoverDot.setAttribute("cy", String(yAt(showFilteredOnly ? nearest.bchFilteredTop : (showNonExposed ? nearest.totalTop : nearest.bchTop))));
     hoverDot.setAttribute("visibility", "visible");
 
     const neverBtc = Math.round(nearest.filteredNever / SATS_PER_BTC);
@@ -3480,6 +3610,9 @@ function renderHistoricalStackedChart(filters) {
 
     const nonExposedRow = showNonExposed && nonExposedBtc > 0
       ? `<div class="historical-tooltip-row historical-tooltip-nonexposed"><span class="historical-tooltip-label">Non-exposed:</span> <span class="historical-tooltip-value historical-tooltip-value-nonexposed">${formatInt(nonExposedBtc)} BTC</span></div>`
+      : "";
+    const bchRow = nearest.filteredBch > 0
+      ? `<div class="historical-tooltip-row"><span class="historical-tooltip-label">BCH only</span> <span class="historical-tooltip-value bch-color">${formatInt(Math.round(nearest.filteredBch / SATS_PER_BTC))} BTC &middot; ${formatPercent(nearest.filteredBch, nearest.totalSupplySats)}</span></div>`
       : "";
     const activeRow = activeBtc > 0
       ? `<div class="historical-tooltip-row historical-tooltip-active"><span class="historical-tooltip-label">Active:</span> <span class="historical-tooltip-value historical-tooltip-value-active">${formatInt(activeBtc)} BTC &middot; ${activePct}</span></div>`
@@ -3501,7 +3634,7 @@ function renderHistoricalStackedChart(filters) {
       ${quantumArchiveSummaryCoverage().heights.includes(String(nearest.snapshotHeight))
         ? "<div>Historical summary only; snapshot details unavailable.</div>" : ""}
       <div class="historical-tooltip-row historical-tooltip-total">Total Supply: ${formatInt(totalSupplyBtc)} BTC</div>
-      ${nonExposedRow}${activeRow}${inactiveRow}${neverRow}
+      ${nonExposedRow}${bchRow}${activeRow}${inactiveRow}${neverRow}
     `;
 
     const containerRect = container.getBoundingClientRect();
@@ -3662,6 +3795,7 @@ function captureFilterSnapshot() {
   const identityGroupCheckedValues = getIdentityGroupCheckboxes().filter((el) => el.checked).map((el) => el.value);
   const identityCheckedValues = getIdentityCheckboxes().filter((el) => el.checked).map((el) => el.value);
   return {
+    includeBch: state.includeBch,
     balanceFilterValue: balanceFilter ? balanceFilter.value : "all",
     fullBalanceThresholdBtc: Math.max(0, Number(state.fullBalanceThresholdBtc) || 0),
     inactiveThresholdYears: Math.max(INACTIVE_THRESHOLD_MIN_YEARS, Math.min(INACTIVE_THRESHOLD_MAX_YEARS, Number(state.inactiveThresholdYears) || INACTIVE_THRESHOLD_MIN_YEARS)),
@@ -3686,6 +3820,7 @@ function captureFilterSnapshot() {
 }
 
 async function applyFilterSnapshot(snapshot) {
+  state.includeBch = !!snapshot.includeBch;
   const balanceFilter = document.getElementById("balanceFilter");
   const snapshotFilter = document.getElementById("snapshotFilter");
   const supplyModeSelect = document.getElementById("scriptPanelSupplyMode");
@@ -3744,6 +3879,7 @@ async function applyFilterSnapshot(snapshot) {
 }
 
 function isDefaultFilterState() {
+  if (state.includeBch) return false;
   const balanceFilter = document.getElementById("balanceFilter");
   const snapshotFilter = document.getElementById("snapshotFilter");
   const supplyModeSelect = document.getElementById("scriptPanelSupplyMode");
@@ -3797,6 +3933,7 @@ function clearPreResetSnapshot() {
 }
 
 async function resetDashboardToDefaults() {
+  state.includeBch = false;
   state.preResetStateSnapshot = captureFilterSnapshot();
 
   const balanceFilter = document.getElementById("balanceFilter");
@@ -4705,7 +4842,7 @@ function aggregateFilteredExposedSupplyBySpend(filters) {
   return sums;
 }
 
-function renderKpis(kpi, total, filters) {
+function renderKpis(kpi, total, filters, bch) {
   const countPresentation = quantumExposureCountPresentation();
   const countTitle = document.getElementById("kpiExposedPubkeys")?.closest(".kpi")?.querySelector(".kpi-title");
   if (countTitle) {
@@ -4718,7 +4855,7 @@ function renderKpis(kpi, total, filters) {
     : 0;
 
   document.getElementById("kpiSupply").textContent = formatCeilBtc(total.supply_sats) + " BTC";
-  renderSupplyBreakdownBar(total, filters);
+  renderSupplyBreakdownBar(total, filters, bch);
 
   const exposedSupplySubsetBtc = Math.floor(kpi.exposed_supply_sats / SATS_PER_BTC);
   const exposedSupplyOfTotal = formatPercent(kpi.exposed_supply_sats, total.supply_sats);
@@ -4756,7 +4893,7 @@ function buildThresholdAwareFullReferenceSpendSplit(filters) {
   return {never_spent: fullNever, inactive: fullInactive - shift, active: fullActive + shift};
 }
 
-function renderSupplyBreakdownBar(total, filters) {
+function renderSupplyBreakdownBar(total, filters, bch) {
   const container = document.getElementById("kpiSupplyBreakdown");
   if (!container || !total) {
     return;
@@ -4770,7 +4907,9 @@ function renderSupplyBreakdownBar(total, filters) {
   const exposedNever = fullReferenceBySpend.never_spent || 0;
   const exposedInactive = fullReferenceBySpend.inactive || 0;
   const exposedActive = fullReferenceBySpend.active || 0;
-  const exposedTotal = exposedNever + exposedInactive + exposedActive;
+  const exposedBch = QuantumBch.select(bch, ["All"])[0];
+  const filteredBch = bchSelection(bch, filters)[0];
+  const exposedTotal = exposedNever + exposedInactive + exposedActive + exposedBch;
 
   const filteredExposedBySpend = aggregateFilteredExposedSupplyBySpend(filters);
   const filteredNever = Math.min(exposedNever, filteredExposedBySpend.never_spent || 0);
@@ -4778,7 +4917,7 @@ function renderSupplyBreakdownBar(total, filters) {
   const filteredActive = Math.min(exposedActive, filteredExposedBySpend.active || 0);
   const hasFilteredOverlay =
     kpiFiltersAffectExposedBreakdown(filters) &&
-    (filteredNever !== exposedNever || filteredInactive !== exposedInactive || filteredActive !== exposedActive);
+    (filteredNever !== exposedNever || filteredInactive !== exposedInactive || filteredActive !== exposedActive || filteredBch !== exposedBch);
 
   const nonExposedSupply = Math.max(totalSupply - exposedTotal, 0);
   const unminedSupply = Math.max(MAX_BITCOIN_SUPPLY_SATS - totalSupply, 0);
@@ -4818,6 +4957,7 @@ function renderSupplyBreakdownBar(total, filters) {
   const neverTooltip = buildExposedTooltip("Never Spent", exposedNever, filteredNever);
   const inactiveTooltip = buildExposedTooltip("Inactive", exposedInactive, filteredInactive);
   const activeTooltip = buildExposedTooltip("Active", exposedActive, filteredActive);
+  const bchTooltip = escapeHtmlAttr(buildExposedTooltip("BCH only", exposedBch, filteredBch));
 
   let segmentsHtml = "";
 
@@ -4831,6 +4971,10 @@ function renderSupplyBreakdownBar(total, filters) {
 
   if (exposedActive > 0) {
     segmentsHtml += `<div class="kpi-breakdown-segment seg-active${hasFilteredOverlay ? " is-reference" : ""}" data-tooltip="${escapeHtmlAttr(activeTooltip)}" style="width: ${exposedActivePct}%;"></div>`;
+  }
+
+  if (exposedBch > 0) {
+    segmentsHtml += `<div class="kpi-breakdown-segment seg-bch${hasFilteredOverlay ? " is-reference" : ""}" data-tooltip="${bchTooltip}" style="width: ${100 * exposedBch / MAX_BITCOIN_SUPPLY_SATS}%;"></div>`;
   }
 
   if (nonExposedSupply > 0) {
@@ -4848,6 +4992,9 @@ function renderSupplyBreakdownBar(total, filters) {
     }
     if (filteredInactive > 0) {
       overlaySegmentsHtml += `<div class="kpi-breakdown-overlay-segment seg-inactive${inactiveHighlighted ? "" : " is-faded"}" data-tooltip="${escapeHtmlAttr(inactiveTooltip)}" style="left: ${exposedNeverPct}%; width: ${filteredInactivePct}%;"></div>`;
+    }
+    if (filteredBch > 0) {
+      overlaySegmentsHtml += `<div class="kpi-breakdown-overlay-segment seg-bch" data-tooltip="${bchTooltip}" style="left: ${exposedNeverPct + exposedInactivePct + exposedActivePct}%; width: ${100 * filteredBch / MAX_BITCOIN_SUPPLY_SATS}%;"></div>`;
     }
     if (filteredActive > 0) {
       overlaySegmentsHtml += `<div class="kpi-breakdown-overlay-segment seg-active${activeHighlighted ? "" : " is-faded"}" data-tooltip="${escapeHtmlAttr(activeTooltip)}" style="left: ${exposedNeverPct + exposedInactivePct}%; width: ${filteredActivePct}%;"></div>`;
@@ -5018,6 +5165,7 @@ function readFilters() {
 
 function updateKpisAndCharts() {
   const filters = readFilters();
+  const bch = showBch(filters);
   const request = syncExplorer(filters);
   const waiting = request?.needSummary && !explorer.result?.summary;
   document.querySelector(".top-kpis").setAttribute("aria-busy", String(!!waiting && explorer.pending));
@@ -5033,7 +5181,7 @@ function updateKpisAndCharts() {
   if (state.scriptPanelMode === "historical") {
     renderHistoricalStackedChart(filters);
   } else {
-    renderScriptBars(buildScriptBarsData(filters));
+    renderScriptBars(buildScriptBarsData(filters, bch));
   }
 
   if (!filters.scriptTypes.length || !filters.spendActivities.length) {
@@ -5047,7 +5195,8 @@ function updateKpisAndCharts() {
     spendActivities: ["all"],
     scriptTypes: ["All"],
   });
-  renderKpis(subset, total, filters);
+  renderKpis(QuantumBch.add(subset, bchSelection(bch, filters)),
+    QuantumBch.add(total, QuantumBch.select(bch, ["All"])), filters, bch);
 }
 
 function updateTopExposures() {
@@ -6191,6 +6340,7 @@ function commitQuantumDataRefresh(candidate) {
 
   const presentation = { candidate, selectedSnapshot, followsLatest };
   quantumRefreshPresentationPending = presentation;
+  void refreshBch();
   if (document.visibilityState !== "visible") {
     return true;
   }
@@ -6241,6 +6391,10 @@ function registerQuantumDataAutoRefresh() {
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible" && quantumRefreshPresentationPending) {
       presentQuantumDataRefresh();
+    }
+    if (document.visibilityState === "visible" && bchRefreshPending) {
+      bchRefreshPending = false;
+      updateKpisAndCharts();
     }
   });
 }
@@ -6787,6 +6941,10 @@ async function loadSnapshotData(snapshot) {
 }
 
 function attachEvents() {
+  document.getElementById("includeBch").addEventListener("change", event => {
+    state.includeBch = event.target.checked;
+    update();
+  });
   bindCustomTooltips();
   const copyDashboardLinkButton = document.getElementById("copyDashboardLink");
   const resetDashboardButton = document.getElementById("resetDashboard");
@@ -7314,6 +7472,7 @@ function attachEvents() {
     }
 
     await loadData(initialPublication?.snapshotHeight || "");
+    void refreshBch();
 
     // Bracket initial data loading with the marker. If publication advanced (or
     // the lightweight snapshot/history/index evidence was incomplete) do not claim that generation as

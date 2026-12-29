@@ -455,3 +455,13 @@ Keep runtime logs outside the repository. The current hourly log remains at
 `/Users/wicked/Projects/animations/_Run_All/cron_1h_log.txt`. Historical image
 cleanup and its disabled daily runner remain external and are not part of
 these entry points.
+
+### Optional Bitcoin Cash disclosure totals
+
+The second onchain stage independently checks the BCH worker's private
+`onchain/quantum-bch-history/ready.json` for the target Bitcoin height and hash.
+Only the complete aggregate dataset can be staged as `assets/quantum_bch.json`.
+A missing, late or invalid file never holds up the Bitcoin publication.
+The worker has no Git access or scheduling role in the Bitcoin pipeline.
+See the [BCH worker guide](../quantum_bch/README.md) for the coverage,
+reconciliation, independent user agent and recovery procedure.

@@ -40,6 +40,7 @@ ASSET_DATA_PATHS = {
     "assets/daily_price_metadata.json",
     "assets/last_updated.txt",
     "assets/top_kpis.json",
+    "assets/quantum_bch.json",
     "assets/target_hashes_tail.json",
 }
 DAILY_PRICE_PATH = "assets/daily_price.csv"

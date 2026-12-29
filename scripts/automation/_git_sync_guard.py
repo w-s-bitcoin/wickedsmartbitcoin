@@ -13,6 +13,7 @@ ASSET_DATA_PATHS = {
     "assets/daily_price_metadata.json",
     "assets/last_updated.txt",
     "assets/top_kpis.json",
+    "assets/quantum_bch.json",
     "assets/target_hashes_tail.json",
 }
 CASASCIUS_DATA_PATHS = {

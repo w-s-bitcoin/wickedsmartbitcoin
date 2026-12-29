@@ -203,6 +203,64 @@ def run(args, profile, first=None):
                 })()""")
 
             visit("cold")
+            if args.bch:
+                wait_for(lambda: frame("bchIndex.size>=51"), timeout=30, description="BCH aggregates")
+                metrics["bch"] = frame("""(async () => {
+                  const el = id => document.getElementById(id);
+                  const toggle = el('includeBch');
+                  const row = bchSnapshot(state.snapshotHeight, state.aggregatesRows);
+                  const filters = readFilters();
+                  const kpi = aggregateAllKpis(filters);
+                  const read = id => el(id).textContent;
+                  const before = read('kpiExposedSupply'), supply = read('kpiSupply');
+                  const checks = {initial: !toggle.checked && !!row};
+                  if (!row) return checks;
+                  const [extra,outputs,groups] = bchSelection(row,filters);
+                  toggle.click();
+                  checks.on = read('kpiExposedSupply').startsWith(formatInt(Math.floor((kpi.exposed_supply_sats+extra)/1e8))+' BTC')
+                    && read('kpiExposedUtxos') === formatInt(kpi.exposed_utxo_count+outputs)
+                    && read('kpiExposedPubkeys') === formatInt(kpi.exposed_pubkey_count+groups)
+                    && read('kpiSupply')===supply && !!document.querySelector('#kpiSupplyBreakdown .seg-bch')
+                    && !el('bchScope').hidden && !el('bchLegend').hidden && !isDefaultFilterState();
+                  checks.share = decodeShareState(new URL(buildShareableDashboardUrl()).searchParams.get("state")).bch === 1
+                    && readPersistedFilters()?.includeBch === true;
+                  const bars = buildScriptBarsData(filters, row);
+                  checks.bars = bars.reduce((sum,b)=>sum+b.fullExposedBch, 0)===extra
+                    && bars.every(b=>b.fullTotalSupplySats===b.fullExposedTotal+b.fullNonExposedSupplySats);
+                  checks.activity = bchSelection(row,{...filters, spendActivities:['active']})[0]===0
+                    && bchSelection(row,{...filters, spendActivities:['never_spent']})[0]===extra;
+                  checks.restricted = !showBch({...filters,topExposureAddressQuery:"example"}) && el('bchScope').hidden;
+                  showBch(filters);
+                  const cached = bchIndex;
+                  const original = window.fetch;
+                  window.fetch = async () => new Response('{"version":1,"rows":[]}');
+                  try { await refreshBch(); } finally { window.fetch = original; }
+                  checks.atomic = cached===bchIndex && read('kpiSupply')===supply;
+                  toggle.click();
+                  checks.off = read('kpiExposedSupply')===before && !document.querySelector('#kpiSupplyBreakdown .seg-bch');
+                  return checks;
+                })()""")
+                print(profile, "BCH", metrics["bch"], flush=True)
+                assert len(metrics["bch"]) >= 8 and all(metrics["bch"].values()), metrics["bch"]
+                step("bchHistory", """document.getElementById('includeBch').click();
+                    document.getElementById('scriptPanelModeToggle').click()""",
+                    "!!document.querySelector('.historical-svg')")
+                assert frame("""(() => {
+                  const f=readFilters(), points = buildHistoricalStackedData(f);
+                  const lookup = h => points.find(p=>Number(p.snapshot)===h);
+                  return !!document.querySelector('.area-bch') && !document.querySelector('path[d*="NaN"]')
+                    && lookup(470000)?.fullBch===0 && lookup(980000)?.fullBch===12912310470636
+                    && points.length===state.historicalSeries.length
+                    && points.every(p=>p.totalSupplySats===p.fullNever+p.fullInactive+p.fullActive+p.fullBch+p.fullNonExposed);
+                })()"""), "BCH history"
+                if args.capture:
+                    image = cdp.command("Page.captureScreenshot", {"format": "png"})
+                    args.output.with_name(profile+"-bch.png").write_bytes(base64.b64decode(image["data"]))
+                assert frame("""(async () => {
+                  await resetDashboardToDefaults();
+                  return !state.includeBch && !document.getElementById('includeBch').checked && !errors.length;
+                })()""")
+                return metrics
             if args.search_trial or first:
                 # Wait for initial marker checks outside each query timing window.
                 time.sleep(2)
@@ -470,6 +528,7 @@ def main():
     trials.add_argument("--fresh-short", action="store_true", help="Use a separate fresh profile for each short query")
     trials.add_argument("--search-trial", action="store_true", help="Run an eight-character search first in a fresh profile, then check other query lengths")
     parser.add_argument("--short", action="store_true")
+    parser.add_argument("--bch", action="store_true", help="Check optional BCH aggregates, history and reset")
     parser.add_argument("--capture", action="store_true")
     parser.add_argument("--broad", action="store_true")
     parser.add_argument("--profiles", nargs="+", choices=list(PROFILES), default=["desktop"])
