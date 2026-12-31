@@ -1,13 +1,13 @@
 {
-  "generated_utc": "2026-12-30T15:02:47.969181+00:00",
+  "generated_utc": "2026-12-31T13:02:45.210690+00:00",
   "source": {
     "path": "assets/daily_price.csv",
     "start_date": "2011-06-05",
-    "latest_date": "2026-12-30",
-    "latest_timestamp_utc": "2026-12-30T15:00:00+00:00",
-    "latest_block_height": 982317,
-    "latest_price": 49080.3,
-    "duration_days": 5688
+    "latest_date": "2026-12-31",
+    "latest_timestamp_utc": "2026-12-31T13:00:00+00:00",
+    "latest_block_height": 982461,
+    "latest_price": 50940.5,
+    "duration_days": 5689
   },
   "settings": {
     "contribution_usd": 1.0,
@@ -18,17 +18,17 @@
   "kpis": {
     "daily_dca": {
       "name": "daily_dca",
-      "current_basis": 49080.3,
+      "current_basis": 50940.5,
       "current_return_pct": 0.0,
       "invested_usd": 1.0,
-      "btc_accum": 2.037477358532853e-05,
+      "btc_accum": 1.9630745673874423e-05,
       "purchase_count": 1,
       "days_ago": 1
     },
     "weekly_dca": {
       "name": "weekly_dca",
       "current_basis": 49900.80000000001,
-      "current_return_pct": -1.6442622162370284,
+      "current_return_pct": 2.0835337309221287,
       "invested_usd": 1.0,
       "btc_accum": 2.0039758881621134e-05,
       "purchase_count": 1,
@@ -37,7 +37,7 @@
     "monthly_dca": {
       "name": "monthly_dca",
       "current_basis": 59567.8,
-      "current_return_pct": -17.605988470280924,
+      "current_return_pct": -14.483160365163734,
       "invested_usd": 1.0,
       "btc_accum": 1.6787593297049748e-05,
       "purchase_count": 1,
@@ -48,30 +48,30 @@
     {
       "label": "1st Halving",
       "date": "2012-11-28",
-      "days_ago": 5146
+      "days_ago": 5147
     },
     {
       "label": "2nd Halving",
       "date": "2016-07-09",
-      "days_ago": 3827
+      "days_ago": 3828
     },
     {
       "label": "3rd Halving",
       "date": "2020-05-11",
-      "days_ago": 2425
+      "days_ago": 2426
     },
     {
       "label": "4th Halving",
       "date": "2024-04-20",
-      "days_ago": 985
+      "days_ago": 986
     }
   ],
   "schema_version": 1,
   "artifact": {
     "path": "webapp_data/daily_dca.csv",
-    "sha256": "f05173a885c7fa8bebdf3898956bf142cf6de859833fb8eba22bda03a22b751f",
-    "rows": 5688,
+    "sha256": "599c276a30673edd2a6e1431d3f3bf9d330d58658de23969fb5146927bb637d6",
+    "rows": 5689,
     "first_date": "2011-06-05",
-    "latest_date": "2026-12-30"
+    "latest_date": "2026-12-31"
   }
 }

@@ -1,122 +1,111 @@
 {
   "affected_address_count": 0,
   "changed_row_count": 0,
-  "last_checked_block_time": 1798644989,
-  "last_checked_hash": "000000000000000000007618e98820d855e012677c1e49af115f05a5194a844f",
-  "last_checked_height": 982322,
-  "previous_checked_height": 982321,
+  "last_checked_block_time": 1798723712,
+  "last_checked_hash": "0000000000000000000116de6c4bbbab6e6bfed4bc11080347b9845fb4d9760e",
+  "last_checked_height": 982468,
+  "previous_checked_height": 982467,
   "rollback": [
     {
-      "hash": "000000000000000000019780a40ed340827e5629a3bc2163bd9b65d001a74fdc",
-      "height": 982302,
+      "hash": "0000000000000000000220b011a10b54391a145c131fdd39f31c7631141ef05a",
+      "height": 982448,
       "undo": []
     },
     {
-      "hash": "000000000000000000003a85c2684522ff93ce27d881729290830108a29818e5",
-      "height": 982303,
+      "hash": "0000000000000000000199a12f142510a32a6feaf85f5704bb2d707b63600bc3",
+      "height": 982449,
       "undo": []
     },
     {
-      "hash": "000000000000000000005ca3dc96738c5a4ffa82fc3112c74b6d7d2d106df698",
-      "height": 982304,
+      "hash": "000000000000000000003145550a659470f76e7d6b71cb3f1e286235ed949878",
+      "height": 982450,
       "undo": []
     },
     {
-      "hash": "0000000000000000000118fce908c5744594784f9b2449028759de492396c167",
-      "height": 982305,
+      "hash": "00000000000000000001d2b379ca52566703e91f9ca45f70a856a58947445e91",
+      "height": 982451,
       "undo": []
     },
     {
-      "hash": "000000000000000000022f136d5361cf9097e197b3e16eb0f5e383ca63cf31af",
-      "height": 982306,
+      "hash": "00000000000000000000a7b352440def45c2c95bc8be6e21b61a2c7610eceb42",
+      "height": 982452,
       "undo": []
     },
     {
-      "hash": "00000000000000000001fe5662818d5c0cf1410ce2e01be2e9b67c61ce8ab044",
-      "height": 982307,
+      "hash": "000000000000000000015f728072a9e0ddf71469489041f4b810cf7daa5333cf",
+      "height": 982453,
       "undo": []
     },
     {
-      "hash": "000000000000000000019853c27bfca929f78ff08a35c6088ccffff71ed8610c",
-      "height": 982308,
+      "hash": "00000000000000000001ea9c8996593e39343d3c4d54f4c0076c438c24a06255",
+      "height": 982454,
       "undo": []
     },
     {
-      "hash": "000000000000000000013bcca2155c8a049bae46a22383faaabf053f3f33f7d7",
-      "height": 982309,
+      "hash": "00000000000000000001afd6cbd8690d66f25e960f424ad2807899f807b51e2b",
+      "height": 982455,
       "undo": []
     },
     {
-      "hash": "000000000000000000004ca838f0d322af3e4e7f7233987be97d669c4a5f3752",
-      "height": 982310,
+      "hash": "000000000000000000002b9e4659c21bc835a21adf05d7f7930fa0a71bed61f1",
+      "height": 982456,
       "undo": []
     },
     {
-      "hash": "000000000000000000015e55138a40abff33aa4bf95a2a0f41ddc88d96fe5c14",
-      "height": 982311,
+      "hash": "00000000000000000001ab7ef50c7ff228bb3e58f1cb3e57386ab35dd45f58f2",
+      "height": 982457,
       "undo": []
     },
     {
-      "hash": "0000000000000000000167991526ad78ef13c557151ae4b0c798ddb4daee3958",
-      "height": 982312,
+      "hash": "00000000000000000000b67c2973887ad7f8812d9a50d3c230052b885d680d51",
+      "height": 982458,
       "undo": []
     },
     {
-      "hash": "00000000000000000000d135ed39c145098adf5f9601fa395a64ddb8f099fa81",
-      "height": 982313,
+      "hash": "00000000000000000000a0cc93067c7fc25e3082e87f91e0c910d28c7702dfa2",
+      "height": 982459,
       "undo": []
     },
     {
-      "hash": "00000000000000000000fea2e1169d14bfe661180f1a76cd78f4a17de344350e",
-      "height": 982314,
+      "hash": "00000000000000000001a866aaf3b2c9c687b342e4af658c861f414ba884251e",
+      "height": 982460,
       "undo": []
     },
     {
-      "hash": "000000000000000000019b72c4f20bd593eff85252ca899b91707321fb6cdaf4",
-      "height": 982315,
+      "hash": "000000000000000000021bebc770e4f9c9e233003206423bdc10a8a5ac126753",
+      "height": 982461,
       "undo": []
     },
     {
-      "hash": "0000000000000000000039d41a928f34026d1c774c3103c13c0f1dea9918df65",
-      "height": 982316,
+      "hash": "00000000000000000001044fed07b06908201bed52ec5c0f50548fd6b9ffc7bd",
+      "height": 982462,
       "undo": []
     },
     {
-      "hash": "0000000000000000000220eb9439839ed6e7f8a8c7c415666bb0983f18b532b2",
-      "height": 982317,
+      "hash": "0000000000000000000085da15bea8b4384702af10ef7e4c9d11a2c43b433402",
+      "height": 982463,
       "undo": []
     },
     {
-      "hash": "0000000000000000000181c9942da137104117a96847e897f652f021dd4f9953",
-      "height": 982318,
+      "hash": "000000000000000000012420f293dff0451da5873a0ff9a438c8c4e2ce9bcb58",
+      "height": 982464,
       "undo": []
     },
     {
-      "hash": "00000000000000000001c820ca8a52f115293e3e040bc7eebaf656db2bb63f6a",
-      "height": 982319,
-      "undo": [
-        [
-          24637,
-          "13DczFR627w4gZHwgNhqnJV5H3ghArGwqY",
-          {
-            "Balance": "1.00000000",
-            "Redeem Block": "",
-            "Redeem Time": "",
-            "Status": "Active"
-          }
-        ]
-      ]
-    },
-    {
-      "hash": "00000000000000000000f4553a3fec8275d54c2704fea3544df4c2eea30f9dda",
-      "height": 982320,
+      "hash": "000000000000000000013a862b569867ca7f37ab0721ef96bef7dcba7c43e2c6",
+      "height": 982465,
       "undo": []
     },
     {
-      "hash": "00000000000000000001096dc14008133c9c5e01bc963b2a1013aed88d4b6eda",
-      "height": 982321,
+      "hash": "00000000000000000001fd2a9dde349edaf0fb03d95f4158ac6ec5fd78a26b42",
+      "height": 982466,
+      "undo": []
+    },
+    {
+      "hash": "00000000000000000001166370e41dabbc5c3c7d9b7917246499ba2c74345c98",
+      "height": 982467,
       "undo": []
     }
   ],
-  "tracker_sha256": "b616a12bf2dffc134fdd48de4f2270c44650703d574fd7793729bd040d5ee46c"
+  "tracker_sha256": "2912c75e4d819fe74f39e5cd9bcb360e469cfcb737e1329c07d6734bf7002ec7"
 }
