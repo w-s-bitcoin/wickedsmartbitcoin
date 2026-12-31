@@ -16,18 +16,30 @@ import urllib.request
 
 
 LEDGER = ".github/versioned-prs.json"
+# PR #13 was the last successful automatic bump. The ledger already includes
+# it; the inclusive timestamp also recovers any later merge, regardless of
+# when its PR was opened. Earlier historical merges are not backfilled.
+MERGE_CUTOFF = "2026-11-14T19:46:43Z"
 VERSION = re.compile(r'(<span\s+id="version-info">\(v)(\d+)\.(\d+)\.(\d+)(\)</span>)')
 
 
-def plan_bump(html: str, ledger_text: str, pr: int) -> tuple[str, dict[str, str]]:
-    if type(pr) is not int or pr <= 0:
-        raise ValueError("PR number must be a positive integer")
+def parse_ledger(ledger_text: str) -> dict:
     ledger = json.loads(ledger_text)
+    if not isinstance(ledger, dict):
+        raise ValueError("Invalid versioned-PR ledger")
     counted = ledger.get("pull_requests")
     if (ledger.get("schema_version") != 1 or not isinstance(counted, list)
             or any(type(item) is not int or item <= 0 for item in counted)
             or len(set(counted)) != len(counted)):
         raise ValueError("Invalid versioned-PR ledger")
+    return ledger
+
+
+def plan_bump(html: str, ledger_text: str, pr: int) -> tuple[str, dict[str, str]]:
+    if type(pr) is not int or pr <= 0:
+        raise ValueError("PR number must be a positive integer")
+    ledger = parse_ledger(ledger_text)
+    counted = ledger["pull_requests"]
     matches = list(VERSION.finditer(html))
     if len(matches) != 1:
         raise ValueError("Expected exactly one homepage version")
@@ -101,10 +113,56 @@ def publish_bump(api, pr: int, attempts: int = 5) -> str:
     raise RuntimeError("Main kept changing; rerun this workflow to retry safely")
 
 
+def merged_prs_since(api, cutoff: str = MERGE_CUTOFF) -> list[int]:
+    """Discover eligible merges from GitHub, independent of a mutable push SHA.
+
+    Closed PRs are ordered by updated time, so an old PR merged recently is
+    included. Stop at older updates; future scheduled runs repeat discovery
+    to recover a missed push, API pagination race, or interrupted workflow.
+    """
+    candidates = {}
+    page = 1
+    while True:
+        pulls = api.request("GET",
+            f"pulls?state=closed&base=main&sort=updated&direction=desc&per_page=100&page={page}")
+        if not isinstance(pulls, list):
+            raise ValueError("Invalid closed pull request list")
+        for pull in pulls:
+            merged_at = pull.get("merged_at")
+            if (merged_at and merged_at >= cutoff
+                    and pull.get("base", {}).get("ref") == "main"):
+                pr = pull.get("number")
+                if type(pr) is not int or pr <= 0:
+                    raise ValueError("Invalid merged pull request number")
+                candidates[pr] = merged_at
+        if len(pulls) < 100 or all(pull.get("updated_at", "") < cutoff for pull in pulls):
+            break
+        page += 1
+    return sorted(candidates, key=lambda pr: (candidates[pr], pr))
+
+
+def reconcile_bumps(api) -> int:
+    candidates = merged_prs_since(api)
+    head = api.request("GET", "git/ref/heads/main")["object"]["sha"]
+    blob = api.request("GET", f"contents/{LEDGER}?ref={head}")
+    if blob.get("encoding") != "base64" or blob.get("type") != "file":
+        raise ValueError("Cannot read version ledger")
+    counted = set(parse_ledger(base64.b64decode(blob["content"]).decode())["pull_requests"])
+    pending = [pr for pr in candidates if pr not in counted]
+    for pr in pending:
+        # Recheck the individual PR and read current main again before each
+        # commit. An overlapping merge or publisher cannot be overwritten.
+        publish_bump(api, pr)
+    print(f"Reconciled {len(pending)} previously uncounted merged PR(s)")
+    return len(pending)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repository", required=True)
-    parser.add_argument("--pr", required=True, type=int)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--pr", type=int)
+    mode.add_argument("--reconcile", action="store_true")
     parser.add_argument("--publish", action="store_true", help="Authorize the remote version commit")
     args = parser.parse_args()
     if not args.publish:
@@ -112,7 +170,14 @@ def main():
     token = os.environ.get("GH_TOKEN")
     if not token:
         parser.error("GH_TOKEN is required")
-    publish_bump(GitHub(args.repository, token), args.pr)
+    api = GitHub(args.repository, token)
+    if args.reconcile:
+        changed = reconcile_bumps(api) > 0
+        if output := os.environ.get("GITHUB_OUTPUT"):
+            with open(output, "a", encoding="utf-8") as stream:
+                stream.write(f"changed={str(changed).lower()}\n")
+    else:
+        publish_bump(api, args.pr)
 
 
 if __name__ == "__main__":
