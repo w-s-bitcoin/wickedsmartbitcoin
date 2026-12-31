@@ -540,6 +540,12 @@ Wicked Smart Bitcoin is fully open source / FOSS.
 
 Unless otherwise noted, all code, dashboard source, data update scripts,
 generated dashboard data, and documentation in this repository are released
-under the MIT License.
+under the [MIT License](LICENSE), to the extent Wicked Smart Bitcoin holds the
+applicable rights.
+
+Wicked Smart Bitcoin's own published research datasets and classifications are
+also available under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+See the [research data license and attribution guidance](DATA-LICENSE.md),
+including the Updated Patoshi Pattern classifications and third-party exclusions.
 
 © 2025-2026 Wicked Smart Bitcoin.
