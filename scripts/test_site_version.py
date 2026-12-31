@@ -6,7 +6,9 @@ import json
 from pathlib import Path
 import unittest
 
-from scripts.bump_site_version import LEDGER, plan_bump, publish_bump
+from scripts.bump_site_version import (
+    LEDGER, MERGE_CUTOFF, merged_prs_since, plan_bump, publish_bump, reconcile_bumps,
+)
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -20,6 +22,7 @@ class FakeGitHub:
         self.trees = {"base-tree": {"index.html": HTML, LEDGER: EMPTY_LEDGER, "data.csv": "original"}}
         self.commits = {"base": {"tree": {"sha": "base-tree"}, "parents": []}}
         self.pull = {"merged": True, "base": {"ref": "main"}}
+        self.pull_pages = {}
         self.writes = []
         self.before_update = None
         self.block_writes = False
@@ -35,8 +38,14 @@ class FakeGitHub:
         self.commits[commit] = {"tree": {"sha": tree}, "parents": [self.head]}
         self.head = commit
 
+    def assert_list_query(self, path):
+        assert path.startswith("pulls?state=closed&base=main&sort=updated&direction=desc&per_page=100&page=")
+
     def request(self, method, path, data=None):
         if method == "GET":
+            if path.startswith("pulls?"):
+                self.assert_list_query(path)
+                return copy.deepcopy(self.pull_pages.get(int(path.rsplit("&page=", 1)[1]), []))
             if path.startswith("pulls/"):
                 return copy.deepcopy(self.pull)
             if path == "git/ref/heads/main":
@@ -135,13 +144,68 @@ class SiteVersionTest(unittest.TestCase):
         self.assertEqual(api.head, "base")
         self.assertEqual(len([item for item in api.writes if item[0] == "PATCH"]), 1)
 
+    def test_reconcile_catches_skipped_merges_not_data_or_closed_unmerged_prs(self):
+        api = FakeGitHub()
+        _, prior = plan_bump(HTML, EMPTY_LEDGER, 13)
+        api.advance(prior)
+        def pull(pr, merged_at, updated_at, branch="main"):
+            return {"number": pr, "merged_at": merged_at, "updated_at": updated_at,
+                    "base": {"ref": branch}}
+        date = "2026-12-31T19:00:00Z"
+        api.pull_pages[1] = [
+            pull(16, "2026-12-31T14:40:44Z", date),
+            pull(15, None, date),
+            pull(18, date, date, "dev/work"),
+            pull(17, "2026-12-31T14:41:00Z", "2026-12-31T14:41:00Z"),
+            pull(13, MERGE_CUTOFF, MERGE_CUTOFF),
+            pull(4, "2026-10-01T00:00:00Z", "2026-11-13T00:00:00Z"),
+        ]
+        # A publisher commit arrived after both merges and before discovery;
+        # another arrives while the first version commit is being made.
+        api.advance({"data.csv": "publication after the merges"})
+        api.before_update = lambda: api.advance({"data.csv": "later publication", "other.html": "new source"})
+        self.assertEqual(reconcile_bumps(api), 2)
+        self.assertIn("v0.4.3", api.files["index.html"])
+        self.assertEqual(json.loads(api.files[LEDGER])["pull_requests"], [13, 16, 17])
+        self.assertEqual(api.files["data.csv"], "later publication")
+        self.assertEqual(api.files["other.html"], "new source")
+        head, writes = api.head, len(api.writes)
+        self.assertEqual(reconcile_bumps(api), 0)
+        self.assertEqual((api.head, len(api.writes)), (head, writes))
+
+    def test_reconcile_follows_pagination_and_deduplicates(self):
+        api = FakeGitHub()
+        date = "2026-12-31T19:00:00Z"
+        def row(number, merged_at=None):
+            return {"number": number, "merged_at": merged_at, "updated_at": date,
+                    "base": {"ref": "main"}}
+        api.pull_pages[1] = [row(110, date)] + [row(i) for i in range(11, 110)]
+        api.pull_pages[2] = [row(110, date), row(5, "2026-12-30T00:00:00Z")]
+        self.assertEqual(merged_prs_since(api), [5, 110])
+        self.assertEqual(reconcile_bumps(api), 2)
+        self.assertEqual(json.loads(api.files[LEDGER])["pull_requests"], [5, 110])
+
+    def test_reconcile_without_merges_leaves_version_alone(self):
+        api = FakeGitHub()
+        api.advance({"data.csv": "ordinary data update"})
+        initial_head = api.head
+        self.assertEqual(reconcile_bumps(api), 0)
+        self.assertEqual(api.head, initial_head)
+        self.assertEqual(api.writes, [])
+        self.assertEqual(api.files["index.html"], HTML)
+
     def test_workflow_uses_trusted_main_and_dispatches_deployment(self):
         workflow = (ROOT / ".github/workflows/bump-site-version.yml").read_text()
-        for required in ("pull_request_target:", "types: [closed]", "branches: [main]",
-                "if: github.event.pull_request.merged == true", "ref: main", "persist-credentials: false",
-                "cancel-in-progress: false", "queue: max", "--publish", "--pr \"$PR_NUMBER\"",
+        for required in ("push:", "branches: [main]", "schedule:", "workflow_dispatch:",
+                "github.ref == 'refs/heads/main'", "ref: main", "persist-credentials: false",
+                "cancel-in-progress: false", "queue: max", "--reconcile --publish",
+                "startsWith(github.event.head_commit.message, 'Update data')",
+                "startsWith(github.event.head_commit.message, 'Updated images')",
+                "startsWith(github.event.head_commit.message, 'Sync production data')",
+                "steps.reconcile.outputs.changed == 'true'", "github.run_attempt > 1",
                 "gh workflow run deploy-pages.yml", "--ref main"):
             self.assertIn(required, workflow)
+        self.assertNotIn("pull_request_target:", workflow)
         self.assertNotIn("pull_request.head", workflow)
         self.assertIn("workflow_dispatch:", (ROOT / ".github/workflows/deploy-pages.yml").read_text())
 
