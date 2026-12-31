@@ -14,11 +14,6 @@ permissions:
   pull-requests: read
   actions: write
 
-concurrency:
-  group: site-version-main
-  cancel-in-progress: false
-  queue: max
-
 jobs:
   bump:
     # The publisher's reserved commit subjects do not need a runner. The
@@ -30,6 +25,10 @@ jobs:
         !startsWith(github.event.head_commit.message, 'Update data') &&
         !startsWith(github.event.head_commit.message, 'Updated images') &&
         !startsWith(github.event.head_commit.message, 'Sync production data')))
+    concurrency:
+      group: site-version-main
+      cancel-in-progress: false
+      queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
