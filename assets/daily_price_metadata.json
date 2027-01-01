@@ -1,1 +1,1 @@
-{"schema_version":1,"artifact":{"path":"assets/daily_price.csv","sha256":"4aec57db9803e423b52575cb1395f6f10c5104dcc3afe0d11a3dd10a6d26bd70","rows":6573},"first_date":"2009-01-03","latest_date":"2027-01-01","latest_timestamp":"2027-01-01 11:00:00","latest_block_height":982611}
+{"schema_version":1,"artifact":{"path":"assets/daily_price.csv","sha256":"dd460dcc180844837dfb5e8d19a13c5b223e385d748a5094c33bdd4a1a068a76","rows":6573},"first_date":"2009-01-03","latest_date":"2027-01-01","latest_timestamp":"2027-01-01 16:00:00","latest_block_height":982635}
