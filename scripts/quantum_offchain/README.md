@@ -47,6 +47,32 @@ It does not audit signatures or issuer liabilities. Accepted packages are
 retained privately by digest in `evidence/`. A new issuer or changed file
 format requires a reviewed adapter. BitMEX contributes historical data only.
 
+### Missing OKX editions
+
+The worker always requests the [listed reserve file](https://www.okx.com/en-us/proof-of-reserves/download)
+first. When a versioned OKX ZIP after V1 returns HTTP 404, it can also check
+the original V1 on the same issuer host. The listing must identify a unique
+audit for that URL, with the same timestamp in UTC+8. The earlier ZIP must
+contain exactly the matching V1 CSV. The Bitcoin reference block and its
+successor must bracket the report time. The usual integrity, script and
+amount checks still apply. Outages, damaged ZIPs and failed reconciliations
+cannot trigger this fallback.
+
+For example, audit 506224545 for December 3, 2026 linked to V2, which
+returned HTTP 404. V1 covered block 978,490. Its total differs from the
+current summary. Only the independently reconciled disclosures qualify.
+The worker uses the first successful verification date for eligibility.
+It never assumes a previous edition represents the final reserve balance.
+
+The private ledger tracks both URLs separately and records the audit,
+original edition and observation time. Check `sources.okx.missing` for the
+outcome of each fallback. An accepted V1 leaves the listed URL eligible
+for the next poll. A later edition with the same or fewer disclosed scripts
+from an already covered set at the same block adds no proof or BTC.
+An edition without scripts cannot erase a previous public disclosure.
+
+### Bitcoin snapshots
+
 For each Bitcoin height the native reader opens an independent RocksDB
 secondary of the v3 clone. It can read back through the 144-block undo
 journal and checks the block hash against Bitcoin Core. It uses the same

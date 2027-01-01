@@ -1,6 +1,7 @@
 """Admit only issuer-published spending scripts reconciled to the local chain."""
 from collections import Counter
 import csv
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 import hashlib
 import io
@@ -10,7 +11,7 @@ import re
 import time
 import zipfile
 
-from worker import atomic, digest, read_seal, require, rpc, save_seal
+from worker import atomic, digest, header, read_seal, require, rpc, save_seal
 
 LISTINGS = {
     'block': 'https://block.xyz/proof-of-reserves',
@@ -20,6 +21,33 @@ FILES = {
     'block': re.compile(r'(?:https://block\.xyz)?(/proof-of-reserves/proofs/[A-Za-z0-9_.-]+\.zip)'),
     'okx': re.compile(r'https://static\.okx\.com/cdn/okx/por/chain/[A-Za-z0-9_.-]+\.zip'),
 }
+OKX_VERSION = re.compile(r'https://static\.okx\.com/cdn/okx/por/chain/por_csv_([0-9]{10})_V([1-9][0-9]?)\.zip')
+
+
+class MissingFile(ValueError):
+    """Only an HTTP 404 on an issuer-listed file permits an earlier edition."""
+
+
+def first_edition(page, url):
+    """Bind the original edition to the same OKX audit and UTC+8 snapshot."""
+    match = OKX_VERSION.fullmatch(url)
+    if not match or int(match[2]) == 1:
+        return None
+    text = page.replace(r'\"', '"').replace(r'\/', '/')
+    marker = re.search(r'"auditList"\s*:\s*\[', text)
+    if not marker:
+        return None
+    audits, _ = json.JSONDecoder().raw_decode(text, marker.end()-1)
+    matches = [a for a in audits if a.get('download') == url]
+    require(len(matches) == 1, 'ambiguous OKX audit')
+    audit = matches[0]
+    stamp = match[1]
+    cutoff = datetime.strptime(stamp, '%Y%m%d%H').replace(tzinfo=timezone(timedelta(hours=8)))
+    epoch = int(cutoff.timestamp())
+    require(re.fullmatch('[0-9]{1,20}', str(audit['auditId'])) and audit['createTime'] == epoch*1000,
+            'OKX audit date mismatch')
+    return dict(url=url.rsplit('_V', 1)[0]+'_V1.zip', listed=url, stamp=stamp,
+                audit=str(audit['auditId']), snapshot=epoch)
 
 
 def links(issuer, text):
@@ -36,6 +64,8 @@ def fetch(url, limit, etag=None):
     with requests.get(url, headers=headers, stream=True, allow_redirects=False, timeout=(10, 40)) as r:
         if etag and r.status_code == 304:
             return None, etag
+        if r.status_code == 404:
+            raise MissingFile('issuer HTTP 404')
         require(r.status_code == 200, f'issuer HTTP {r.status_code}')
         content = io.BytesIO()
         for part in r.iter_content(262144):
@@ -229,25 +259,60 @@ def reconcile(h, anchor, policies, amounts, transactions):
     require(rpc('getblockhash', h) == block, 'reference reorg')
 
 
-def admit(issuer, raw, ledger, seed, now=time.time):
+def admit(issuer, raw, ledger, seed, now=time.time, *, edition=None):
     sha = digest(raw)
     if sha == seed['q3'] or sha in ledger['reports']:
         return 'known'
     with zipfile.ZipFile(io.BytesIO(raw)) as z:
         require(0 < len(z.infolist()) <= 32 and sum(i.file_size for i in z.infolist()) < 1200000000,
                 'unsafe archive size')
+        if edition:
+            require(issuer == 'okx' and z.namelist() == [f"okx_por_{edition['stamp']}_V1.csv"],
+                    'wrong first edition')
         h, anchor, policies, amounts, transactions = (block_proof if issuer == 'block' else okx_proof)(z)
+    if edition:
+        reference = header(h)
+        require(reference['time'] <= edition['snapshot'] < header(h+1)['time'],
+                'OKX block does not bracket audit time')
+        anchor = reference['hash']
     if not policies:
         return 'no-public-scripts'
     reconcile(h, anchor, policies, amounts, transactions)
+    keys = sorted({p.hex() for p in policies.values()})
+    if issuer == 'okx' and any(r['issuer'] == issuer and r['height'] == h
+                               and set(keys).issubset(r['keys']) for r in ledger['reports'].values()):
+        return 'known'
     # Receipt time is recorded after all checks. The calling poller retains the
     # byte-exact package privately before committing the new ledger entry.
     # First successful public observation, never the issuer's accounting date.
     stamp = int(now())
     cutoff = (stamp//86400+1)*86400
     ledger['reports'][sha] = dict(issuer=issuer, height=h, observed=stamp, cutoff=cutoff,
-                                  keys=sorted({p.hex() for p in policies.values()}))
+                                  keys=keys)
+    if edition:
+        ledger['reports'][sha]['edition'] = edition
     return 'accepted'
+
+
+def ingest(base, issuer, url, ledger, seed, edition=None):
+    prior = ledger['files'].get(url, {})
+    raw, etag = fetch(url, 300000000, prior.get('etag'))
+    if raw is None:
+        return 'unchanged'
+    sha = digest(raw)
+    if sha == prior.get('sha256'):
+        return 'unchanged'
+    candidate = dict(ledger, reports=ledger['reports'].copy())
+    status = admit(issuer, raw, candidate, seed, edition=edition)
+    if status == 'accepted':
+        evidence = base/'evidence'
+        evidence.mkdir(mode=0o700, exist_ok=True)
+        atomic(evidence/(sha+'.zip'), raw)
+        ledger['reports'] = candidate['reports']
+    ledger['files'][url] = dict(sha256=sha, etag=etag, status=status)
+    if status == 'accepted':
+        save_seal(base/'reports.json', ledger)
+    return status
 
 
 def poll(base):
@@ -255,29 +320,28 @@ def poll(base):
     ledger = read_seal(base/'reports.json')
     for issuer, page in LISTINGS.items():
         statuses = Counter()
+        missing = {}
         try:
-            urls = links(issuer, fetch(page, 8000000)[0].decode())
+            listing = fetch(page, 8000000)[0].decode()
+            urls = links(issuer, listing)
             for url in urls:
                 try:
-                    prior = ledger['files'].get(url, {})
-                    raw, etag = fetch(url, 300000000, prior.get('etag'))
-                    if raw is None:
-                        statuses['unchanged'] += 1
-                        continue
-                    sha = digest(raw)
-                    if sha == prior.get('sha256'):
-                        statuses['unchanged'] += 1
-                        continue
-                    candidate = dict(ledger, reports=ledger['reports'].copy())
-                    status = admit(issuer, raw, candidate, seed)
-                    if status == 'accepted':
-                        evidence = base/'evidence'
-                        evidence.mkdir(mode=0o700, exist_ok=True)
-                        atomic(evidence/(sha+'.zip'), raw)
-                        ledger['reports'] = candidate['reports']
-                    ledger['files'][url] = dict(sha256=sha, etag=etag, status=status)
-                    if status == 'accepted':
-                        save_seal(base/'reports.json', ledger)
+                    try:
+                        status = ingest(base, issuer, url, ledger, seed)
+                    except MissingFile:
+                        if issuer != 'okx':
+                            raise
+                        edition = first_edition(listing, url)
+                        if not edition:
+                            raise
+                        # Keep the broken link separate. Never cache V1 under a
+                        # later edition's URL or stop checking for its repair.
+                        earlier = edition['url']
+                        missing[url] = dict(edition, result='deferred')
+                        status = ingest(base, issuer, earlier, ledger, seed, edition)
+                        missing[url]['result'] = ledger['files'][earlier]['status']
+                        print('okx listed HTTP 404, audit', edition['audit'], 'V1', status, flush=True)
+                        status = 'first-edition-' + status
                     statuses[status] += 1
                 except Exception as exc:
                     statuses['deferred'] += 1
@@ -288,6 +352,8 @@ def poll(base):
             statuses['listing-failed'] += 1
             print(issuer, 'listing deferred', type(exc).__name__, flush=True)
         ledger['sources'][issuer] = dict(at=int(time.time()), outcomes=dict(statuses))
+        if missing:
+            ledger['sources'][issuer]['missing'] = missing
         print(issuer, dict(statuses), flush=True)
     ledger['polled'] = int(time.time())
     save_seal(base/'reports.json', ledger)

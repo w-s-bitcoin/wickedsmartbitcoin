@@ -23,16 +23,22 @@ def point(h):
     return [h, f"{h:064x}", 1000, 200, 1798562504, 1, 695636, 1628899200, grid]
 
 
-def proof(with_script=True):
+def proof(with_script=True, name='test.csv'):
     out = io.BytesIO()
     script = '52' + ('21'+'02'+'00'*32)*2 + '52ae'
     with zipfile.ZipFile(out,'w') as z:
-        z.writestr('test.csv', 'coin,Network,Snapshot Height,address,amount,redeem script/ public key\n'
+        z.writestr(name, 'coin,Network,Snapshot Height,address,amount,redeem script/ public key\n'
                    + 'BTC,BTC,982100,3'+'A'*33+',1.5,'+(script if with_script else '')+'\n')
     return out.getvalue()
 
 
 class Offchain(unittest.TestCase):
+    listed = 'https://static.okx.com/cdn/okx/por/chain/por_csv_2026120300_V2.zip'
+    original = listed.replace('_V2', '_V1')
+    member = 'okx_por_2026120300_V1.csv'
+    audit = dict(download=listed, auditId='506224545', createTime=1796227200000)
+    listing = json.dumps(json.dumps(dict(auditList=[audit]))).encode()
+
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
@@ -129,6 +135,73 @@ const f = JSON.parse(require("node:fs").readFileSync(0));
         new = worker.read_seal(self.base/'reports.json')
         self.assertEqual(old['reports'],new['reports'])
         self.assertEqual(old['files'],new['files'])
+
+    def test_okx_report_identity(self):
+        edition = reports.first_edition(self.listing.decode(), self.listed)
+        self.assertEqual(edition['url'], self.original)
+        self.assertEqual(edition['snapshot'], 1796227200)
+        self.assertIsNone(reports.first_edition(self.listing.decode(), self.original))
+        self.assertIsNone(reports.first_edition(self.listing.decode(), self.listed.replace('static.', 'other.')))
+        self.assertIsNone(reports.first_edition(self.listed, self.listed))
+        for audits in ([dict(self.audit,createTime=0)], [self.audit]*2, [dict(self.audit,download=self.original)]):
+            with self.assertRaises(ValueError):
+                reports.first_edition(json.dumps(dict(auditList=audits)), self.listed)
+        ledger = dict(reports={})
+        with patch.object(reports,'header',return_value=dict(time=1796227201)), \
+             patch.object(reports,'reconcile') as check:
+            for name in ('test.csv', self.member):
+                with self.assertRaises(ValueError):
+                    reports.admit('okx',proof(name=name),ledger,dict(q3=''),edition=edition)
+            check.assert_not_called()
+        self.assertFalse(ledger['reports'])
+
+    def test_okx_404_then_correction(self):
+        worker.save_seal(self.base/'seed.json',dict(q3='',keys=[]))
+        worker.save_seal(self.base/'reports.json',dict(files={},reports={},sources={},polled=0))
+        requests = []
+        def fetch(url, limit, etag=None):
+            if url == reports.LISTINGS['block']:
+                raise OSError()
+            if url == reports.LISTINGS['okx']:
+                return self.listing,None
+            requests.append((url,etag))
+            if url == self.listed:
+                if response == 'repaired':
+                    return proof(name='okx_por_2026120300_V2.csv'),'updated'
+                if response == 'outage':
+                    raise ValueError('issuer HTTP 503')
+                raise reports.MissingFile('issuer HTTP 404')
+            self.assertEqual(url,self.original)
+            return (None,'v1') if etag else (proof(name=self.member),'v1')
+        def header(h):
+            return dict(time=1796227200+h-982100,hash='anchor')
+        def poll():
+            reports.poll(self.base)
+            return worker.read_seal(self.base/'reports.json')
+        with patch.object(reports,'fetch',fetch),patch.object(reports,'header',header), \
+             patch.object(reports,'reconcile') as check:
+            response = 'outage'
+            self.assertFalse(poll()['reports'])
+            self.assertEqual(requests,[(self.listed,None)])
+            response = 'missing'
+            old = poll()
+            self.assertEqual(len(old['reports']),1)
+            record = next(iter(old['reports'].values()))
+            self.assertEqual(record['edition']['audit'],'506224545')
+            self.assertEqual(check.call_args.args[:2],(982100,'anchor'))
+            self.assertIn(self.original,old['files'])
+            self.assertNotIn(self.listed,old['files'])
+            self.assertEqual(old['sources']['okx']['missing'][self.listed]['result'],'accepted')
+            self.assertEqual(poll()['reports'], old['reports'])
+            self.assertEqual(requests[-2:],[(self.listed,None),(self.original,'v1')])
+            self.assertEqual(check.call_count,1)
+            response = 'repaired'
+            repaired = poll()
+            self.assertEqual(requests[-1],(self.listed,None))
+            self.assertNotIn('missing',repaired['sources']['okx'])
+            self.assertEqual(repaired['reports'],old['reports'])
+            self.assertEqual(repaired['files'][self.listed]['status'],'known')
+            self.assertEqual(len(list((self.base/'evidence').glob('*.zip'))),1)
 
     def test_watch_cadence_and_replacement_block(self):
         worker.save_seal(self.base/'reports.json',dict(polled=100))
