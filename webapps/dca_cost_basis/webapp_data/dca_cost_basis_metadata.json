@@ -1,13 +1,13 @@
 {
-  "generated_utc": "2026-12-31T19:02:51.793354+00:00",
+  "generated_utc": "2027-01-01T11:02:46.312803+00:00",
   "source": {
     "path": "assets/daily_price.csv",
     "start_date": "2011-06-05",
-    "latest_date": "2026-12-31",
-    "latest_timestamp_utc": "2026-12-31T19:00:00+00:00",
-    "latest_block_height": 982502,
-    "latest_price": 49084.2,
-    "duration_days": 5689
+    "latest_date": "2027-01-01",
+    "latest_timestamp_utc": "2027-01-01T11:00:00+00:00",
+    "latest_block_height": 982611,
+    "latest_price": 49507.4,
+    "duration_days": 5690
   },
   "settings": {
     "contribution_usd": 1.0,
@@ -18,28 +18,28 @@
   "kpis": {
     "daily_dca": {
       "name": "daily_dca",
-      "current_basis": 49084.2,
+      "current_basis": 49507.4,
       "current_return_pct": 0.0,
       "invested_usd": 1.0,
-      "btc_accum": 2.037315470151291e-05,
+      "btc_accum": 2.0199000553452616e-05,
       "purchase_count": 1,
       "days_ago": 1
     },
     "weekly_dca": {
       "name": "weekly_dca",
-      "current_basis": 49900.80000000001,
-      "current_return_pct": -1.636446710273208,
+      "current_basis": 49507.399999999994,
+      "current_return_pct": 1.469670718757888e-14,
       "invested_usd": 1.0,
-      "btc_accum": 2.0039758881621134e-05,
+      "btc_accum": 2.0199000553452616e-05,
       "purchase_count": 1,
       "days_ago": 1
     },
     "monthly_dca": {
       "name": "monthly_dca",
-      "current_basis": 59567.8,
-      "current_return_pct": -17.599441308895084,
+      "current_basis": 49507.399999999994,
+      "current_return_pct": 1.469670718757888e-14,
       "invested_usd": 1.0,
-      "btc_accum": 1.6787593297049748e-05,
+      "btc_accum": 2.0199000553452616e-05,
       "purchase_count": 1,
       "days_ago": 1
     }
@@ -48,30 +48,30 @@
     {
       "label": "1st Halving",
       "date": "2012-11-28",
-      "days_ago": 5147
+      "days_ago": 5148
     },
     {
       "label": "2nd Halving",
       "date": "2016-07-09",
-      "days_ago": 3828
+      "days_ago": 3829
     },
     {
       "label": "3rd Halving",
       "date": "2020-05-11",
-      "days_ago": 2426
+      "days_ago": 2427
     },
     {
       "label": "4th Halving",
       "date": "2024-04-20",
-      "days_ago": 986
+      "days_ago": 987
     }
   ],
   "schema_version": 1,
   "artifact": {
     "path": "webapp_data/daily_dca.csv",
-    "sha256": "5e74bee32405cd2c8bbbbebc14f30245b90c034d6a6dd705d16fd89cb17f4dd0",
-    "rows": 5689,
+    "sha256": "857ddce09e5ea56424b9addc82a6c8ad9e85f5c36fc82cd86547ceb900bba51d",
+    "rows": 5690,
     "first_date": "2011-06-05",
-    "latest_date": "2026-12-31"
+    "latest_date": "2027-01-01"
   }
 }
